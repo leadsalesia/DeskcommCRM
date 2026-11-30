@@ -52,6 +52,7 @@ import {
 import { citationsFromHits, searchKnowledge } from './search-knowledge';
 import type { CrmEdgeConfig } from '../edge/crm/mcp-client';
 import { WahaChannelAdapter } from '../edge/channel/waha-adapter';
+import { reenviarOMesmoTexto } from './reenvio-do-mesmo-texto';
 // applySendOutcome é disposição de FILA (cancel/reschedule + cache de opt-out), não
 // egress de canal — o envio em si vai pelo adapter (ChannelAdapter). Ver F2-25.
 import { applySendOutcome } from '../edge/crm/send-message';
@@ -85,7 +86,7 @@ import {
   PASTA_DE_TESTE_DE_MIDIA,
   type FotoParaEnvio,
 } from './fotos-do-produto';
-import { enqueueJob, rescheduleJob, type JobRow, type Queryable } from '../queue/queue';
+import { cancelJob, enqueueJob, rescheduleJob, type JobRow, type Queryable } from '../queue/queue';
 import {
   applyLeadStateUpdate,
   getLeadState,
@@ -2792,6 +2793,72 @@ async function executarTurnoDoAgente(
       ...(deps.sleep !== undefined ? { sleep: deps.sleep } : {}),
     },
   });
+
+  // NOVA TENTATIVA DEPOIS DE ENVIO QUE FALHOU: repete o MESMO texto, sem chamar o
+  // modelo (`reenvio-do-mesmo-texto.ts`). Antes de qualquer chamada de modelo e
+  // de qualquer desvio que fale com o lead: o texto já passou pela cadeia na 1ª
+  // tentativa, e reescrever mandaria ao lead uma resposta diferente por tentativa.
+  if (!preview && liveJob().attempts > 1) {
+    const reenvio = await reenviarOMesmoTexto(pool, liveChannel(), {
+      tenantId,
+      leadId: leadId || null,
+      conversationId: input.conversationId,
+      jobId: liveJob().id,
+      jobClaim: claimOfJob(liveJob()),
+      ...(agentOperation !== undefined ? { agentOperation } : {}),
+      contatoBloqueado: optedOutThisTurn,
+      contatoAnonimizado: lgpd.isAnonymized,
+    });
+    if (reenvio.desfecho !== 'nada') {
+      runLog.info('nova tentativa: reenvio do mesmo texto, sem chamar o modelo', {
+        job_id: liveJob().id,
+        tentativa: liveJob().attempts,
+        desfecho: reenvio.desfecho,
+        reenviadas: reenvio.reenviadas,
+      });
+    }
+    if (reenvio.desfecho === 'falhou') {
+      throw new Error('reenvio do mesmo texto falhou no canal — re-tentado pela fila, sem chamar o modelo');
+    }
+    if (reenvio.bloqueio !== undefined) {
+      // Mesmo contrato do veto no turno normal: cancela o job, os follow-ups e cacheia o opt-out.
+      await applySendOutcome(
+        pool,
+        reenvio.bloqueio,
+        {
+          jobId: liveJob().id,
+          workerId: ctx.workerId,
+          tenantId,
+          leadId,
+          jobClaim: claimOfJob(liveJob()),
+        },
+        { queuedRetryDelayMs: deps.knobs.queuedRetryDelayMs },
+      );
+      throw new JobSettledError('reenvio vetado pelo sink (is_blocked) — job cancelado em definitivo');
+    }
+    if (reenvio.desfecho === 'desistiu') {
+      // Encerra o job sem re-tentar: completar deixaria o follow-up ler a linha
+      // 'failed' do livro e lançar de novo, até 'dead' com escalação. No follow-up,
+      // o motor precisa saber que o turno saiu sem enviar (mesma chamada de
+      // `followup-turn.ts` na org parada); sem isso o dead-man mataria a inscrição
+      // com `action_turn_never_completed`.
+      if (liveJob().kind === 'followup_turn') {
+        await pool.query('select public.fn_followup_turno_descartado($1, $2)', [
+          tenantId,
+          liveJob().id,
+        ]);
+      }
+      await cancelJob(
+        pool,
+        liveJob().id,
+        ctx.workerId,
+        'nova tentativa: envio que falhou não pode ser repetido (opt-out, anonimizado, fora de ordem ou não é texto) — sem chamar o modelo',
+        claimOfJob(liveJob())?.acquired_at,
+      );
+      throw new JobSettledError('reenvio desistiu — job cancelado sem chamar o modelo');
+    }
+    if (reenvio.desfecho === 'reenviado') return;
+  }
 
   // F4-06 (acceptance 1): detecção DETERMINÍSTICA (regex PT-BR, sem LLM) de pedido explícito
   // de atendimento humano na última mensagem do lead. Handoff é cidadão de 1ª classe (exigência
@@ -6062,8 +6129,9 @@ async function executarTurnoDoAgente(
       throw runError; // job falha → retry da fila; o ledger segura duplicata de envio
     }
     if (outcomes.some((o) => o.kind === 'failed')) {
-      // ponytail: retry re-roda o run inteiro (LLM incluso); seq N re-encontra a
-      // linha do ledger — 'accepted' pula, 'failed' rotaciona a key (F2-06).
+      // A nova tentativa NÃO re-roda o modelo: na abertura do turno,
+      // `reenviarOMesmoTexto` repete o corpo de cada linha 'failed' do ledger pelo
+      // mesmo (job, seq) — a key rotaciona (F2-06) e o texto é o mesmo.
       throw new Error('envio marcado como failed pelo CRM — run re-tentado pela fila');
     }
 
