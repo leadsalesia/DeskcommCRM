@@ -219,10 +219,113 @@ describe("quando sai a confirmação", () => {
   });
 });
 
+describe("PC-065 · a confirmação de quem marcou depois da hora", () => {
+  const base = { fuso: FUSO, corte: "12:00", horaVespera: "19:00", horaDoDia: "08:30", diaTemEnvio: todoDia };
+  const ligada = { ativo: true, minutosAntes: 120 };
+
+  it("desligada (o padrão): quem marcou às 10h para as 16h20 não recebe, como antes", () => {
+    const m = { ...base, marcadoEm: local("2026-11-30T10:11:00"), comeca: local("2026-11-30T16:20:00") };
+    expect(ocasiaoDaConfirmacao(m)).toBeNull();
+    expect(ocasiaoDaConfirmacao({ ...m, tardia: { ativo: false, minutosAntes: 120 } })).toBeNull();
+  });
+
+  it("ligada: sai 2 h antes, com o passo do dia, até 30 min antes", () => {
+    const o = ocasiaoDaConfirmacao({
+      ...base,
+      marcadoEm: local("2026-11-30T10:11:00"),
+      comeca: local("2026-11-30T16:20:00"),
+      tardia: ligada,
+    });
+    expect(o?.passo).toBe("confirmacao_do_dia");
+    expect(o?.alvo).toEqual(local("2026-11-30T14:20:00"));
+    expect(o?.validaAte).toEqual(local("2026-11-30T15:50:00"));
+  });
+
+  it("nunca a menos de uma hora da marcação", () => {
+    const o = ocasiaoDaConfirmacao({
+      ...base,
+      marcadoEm: local("2026-11-30T13:30:00"),
+      comeca: local("2026-11-30T16:20:00"),
+      tardia: ligada,
+    });
+    expect(o?.alvo).toEqual(local("2026-11-30T14:30:00"));
+  });
+
+  it("marcou em cima da hora (não cabe antes da margem): não sai", () => {
+    expect(
+      ocasiaoDaConfirmacao({
+        ...base,
+        marcadoEm: local("2026-11-30T15:00:00"),
+        comeca: local("2026-11-30T16:20:00"),
+        tardia: ligada,
+      }),
+    ).toBeNull();
+  });
+
+  it("marcou à noite, depois da véspera, para a manhã seguinte: sai no dia, nunca no dia da marcação", () => {
+    const o = ocasiaoDaConfirmacao({
+      ...base,
+      marcadoEm: local("2026-11-29T21:13:00"),
+      comeca: local("2026-11-30T09:00:00"),
+      tardia: { ativo: true, minutosAntes: 720 },
+    });
+    expect(o?.passo).toBe("confirmacao_do_dia");
+    expect(o?.alvo).toEqual(local("2026-11-30T00:00:00"));
+  });
+
+  it("a ocasião fixa existia: a tardia não muda nada", () => {
+    const o = ocasiaoDaConfirmacao({
+      ...base,
+      marcadoEm: local("2026-11-30T07:00:00"),
+      comeca: local("2026-11-30T16:20:00"),
+      tardia: ligada,
+    });
+    expect(o?.alvo).toEqual(local("2026-11-30T08:30:00"));
+  });
+
+  it("configuração: lida, gravada e preservada quando a tela antiga não manda", () => {
+    expect(lerSequencia({}).tardia).toEqual({ ativo: false, minutosAntes: 120 });
+    expect(lerSequencia({ tardia: { ativo: "true", minutos_antes: 30 } }).tardia).toEqual({ ativo: false, minutosAntes: 120 });
+    expect(lerSequencia({ tardia: { ativo: true, minutos_antes: 180 } }).tardia).toEqual({ ativo: true, minutosAntes: 180 });
+    const conf = { ativo: true, corte: "12:00", hora_vespera: "19:00", hora_do_dia: "08:30", texto_vespera: null, texto_do_dia: null };
+    const semTardia = sequenciaEntrada.parse({ aquecimento: { ativo: false, hora: "19:00", texto: null }, confirmacao: conf });
+    const antes = lerSequencia({ tardia: { ativo: true, minutos_antes: 90 } });
+    expect((sequenciaParaGravar(semTardia, null, antes) as { tardia: unknown }).tardia).toEqual({ ativo: true, minutos_antes: 90 });
+    expect(() =>
+      sequenciaEntrada.parse({
+        aquecimento: { ativo: false, hora: "19:00", texto: null },
+        confirmacao: conf,
+        tardia: { ativo: true, minutos_antes: 30 },
+      }),
+    ).toThrow();
+  });
+
+  it("o passo aberto respeita a chave", () => {
+    const linha = {
+      starts_at: local("2026-11-30T16:20:00").toISOString(),
+      created_at: local("2026-11-30T10:11:00").toISOString(),
+      starts_at_marked_at: null,
+      warmup_sent_at: local("2026-11-30T10:15:00").toISOString(),
+      confirmation_sent_for: null,
+      confirmation_sent_at: null,
+      confirmation_retry_sent_for: null,
+      lead_presence: "aguardando",
+    };
+    const config = (ativo: boolean): ConfigDaSequencia => {
+      const c = lerSequencia({ confirmacao: { ativo: true, corte: "12:00", hora_vespera: "19:00", hora_do_dia: "08:30" } });
+      return { ...c, tardia: { ativo, minutosAntes: 120 } };
+    };
+    const agora = local("2026-11-30T14:25:00");
+    expect(passoAberto({ linha, config: config(false), fuso: FUSO, agora, diaTemEnvio: todoDia })).toBeNull();
+    expect(passoAberto({ linha, config: config(true), fuso: FUSO, agora, diaTemEnvio: todoDia })?.passo).toBe("confirmacao_do_dia");
+  });
+});
+
 describe("o passo aberto agora", () => {
   const config: ConfigDaSequencia = {
     aquecimento: { ativo: true, hora: "19:00", texto: null, ligadoEm: null },
     confirmacao: { ativo: true, corte: "12:00", horaVespera: "17:00", horaDoDia: "08:30", textoVespera: null, textoDoDia: null },
+    tardia: { ativo: false, minutosAntes: 120 },
     reforco: { ativo: false, horaManha: "08:30", ateManha: "09:30", horaTarde: "11:00", texto: null },
   };
   const linha = {
@@ -324,6 +427,7 @@ describe("PC-064 · o reforço (2ª pergunta para quem não confirmou)", () => {
   const config: ConfigDaSequencia = {
     aquecimento: { ativo: false, hora: "19:00", texto: null, ligadoEm: null },
     confirmacao: { ativo: true, corte: "12:00", horaVespera: "19:00", horaDoDia: "08:30", textoVespera: null, textoDoDia: null },
+    tardia: { ativo: false, minutosAntes: 120 },
     reforco: { ativo: true, horaManha: "08:30", ateManha: "09:30", horaTarde: "11:00", texto: null },
   };
   const comeca = local("2026-11-27T10:20:00").toISOString();

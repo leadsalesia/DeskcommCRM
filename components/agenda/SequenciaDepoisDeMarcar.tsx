@@ -31,6 +31,8 @@ interface ConfigNaTela {
     texto_vespera: string | null;
     texto_do_dia: string | null;
   };
+  /** PC-065. Ausente na resposta de um servidor antigo: a tela não manda. */
+  tardia?: { ativo: boolean; minutos_antes: number };
   reforco: {
     ativo: boolean;
     hora_manha: string;
@@ -71,6 +73,8 @@ function TipoDaSequencia({ tipo, podeMudar }: { tipo: TipoNaTela; podeMudar: boo
     setC((v) => ({ ...v, confirmacao: { ...v.confirmacao, ...parcial } }));
   const re = (parcial: Partial<ConfigNaTela["reforco"]>) =>
     setC((v) => ({ ...v, reforco: { ...v.reforco, ...parcial } }));
+  const ta = (parcial: Partial<NonNullable<ConfigNaTela["tardia"]>>) =>
+    setC((v) => ({ ...v, tardia: { ativo: false, minutos_antes: 120, ...v.tardia, ...parcial } }));
 
   async function salvar() {
     setSalvando(true);
@@ -170,6 +174,37 @@ function TipoDaSequencia({ tipo, podeMudar }: { tipo: TipoNaTela; podeMudar: boo
                 "Pode usar {{primeiro_nome}}, {{hora}}, {{dia}}, {{dia_relativo}} (amanhã ou o dia da semana) e {{especialista}}.",
               )}
             </p>
+            {c.confirmacao.ativo && c.tardia ? (
+              <div className="space-y-2 border-t border-border pt-2" data-testid="sequencia-tardia">
+                <label className="flex items-center gap-2 text-sm font-medium">
+                  <Switch
+                    checked={c.tardia.ativo}
+                    onCheckedChange={(v) => ta({ ativo: v })}
+                    disabled={travado}
+                    data-testid="sequencia-tardia-ativo"
+                  />
+                  {t("Confirmar também quem marcou depois desse horário")}
+                </label>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
+                  <span>{t("Sai antes da reunião, em minutos:")}</span>
+                  <Input
+                    type="number"
+                    className="w-24"
+                    min={60}
+                    max={720}
+                    step={15}
+                    value={c.tardia.minutos_antes}
+                    onChange={(e) => ta({ minutos_antes: Math.min(720, Math.max(60, Math.round(Number(e.target.value) || 120))) })}
+                    data-testid="sequencia-tardia-minutos"
+                  />
+                </div>
+                <p className="text-xs text-text-muted">
+                  {t(
+                    "Ex.: marcou às 10h para as 16h. Usa o texto do dia, nunca sai a menos de uma hora da marcação nem a menos de 30 minutos da reunião.",
+                  )}
+                </p>
+              </div>
+            ) : null}
             {c.confirmacao.ativo ? (
               <div className="space-y-2 border-t border-border pt-2" data-testid="sequencia-reforco">
                 <label className="flex items-center gap-2 text-sm font-medium">

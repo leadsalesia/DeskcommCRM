@@ -173,6 +173,11 @@ export const DICIONARIO: Traducoes = {
   "Texto da véspera (vazio = o texto padrão)": { es: "Texto del día anterior (vacío = el texto estándar)" },
   "Texto do dia (vazio = o texto padrão)": { es: "Texto del día (vacío = el texto estándar)" },
   "Perguntar de novo se não confirmar": { es: "Preguntar de nuevo si no confirma" },
+  "Confirmar também quem marcou depois desse horário": { es: "Confirmar también a quien agendó después de ese horario" },
+  "Sai antes da reunião, em minutos:": { es: "Sale antes de la reunión, en minutos:" },
+  "Ex.: marcou às 10h para as 16h. Usa o texto do dia, nunca sai a menos de uma hora da marcação nem a menos de 30 minutos da reunião.": {
+    es: "Ej.: agendó a las 10h para las 16h. Usa el texto del día, nunca sale a menos de una hora del agendamiento ni a menos de 30 minutos de la reunión.",
+  },
   "Reunião de manhã: no dia, entre": { es: "Reunión por la mañana: el mismo día, entre las" },
   "Reunião à tarde: no dia, a partir das": { es: "Reunión por la tarde: el mismo día, a partir de las" },
   "Só sai se o cliente não confirmou nem respondeu nada depois da primeira, uma vez por horário e nunca a menos de uma hora dela.": { es: "Solo sale si el cliente no confirmó ni respondió nada después de la primera, una vez por horario y nunca a menos de una hora de ella." },

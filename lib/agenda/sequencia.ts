@@ -11,6 +11,13 @@
  *     17h), recuando para o último dia com envio quando a véspera não tem (o
  *     domingo de quem não manda no domingo). Reunião no corte ou depois: no mesmo
  *     dia (padrão 8h30).
+ *  2b. **Confirmação de quem marcou depois da hora** (PC-065) — a ocasião
+ *     fixa já tinha passado quando a reunião foi marcada (marcou às 10h para as
+ *     16h, com a do dia às 8h30). Desligada de fábrica: com ela ligada, sai
+ *     `minutos_antes` da reunião (padrão 2 h), com o texto do DIA, nunca a menos
+ *     de uma hora da marcação e nunca antes do começo do dia da reunião. Marcou
+ *     em cima da hora (a conta passa da margem de 30 min): não sai — a marcação
+ *     foi a confirmação.
  *  3. **Reforço** (PC-064) — a 2ª pergunta, só para quem NÃO confirmou depois da
  *     1ª. Reunião antes do corte: no dia da reunião, entre `hora_manha` e
  *     `ate_manha` (padrão 8h30–9h30). Reunião no corte ou depois: no dia, a
@@ -47,6 +54,11 @@ export const MARGEM_ANTES_DA_REUNIAO_MS = 30 * 60_000;
 
 export type PassoDaSequencia = "aquecimento" | "confirmacao_vespera" | "confirmacao_do_dia" | "confirmacao_reforco";
 
+/** A confirmação de quem marcou depois da hora (PC-065) nunca sai a menos disto da marcação. */
+export const INTERVALO_MINIMO_DEPOIS_DE_MARCAR_MS = 60 * 60_000;
+export const TARDIA_MINUTOS_MIN = 60;
+export const TARDIA_MINUTOS_MAX = 720;
+
 /** O reforço nunca sai a menos disto da 1ª confirmação. */
 export const INTERVALO_MINIMO_DO_REFORCO_MS = 60 * 60_000;
 
@@ -65,6 +77,8 @@ export interface ConfigDaSequencia {
     textoVespera: string | null;
     textoDoDia: string | null;
   };
+  /** PC-065: a confirmação de quem marcou depois da hora fixa. Desligada de fábrica. */
+  tardia: { ativo: boolean; minutosAntes: number };
   /** PC-064: a 2ª pergunta para quem não confirmou. Desligada de fábrica. */
   reforco: {
     ativo: boolean;
@@ -100,6 +114,7 @@ export const SEQUENCIA_PADRAO: ConfigDaSequencia = Object.freeze({
     textoVespera: null,
     textoDoDia: null,
   },
+  tardia: { ativo: false, minutosAntes: 120 },
   reforco: { ativo: false, horaManha: "08:30", ateManha: "09:30", horaTarde: "11:00", texto: null },
 }) as ConfigDaSequencia;
 
@@ -146,6 +161,14 @@ export const sequenciaEntrada = z
       // Invertidos, a janela da manhã nunca abre e o reforço some sem aviso.
       .refine((r) => horaEmMinutos(r.ate_manha) > horaEmMinutos(r.hora_manha), { path: ["ate_manha"] })
       .optional(),
+    /** PC-065. Opcional pelo mesmo motivo do reforço: tela antiga salva sem ele. */
+    tardia: z
+      .object({
+        ativo: z.boolean(),
+        minutos_antes: z.number().int().min(TARDIA_MINUTOS_MIN).max(TARDIA_MINUTOS_MAX),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 
@@ -188,6 +211,9 @@ export function sequenciaParaGravar(
         hora_tarde: antes.reforco.horaTarde,
         texto: antes.reforco.texto,
       };
+  const tardia = e.tardia
+    ? { ativo: e.tardia.ativo, minutos_antes: e.tardia.minutos_antes }
+    : { ativo: antes.tardia.ativo, minutos_antes: antes.tardia.minutosAntes };
   return {
     aquecimento: {
       ativo: e.aquecimento.ativo,
@@ -203,6 +229,7 @@ export function sequenciaParaGravar(
       texto_vespera: textoOuNulo(e.confirmacao.texto_vespera),
       texto_do_dia: textoOuNulo(e.confirmacao.texto_do_dia),
     },
+    tardia,
     reforco,
   };
 }
@@ -227,7 +254,15 @@ export function lerSequencia(raw: unknown): ConfigDaSequencia {
   const a = objeto(r.aquecimento);
   const c = objeto(r.confirmacao);
   const f = objeto(r.reforco);
+  const ta = objeto(r.tardia);
   const p = SEQUENCIA_PADRAO;
+  const minutosAntes =
+    typeof ta.minutos_antes === "number" &&
+    Number.isInteger(ta.minutos_antes) &&
+    ta.minutos_antes >= TARDIA_MINUTOS_MIN &&
+    ta.minutos_antes <= TARDIA_MINUTOS_MAX
+      ? ta.minutos_antes
+      : p.tardia.minutosAntes;
   return {
     aquecimento: {
       ativo: a.ativo === true,
@@ -243,6 +278,7 @@ export function lerSequencia(raw: unknown): ConfigDaSequencia {
       textoVespera: lerTexto(c.texto_vespera),
       textoDoDia: lerTexto(c.texto_do_dia),
     },
+    tardia: { ativo: ta.ativo === true, minutosAntes },
     reforco: {
       ativo: f.ativo === true,
       horaManha: lerHora(f.hora_manha, p.reforco.horaManha),
@@ -332,6 +368,8 @@ export function ocasiaoDaConfirmacao(input: {
   horaVespera: string;
   horaDoDia: string;
   diaTemEnvio: (diaDaSemana: number) => boolean;
+  /** PC-065: quem marcou depois da hora fixa. Ausente ou desligada = como antes. */
+  tardia?: { ativo: boolean; minutosAntes: number };
 }): Ocasiao | null {
   const p = partesNoFuso(input.comeca, input.fuso);
   const diaDaReuniao: Dia = { ano: p.ano, mes: p.mes, dia: p.dia };
@@ -358,9 +396,35 @@ export function ocasiaoDaConfirmacao(input: {
       validaAte: margem,
     };
   }
-  if (ocasiao.alvo.getTime() < input.marcadoEm.getTime()) return null;
+  if (ocasiao.alvo.getTime() < input.marcadoEm.getTime()) {
+    return input.tardia?.ativo ? ocasiaoTardia(input, diaDaReuniao, margem) : null;
+  }
   if (ocasiao.alvo.getTime() >= ocasiao.validaAte.getTime()) return null;
   return ocasiao;
+}
+
+/**
+ * PC-065: a hora fixa já tinha passado na marcação. Sai `minutosAntes` da
+ * reunião, com o texto do DIA (é sempre no dia da reunião); nunca a menos de uma
+ * hora da marcação (quem acabou de marcar não precisa ser perguntado de novo) e
+ * nunca antes do começo do dia da reunião. Sem espaço até a margem de 30 min:
+ * não sai.
+ */
+function ocasiaoTardia(
+  input: { marcadoEm: Date; comeca: Date; fuso: string; tardia?: { ativo: boolean; minutosAntes: number } },
+  diaDaReuniao: Dia,
+  margem: Date,
+): Ocasiao | null {
+  const minutos = input.tardia?.minutosAntes ?? SEQUENCIA_PADRAO.tardia.minutosAntes;
+  const alvo = new Date(
+    Math.max(
+      input.comeca.getTime() - minutos * 60_000,
+      input.marcadoEm.getTime() + INTERVALO_MINIMO_DEPOIS_DE_MARCAR_MS,
+      instanteDe({ ...diaDaReuniao, hora: 0, minuto: 0 }, input.fuso).getTime(),
+    ),
+  );
+  if (alvo.getTime() >= margem.getTime()) return null;
+  return { passo: "confirmacao_do_dia", alvo, validaAte: margem };
 }
 
 /**
@@ -512,6 +576,7 @@ export function passoAberto(input: {
       horaVespera: config.confirmacao.horaVespera,
       horaDoDia: config.confirmacao.horaDoDia,
       diaTemEnvio: input.diaTemEnvio,
+      tardia: config.tardia,
     });
     if (o && ocasiaoAberta(o, agora)) return o;
   }
