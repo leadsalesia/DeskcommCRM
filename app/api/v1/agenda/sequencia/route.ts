@@ -71,6 +71,7 @@ export async function GET(): Promise<Response> {
             texto_vespera: c.confirmacao.textoVespera,
             texto_do_dia: c.confirmacao.textoDoDia,
           },
+          tardia: { ativo: c.tardia.ativo, minutos_antes: c.tardia.minutosAntes },
           reforco: {
             ativo: c.reforco.ativo,
             hora_manha: c.reforco.horaManha,

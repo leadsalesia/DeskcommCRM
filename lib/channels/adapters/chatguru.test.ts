@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CredenciaisDoAtendimentoExterno } from "../atendimento-externo/credenciais";
-import { chatguruAdapter } from "./chatguru";
+import { chatguruAdapter, urlComNomeDoArquivo } from "./chatguru";
 
 const { resolver } = vi.hoisted(() => ({
   resolver: vi.fn<(...args: unknown[]) => Promise<CredenciaisDoAtendimentoExterno | null>>(),
@@ -82,6 +82,34 @@ describe("adapter do canal dentro da plataforma (PC-047)", () => {
     expect(chamadas[0]?.get("action")).toBe("message_file_send");
     expect(chamadas[0]?.get("file_url")).toBe("https://storage.exemplo.com/a.jpg");
     expect(chamadas[0]?.get("caption")).toBe("segue");
+  });
+
+  it("PC-065: vídeo sem texto leva legenda vazia e a URL assinada termina no nome do arquivo", async () => {
+    resolver.mockResolvedValue(creds());
+    const assinada =
+      "https://x.supabase.co/storage/v1/object/sign/agenda-media/org/video-1.mp4?token=abc.def";
+    await chatguruAdapter.send({
+      organizationId: ORG,
+      sessionRef: "fone_teste",
+      to: "5500900000001",
+      kind: "video",
+      media: { url: assinada, mime: "video/mp4" },
+    });
+    expect(chamadas[0]?.get("action")).toBe("message_file_send");
+    expect(chamadas[0]?.get("caption")).toBe("");
+    const enviada = chamadas[0]?.get("file_url") ?? "";
+    expect(enviada.endsWith("video-1.mp4")).toBe(true);
+    expect(new URL(enviada).searchParams.get("token")).toBe("abc.def");
+  });
+
+  it("PC-065: URL que não é assinada do Storage vai como veio; nunca lança", () => {
+    expect(urlComNomeDoArquivo("https://storage.exemplo.com/a.jpg?sig=1")).toBe("https://storage.exemplo.com/a.jpg?sig=1");
+    expect(urlComNomeDoArquivo("não é url")).toBe("não é url");
+    const ja = "https://x.supabase.co/storage/v1/object/sign/b/a.jpg?token=t&download=a.jpg";
+    expect(urlComNomeDoArquivo(ja)).toBe(ja);
+    expect(urlComNomeDoArquivo("https://x.supabase.co/storage/v1/object/sign/b/semextensao?token=t")).toBe(
+      "https://x.supabase.co/storage/v1/object/sign/b/semextensao?token=t",
+    );
   });
 
   it("sem credencial, LANÇA com o código de 'não configurado' (o handler grava queued)", async () => {

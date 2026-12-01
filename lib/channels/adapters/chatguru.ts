@@ -47,6 +47,28 @@ import type {
 
 const NAO_CONFIGURADO = "chatguru_not_configured";
 
+/**
+ * PC-065. A URL assinada do Storage termina em `?token=…`; quem descobre o tipo
+ * do arquivo pela extensão do fim da URL não acha nenhum. O Storage aceita
+ * `download=<nome>` na URL assinada (só muda o nome sugerido no download), e com
+ * ele a URL passa a terminar no nome do arquivo, extensão inclusive. Só mexe em
+ * URL assinada do Storage que ainda não tem `download`: qualquer outra (de
+ * terceiro, que pode ter assinatura própria) vai como veio. Nunca lança.
+ */
+export function urlComNomeDoArquivo(url: string): string {
+  try {
+    const u = new URL(url);
+    if (!u.pathname.includes("/storage/v1/object/sign/")) return url;
+    if (u.searchParams.has("download")) return url;
+    const nome = decodeURIComponent(u.pathname.split("/").pop() ?? "");
+    if (!/\.[a-z0-9]{2,5}$/i.test(nome)) return url;
+    u.searchParams.set("download", nome);
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
 /** Anotação e resumo têm teto: a plataforma corta, e um texto enorme não ajuda ninguém. */
 const TETO_DA_NOTA = 2_000;
 
@@ -116,12 +138,16 @@ export const chatguruAdapter: ChannelAdapter = {
     let parametros: Record<string, string>;
     if (envelope.media) {
       // A mídia já é uma URL assinada do nosso Storage; a plataforma baixa e
-      // entrega. Legenda, quando há, vai junto.
+      // entrega. PC-065: a 1ª mídia real (30/11) voltou 400 "'NoneType' object
+      // has no attribute 'split'" — a plataforma não achou o tipo do arquivo
+      // numa URL que termina em `?token=…`, e/ou leu a legenda ausente. Por
+      // isso a URL ganha o nome do arquivo no fim e a legenda vai SEMPRE, vazia
+      // quando não há texto.
       acao = "message_file_send";
       parametros = {
         chat_number: chatNumber,
-        file_url: envelope.media.url,
-        ...(envelope.media.caption || envelope.body ? { caption: (envelope.media.caption ?? envelope.body ?? "").slice(0, 1_000) } : {}),
+        file_url: urlComNomeDoArquivo(envelope.media.url),
+        caption: (envelope.media.caption ?? envelope.body ?? "").slice(0, 1_000),
       };
     } else if (envelope.kind === "text") {
       acao = "message_send";
