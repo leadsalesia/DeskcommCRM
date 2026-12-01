@@ -194,7 +194,7 @@ function TipoDaSequencia({ tipo, podeMudar }: { tipo: TipoNaTela; podeMudar: boo
                     max={720}
                     step={15}
                     value={c.tardia.minutos_antes}
-                    onChange={(e) => ta({ minutos_antes: Number(e.target.value) })}
+                    onChange={(e) => ta({ minutos_antes: Math.min(720, Math.max(60, Math.round(Number(e.target.value) || 120))) })}
                     data-testid="sequencia-tardia-minutos"
                   />
                 </div>
