@@ -16,6 +16,7 @@ import type { RespostaDaQualidade } from "@/lib/dados/resposta";
 import { ArrowsClockwise, Clock } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
+import { AbaAgendamentos } from "./AbaAgendamentos";
 import { AbaDinheiro } from "./AbaDinheiro";
 import { AbaExplorar } from "./AbaExplorar";
 import { AbaGestao } from "./AbaGestao";
@@ -24,7 +25,7 @@ import { DadosClient } from "./DadosClient";
 import { SeletorDePeriodo } from "./SeletorDePeriodo";
 import { useAtualizarAgora, useQualidade } from "./useQualidade";
 
-const ABAS = ["qualidade", "dinheiro", "gestao", "explorar", "meus"] as const;
+const ABAS = ["qualidade", "dinheiro", "gestao", "agendamentos", "explorar", "meus"] as const;
 type Aba = (typeof ABAS)[number];
 
 function horaNoFuso(iso: string, fuso: string, idioma = "pt-BR"): string {
@@ -79,6 +80,7 @@ export function Dados({ podeEditar }: { podeEditar: boolean }) {
     qualidade: t("Qualidade do lead"),
     dinheiro: t("Dinheiro em jogo"),
     gestao: t("Gestão"),
+    agendamentos: t("Agendamentos"),
     explorar: t("Explorar"),
     meus: t("Meus painéis"),
   };
@@ -89,7 +91,7 @@ export function Dados({ podeEditar }: { podeEditar: boolean }) {
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">{t("Dados")}</h1>
         </div>
-        {aba !== "meus" && dados && <Atualizacao dados={dados} />}
+        {aba !== "meus" && aba !== "agendamentos" && dados && <Atualizacao dados={dados} />}
       </header>
 
       <nav aria-label={t("Painéis")} className="flex flex-wrap gap-1 border-b border-border">
@@ -114,6 +116,8 @@ export function Dados({ podeEditar }: { podeEditar: boolean }) {
 
       {aba === "meus" ? (
         <DadosClient podeEditar={podeEditar} periodo={periodo} />
+      ) : aba === "agendamentos" ? (
+        <AbaAgendamentos periodo={periodo} />
       ) : q.isLoading ? (
         <p className="text-sm text-text-muted">{t("Carregando…")}</p>
       ) : q.isError || !dados ? (

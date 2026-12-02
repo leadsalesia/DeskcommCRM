@@ -571,7 +571,8 @@ describe("crm_ler_fichas (porta Leitura) — a conferência do Gestor", () => {
     });
     const ctx = { supabase: db(t), organizationId: ORG } as never;
     const r = (await crmLerFichas.handler(
-      { lida_desde: "2026-11-01T00:00:00.000Z", lida_ate: new Date(Date.now() + 60_000).toISOString() },
+      // `lida_em` é o relógio real: janela relativa a agora (a fixa em 01/11 venceu os 31 dias).
+      { lida_desde: new Date(Date.now() - 10 * 86_400_000).toISOString(), lida_ate: new Date(Date.now() + 60_000).toISOString() },
       ctx,
     )) as { fichas: Array<Record<string, unknown>>; tem_mais: boolean };
     expect(r.tem_mais).toBe(false);
