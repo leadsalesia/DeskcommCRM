@@ -46,44 +46,83 @@ export async function GET(req: NextRequest): Promise<Response> {
   const limites = periodo ? periodoNoFuso(periodo.de, periodo.ate, fuso) : null;
   const supabase = await createClient();
 
+  const COLUNAS =
+    "id, status, lead_presence, created_by_kind, created_at, starts_at, contact_id, event_type_id, target_calendar_id";
+
+  let qCompromissos = supabase
+    .from("calendar_appointments")
+    .select(COLUNAS)
+    .eq("organization_id", orgId)
+    .order("created_at", { ascending: false })
+    .limit(TETO);
+  if (limites?.inicio) qCompromissos = qCompromissos.gte("created_at", limites.inicio.toISOString());
+  if (limites?.fimExclusivo) qCompromissos = qCompromissos.lt("created_at", limites.fimExclusivo.toISOString());
+
+  // "Próximos" não depende do período: a agenda daqui para frente.
+  const qFuturos = supabase
+    .from("calendar_appointments")
+    .select(COLUNAS)
+    .eq("organization_id", orgId)
+    .in("status", ["pending", "confirmed"])
+    .gt("starts_at", agora.toISOString())
+    .order("starts_at", { ascending: true })
+    .limit(TETO);
+
   let qConversas = supabase
     .from("conversations")
     .select("contact_id, created_at")
     .eq("organization_id", orgId)
     .eq("is_group", false)
+    .order("created_at", { ascending: false })
     .limit(TETO);
   if (limites?.inicio) qConversas = qConversas.gte("created_at", limites.inicio.toISOString());
   if (limites?.fimExclusivo) qConversas = qConversas.lt("created_at", limites.fimExclusivo.toISOString());
 
+  // A remarcação guarda o compromisso em `source_id` (módulo agenda); só a
+  // sincronização do Google repete o id no `payload`, com `origin: google`.
   let qRemarcacoes = supabase
     .from("crm_lead_activities")
-    .select("payload, performed_at")
+    .select("source_id, payload, performed_at")
     .eq("organization_id", orgId)
     .eq("type", "appointment_rescheduled")
+    .eq("source_module", "agenda")
+    .order("performed_at", { ascending: false })
     .limit(TETO);
   if (limites?.inicio) qRemarcacoes = qRemarcacoes.gte("performed_at", limites.inicio.toISOString());
   if (limites?.fimExclusivo) qRemarcacoes = qRemarcacoes.lt("performed_at", limites.fimExclusivo.toISOString());
 
-  const [compromissosR, conversasR, remarcacoesR] = await Promise.all([
-    supabase
-      .from("calendar_appointments")
-      .select(
-        "id, status, lead_presence, created_by_kind, created_at, starts_at, contact_id, event_type_id, target_calendar_id",
-      )
-      .eq("organization_id", orgId)
-      .order("created_at", { ascending: false })
-      .limit(TETO),
+  const [compromissosR, futurosR, conversasR, remarcacoesR, veTudoR] = await Promise.all([
+    qCompromissos,
+    qFuturos,
     qConversas,
     qRemarcacoes,
+    supabase.rpc("fn_dados_ve_a_org_inteira", { p_org: orgId }),
   ]);
-  if (compromissosR.error || conversasR.error || remarcacoesR.error)
+  if (compromissosR.error || futurosR.error || conversasR.error || remarcacoesR.error)
     return fail("internal_error", t("Não foi possível calcular os agendamentos."), 500, { requestId });
 
   const compromissos = (compromissosR.data ?? []) as unknown as CompromissoParaAConta[];
+  const futuros = (futurosR.data ?? []) as unknown as CompromissoParaAConta[];
   const conversas = (conversasR.data ?? []) as unknown as ConversaParaAConta[];
-  const remarcacoes = ((remarcacoesR.data ?? []) as Array<{ payload: Record<string, unknown> | null; performed_at: string }>)
-    .map((r) => ({ appointment_id: String(r.payload?.appointment_id ?? ""), quando: r.performed_at }))
+  const linhasRemarcacao = (remarcacoesR.data ?? []) as Array<{
+    source_id: string | null;
+    payload: Record<string, unknown> | null;
+    performed_at: string;
+  }>;
+  const remarcacoes = linhasRemarcacao
+    .map((r) => ({
+      appointment_id: String(r.source_id ?? r.payload?.appointment_id ?? ""),
+      quando: r.performed_at,
+      pelo_google: r.payload?.origin === "google",
+    }))
     .filter((r) => r.appointment_id.length > 0);
+
+  // A pessoa por trás de uma remarcação cujo compromisso foi marcado fora do recorte.
+  const conhecidos = new Set([...compromissos, ...futuros].map((c) => c.id));
+  const faltam = [...new Set(remarcacoes.map((r) => r.appointment_id).filter((id) => !conhecidos.has(id)))];
+  const { data: dasRemarcacoes } = await buscaEmLotes<CompromissoParaAConta>(faltam, (lote) =>
+    supabase.from("calendar_appointments").select(COLUNAS).eq("organization_id", orgId).in("id", lote),
+  );
 
   // Nomes das agendas e dos tipos: só o `name`; falha de leitura não derruba o painel.
   const idsAgendas = [...new Set(compromissos.map((c) => c.target_calendar_id).filter((x): x is string => !!x))];
@@ -101,6 +140,8 @@ export async function GET(req: NextRequest): Promise<Response> {
 
   const conta = contarAgendamentos({
     compromissos,
+    futuros,
+    dasRemarcacoes: dasRemarcacoes ?? [],
     conversas,
     remarcacoes,
     periodo: periodo ? { de: periodo.de, ate: periodo.ate } : null,
@@ -115,7 +156,12 @@ export async function GET(req: NextRequest): Promise<Response> {
     periodo,
     fuso,
     agora: agora.toISOString(),
-    truncado: compromissos.length >= TETO || conversas.length >= TETO || remarcacoes.length >= TETO,
+    truncado:
+      compromissos.length >= TETO ||
+      futuros.length >= TETO ||
+      conversas.length >= TETO ||
+      linhasRemarcacao.length >= TETO,
+    so_o_que_voce_ve: veTudoR.data !== true,
   };
   return ok(resposta, { requestId });
 }

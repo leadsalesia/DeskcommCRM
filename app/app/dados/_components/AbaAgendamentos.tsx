@@ -67,7 +67,9 @@ export function AbaAgendamentos({ periodo }: { periodo: PeriodoPedido | null }) 
   const d = q.data;
   const ativos = d.presenca.confirmada + d.presenca.aguardando + d.presenca.nao_vai + d.presenca.sem_registro;
   const semana = [t("Dom"), t("Seg"), t("Ter"), t("Qua"), t("Qui"), t("Sex"), t("Sáb")];
-  const maiorDia = Math.max(1, ...d.por_dia.map((x) => x.ia + x.equipe));
+  const maiorDia = Math.max(1, ...d.por_dia.map((x) => x.ia + x.equipe + x.outros));
+  // Com muitas barras, uma data a cada N (as outras ficam no "title").
+  const passoDoRotulo = Math.max(1, Math.ceil(d.por_dia.length / 15));
   const horasComMarcacao = d.por_hora
     .map((total, h) => ({ rotulo: `${String(h).padStart(2, "0")}h`, total }))
     .filter((x) => x.total > 0);
@@ -76,8 +78,9 @@ export function AbaAgendamentos({ periodo }: { periodo: PeriodoPedido | null }) 
     <div className="flex flex-col gap-5" data-testid="aba-agendamentos">
       <p className="text-sm text-text-muted" data-testid="agendamentos-legenda">
         {t(
-          "Calculado agora. Um agendamento entra no período pelo dia em que foi marcado; “Próximos” mostra a agenda daqui para frente.",
+          "Calculado agora. Um agendamento entra no período pelo dia em que foi marcado; uma remarcação, pelo dia em que foi remarcada; “Próximos” mostra a agenda daqui para frente.",
         )}
+        {d.so_o_que_voce_ve ? ` ${t("Os números contam só o que você vê no CRM (os seus atendimentos).")}` : ""}
         {d.truncado ? ` ${t("Atenção: o período tem dados demais e a conta foi cortada; escolha um período menor.")}` : ""}
       </p>
 
@@ -86,7 +89,7 @@ export function AbaAgendamentos({ periodo }: { periodo: PeriodoPedido | null }) 
           testid="cartao-conversas-novas"
           rotulo={t("Conversas novas")}
           valor={d.conversas_novas}
-          complemento={t("{n} pessoas").replace("{n}", String(d.pessoas_com_conversa_nova))}
+          complemento={t("pessoas que escreveram pela 1ª vez")}
         />
         <CartaoDeNumero
           testid="cartao-agendamentos"
@@ -98,19 +101,26 @@ export function AbaAgendamentos({ periodo }: { periodo: PeriodoPedido | null }) 
           testid="cartao-agendados-pela-ia"
           rotulo={t("Marcados pela IA")}
           valor={d.pela_ia}
-          complemento={t("{n} pela equipe").replace("{n}", String(d.pela_equipe))}
+          complemento={
+            d.por_outros > 0
+              ? t("{n} pela equipe · {o} outros").replace("{n}", String(d.pela_equipe)).replace("{o}", String(d.por_outros))
+              : t("{n} pela equipe").replace("{n}", String(d.pela_equipe))
+          }
         />
         <CartaoDeNumero
           testid="cartao-conversao"
           rotulo={t("Conversa → agendamento (IA)")}
-          valor={d.ia_por_100_conversas === null ? "—" : `${String(d.ia_por_100_conversas).replace(".", ",")}%`}
-          complemento={t("agendamentos da IA a cada 100 conversas novas")}
+          valor={d.conversao_ia_pct === null ? "—" : `${String(d.conversao_ia_pct).replace(".", ",")}%`}
+          complemento={t("{n} das conversas novas agendadas pela IA").replace(
+            "{n}",
+            String(d.conversas_novas_agendadas_pela_ia),
+          )}
         />
         <CartaoDeNumero
           testid="cartao-pediram-reagendamento"
           rotulo={t("Pediram outro horário")}
           valor={d.pessoas_pediram_outro_horario}
-          complemento={t("{r} remarcados · {n} disseram que não vão")
+          complemento={t("{r} remarcados · {n} disseram que não vão (remarcação feita no Google não conta)")
             .replace("{r}", String(d.remarcados))
             .replace("{n}", String(d.disseram_que_nao_vao))}
         />
@@ -133,7 +143,7 @@ export function AbaAgendamentos({ periodo }: { periodo: PeriodoPedido | null }) 
           testid="cartao-antecedencia"
           rotulo={t("Antecedência (mediana)")}
           valor={horas(d.antecedencia_mediana_horas, t)}
-          complemento={t("de marcar até o horário")}
+          complemento={t("de marcar até o horário (sem os remarcados)")}
         />
       </section>
 
@@ -142,21 +152,27 @@ export function AbaAgendamentos({ periodo }: { periodo: PeriodoPedido | null }) 
           className="min-w-0 flex-[999_1_560px]"
           rotulo={t("Agendamentos por dia")}
           titulo={t("Agendamentos por dia em que foram marcados")}
-          extra={t("IA e equipe")}
+          extra={d.por_dia_cortado ? t("últimos 60 dias do período") : t("IA e equipe")}
         >
           <div className="flex h-44 items-end gap-1.5" data-testid="agendamentos-por-dia">
-            {d.por_dia.map((x) => (
+            {d.por_dia.map((x, i) => (
               <div
                 key={x.dia}
                 className="flex min-w-0 flex-1 flex-col items-center justify-end gap-1"
                 title={`${x.dia.slice(8)}/${x.dia.slice(5, 7)}: ${t("IA")} ${x.ia} · ${t("equipe")} ${x.equipe}`}
               >
-                <span className="text-xs tabular-nums text-text-muted">{x.ia + x.equipe}</span>
-                <span className="flex w-full flex-col justify-end overflow-hidden rounded-t-sm" style={{ height: `${Math.max(2, ((x.ia + x.equipe) / maiorDia) * 130)}px` }}>
+                <span className="text-xs tabular-nums text-text-muted">{x.ia + x.equipe + x.outros || ""}</span>
+                <span
+                  className="flex w-full flex-col justify-end overflow-hidden rounded-t-sm"
+                  style={{ height: `${Math.max(2, ((x.ia + x.equipe + x.outros) / maiorDia) * 130)}px` }}
+                >
+                  <span className="block w-full bg-muted" style={{ flexGrow: x.outros }} />
                   <span className="block w-full bg-accent/40" style={{ flexGrow: x.equipe }} />
                   <span className="block w-full bg-accent" style={{ flexGrow: x.ia }} />
                 </span>
-                <span className="text-[10px] text-text-muted">{`${x.dia.slice(8)}/${x.dia.slice(5, 7)}`}</span>
+                <span className="text-[10px] text-text-muted">
+                  {i % passoDoRotulo === 0 || i === d.por_dia.length - 1 ? `${x.dia.slice(8)}/${x.dia.slice(5, 7)}` : "\u00a0"}
+                </span>
               </div>
             ))}
           </div>

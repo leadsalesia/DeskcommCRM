@@ -22,6 +22,8 @@ function c(p: Partial<CompromissoParaAConta> & { id: string }): CompromissoParaA
 function entrada(p: Partial<EntradaDaConta>): EntradaDaConta {
   return {
     compromissos: [],
+    futuros: [],
+    dasRemarcacoes: [],
     remarcacoes: [],
     conversas: [],
     periodo: null,
@@ -34,23 +36,42 @@ function entrada(p: Partial<EntradaDaConta>): EntradaDaConta {
 }
 
 describe("contarAgendamentos", () => {
-  it("separa IA e equipe e calcula a conversão sobre as conversas novas", () => {
+  it("separa IA, equipe e outros; evento importado do Google não é agendamento", () => {
     const r = contarAgendamentos(
       entrada({
-        compromissos: [c({ id: "1" }), c({ id: "2" }), c({ id: "3", created_by_kind: "user" })],
-        conversas: Array.from({ length: 8 }, (_, i) => ({ contact_id: `p${i % 6}`, created_at: "2026-11-30T12:00:00Z" })),
+        compromissos: [
+          c({ id: "1" }),
+          c({ id: "2" }),
+          c({ id: "3", created_by_kind: "user" }),
+          c({ id: "4", created_by_kind: "contact" }),
+          c({ id: "5", created_by_kind: "sync" }),
+        ],
       }),
     );
-    expect(r.agendamentos).toBe(3);
+    expect(r.agendamentos).toBe(4);
     expect(r.pela_ia).toBe(2);
     expect(r.pela_equipe).toBe(1);
-    expect(r.conversas_novas).toBe(8);
-    expect(r.pessoas_com_conversa_nova).toBe(6);
-    expect(r.ia_por_100_conversas).toBe(25);
+    expect(r.por_outros).toBe(1);
+  });
+
+  it("a conversão conta só quem teve conversa nova — nunca passa de 100%", () => {
+    const r = contarAgendamentos(
+      entrada({
+        compromissos: [
+          c({ id: "1", contact_id: "p0" }),
+          c({ id: "2", contact_id: "antigo-1" }),
+          c({ id: "3", contact_id: "antigo-2" }),
+        ],
+        conversas: Array.from({ length: 4 }, (_, i) => ({ contact_id: `p${i}`, created_at: "2026-11-30T12:00:00Z" })),
+      }),
+    );
+    expect(r.pela_ia).toBe(3);
+    expect(r.conversas_novas_agendadas_pela_ia).toBe(1);
+    expect(r.conversao_ia_pct).toBe(25);
   });
 
   it("sem conversa nova, a conversão é nula (não 0% nem infinito)", () => {
-    expect(contarAgendamentos(entrada({ compromissos: [c({ id: "1" })] })).ia_por_100_conversas).toBeNull();
+    expect(contarAgendamentos(entrada({ compromissos: [c({ id: "1" })] })).conversao_ia_pct).toBeNull();
   });
 
   it("pediram outro horário conta PESSOAS, juntando remarcação e 'não vai'", () => {
@@ -62,15 +83,20 @@ describe("contarAgendamentos", () => {
           c({ id: "3", contact_id: "bia", lead_presence: "nao_vai" }),
           c({ id: "4", contact_id: "caio" }),
         ],
+        dasRemarcacoes: [c({ id: "9", contact_id: "davi", created_at: "2026-10-01T12:00:00Z" })],
         remarcacoes: [
-          { appointment_id: "1", quando: "2026-12-01T10:00:00Z" },
-          { appointment_id: "1", quando: "2026-12-01T11:00:00Z" },
+          { appointment_id: "1", quando: "2026-12-01T10:00:00Z", pelo_google: false },
+          { appointment_id: "1", quando: "2026-12-01T11:00:00Z", pelo_google: false },
+          // marcado fora do recorte: a pessoa vem de `dasRemarcacoes`
+          { appointment_id: "9", quando: "2026-12-01T11:00:00Z", pelo_google: false },
+          // o escritório moveu no Google: remarcado, mas não "pediu"
+          { appointment_id: "4", quando: "2026-12-01T12:00:00Z", pelo_google: true },
         ],
       }),
     );
-    expect(r.remarcados).toBe(1);
+    expect(r.remarcados).toBe(3);
     expect(r.disseram_que_nao_vao).toBe(2);
-    expect(r.pessoas_pediram_outro_horario).toBe(2); // ana e bia
+    expect(r.pessoas_pediram_outro_horario).toBe(3); // ana, bia e davi
   });
 
   it("o período recorta pelo dia em que foi MARCADO, no fuso da organização", () => {
@@ -85,7 +111,8 @@ describe("contarAgendamentos", () => {
       }),
     );
     expect(r.agendamentos).toBe(1);
-    expect(r.por_dia).toEqual([{ dia: "2026-12-01", ia: 1, equipe: 0 }]);
+    expect(r.por_dia).toEqual([{ dia: "2026-12-01", ia: 1, equipe: 0, outros: 0 }]);
+    expect(r.por_dia_cortado).toBe(false);
   });
 
   it("desmarcado sai da presença e do desfecho; o que passou sem registro aparece", () => {
@@ -104,11 +131,11 @@ describe("contarAgendamentos", () => {
     expect(r.desfecho).toEqual({ ja_passaram: 3, compareceram: 1, faltaram: 1, sem_registro: 1 });
   });
 
-  it("próximos ignora o período e conta só os ativos do futuro", () => {
+  it("próximos vem da lista própria e conta só os ativos do futuro", () => {
     const r = contarAgendamentos(
       entrada({
         periodo: { de: "2026-11-01", ate: "2026-11-02" },
-        compromissos: [
+        futuros: [
           c({ id: "1", starts_at: "2026-12-01T20:00:00Z" }), // hoje 17h
           c({ id: "2", starts_at: "2026-12-05T15:00:00Z" }),
           c({ id: "3", starts_at: "2026-12-20T15:00:00Z" }),
@@ -137,5 +164,18 @@ describe("contarAgendamentos", () => {
     expect(r.por_dia_da_semana[3]).toBe(2);
     expect(r.por_hora[12]).toBe(2);
     expect(r.antecedencia_mediana_horas).toBe(50.2);
+  });
+
+  it("antecedência ignora o remarcado; gráfico por dia avisa quando corta", () => {
+    const r = contarAgendamentos(
+      entrada({
+        periodo: { de: "2026-08-01", ate: "2026-12-01" },
+        compromissos: [c({ id: "1" }), c({ id: "2", starts_at: "2026-12-30T15:00:00Z" })],
+        remarcacoes: [{ appointment_id: "2", quando: "2026-12-01T10:00:00Z", pelo_google: false }],
+      }),
+    );
+    expect(r.antecedencia_mediana_horas).toBe(50);
+    expect(r.por_dia_cortado).toBe(true);
+    expect(r.por_dia).toHaveLength(61);
   });
 });
