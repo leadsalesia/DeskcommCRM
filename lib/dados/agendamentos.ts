@@ -190,10 +190,13 @@ export function contarAgendamentos(e: EntradaDaConta): ContaDosAgendamentos {
 
   // Remarcações: compromissos distintos, e as pessoas por trás deles.
   const porId = new Map([...e.dasRemarcacoes, ...e.compromissos].map((c) => [c.id, c]));
-  const remarcados = new Set(e.remarcacoes.map((r) => r.appointment_id));
+  // Remarcação feita no Google (o escritório mudou) e evento importado não contam.
+  const remarcacoes = e.remarcacoes.filter(
+    (r) => !r.pelo_google && porId.get(r.appointment_id)?.created_by_kind !== "sync",
+  );
+  const remarcados = new Set(remarcacoes.map((r) => r.appointment_id));
   const pediramOutro = new Set<string>();
-  for (const r of e.remarcacoes) {
-    if (r.pelo_google) continue;
+  for (const r of remarcacoes) {
     const c = porId.get(r.appointment_id);
     pediramOutro.add(c?.contact_id ? `c:${c.contact_id}` : `a:${r.appointment_id}`);
   }

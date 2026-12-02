@@ -78,7 +78,7 @@ export function AbaAgendamentos({ periodo }: { periodo: PeriodoPedido | null }) 
     <div className="flex flex-col gap-5" data-testid="aba-agendamentos">
       <p className="text-sm text-text-muted" data-testid="agendamentos-legenda">
         {t(
-          "Calculado agora. Um agendamento entra no período pelo dia em que foi marcado; uma remarcação, pelo dia em que foi remarcada; “Próximos” mostra a agenda daqui para frente.",
+          "Calculado agora. Um agendamento entra no período pelo dia em que foi marcado; uma remarcação, pelo dia em que foi remarcada (a feita pelo escritório no Google não conta); “Próximos” mostra a agenda daqui para frente.",
         )}
         {d.so_o_que_voce_ve ? ` ${t("Os números contam só o que você vê no CRM (os seus atendimentos).")}` : ""}
         {d.truncado ? ` ${t("Atenção: o período tem dados demais e a conta foi cortada; escolha um período menor.")}` : ""}
@@ -111,7 +111,7 @@ export function AbaAgendamentos({ periodo }: { periodo: PeriodoPedido | null }) 
           testid="cartao-conversao"
           rotulo={t("Conversa → agendamento (IA)")}
           valor={d.conversao_ia_pct === null ? "—" : `${String(d.conversao_ia_pct).replace(".", ",")}%`}
-          complemento={t("{n} das conversas novas agendadas pela IA").replace(
+          complemento={t("{n} das pessoas novas foram agendadas pela IA").replace(
             "{n}",
             String(d.conversas_novas_agendadas_pela_ia),
           )}
@@ -120,7 +120,7 @@ export function AbaAgendamentos({ periodo }: { periodo: PeriodoPedido | null }) 
           testid="cartao-pediram-reagendamento"
           rotulo={t("Pediram outro horário")}
           valor={d.pessoas_pediram_outro_horario}
-          complemento={t("{r} remarcados · {n} disseram que não vão (remarcação feita no Google não conta)")
+          complemento={t("{r} remarcados · {n} disseram que não vão")
             .replace("{r}", String(d.remarcados))
             .replace("{n}", String(d.disseram_que_nao_vao))}
         />
@@ -159,7 +159,7 @@ export function AbaAgendamentos({ periodo }: { periodo: PeriodoPedido | null }) 
               <div
                 key={x.dia}
                 className="flex min-w-0 flex-1 flex-col items-center justify-end gap-1"
-                title={`${x.dia.slice(8)}/${x.dia.slice(5, 7)}: ${t("IA")} ${x.ia} · ${t("equipe")} ${x.equipe}`}
+                title={`${x.dia.slice(8)}/${x.dia.slice(5, 7)}: ${t("IA")} ${x.ia} · ${t("equipe")} ${x.equipe} · ${t("outros")} ${x.outros}`}
               >
                 <span className="text-xs tabular-nums text-text-muted">{x.ia + x.equipe + x.outros || ""}</span>
                 <span

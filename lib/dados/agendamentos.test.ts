@@ -94,7 +94,7 @@ describe("contarAgendamentos", () => {
         ],
       }),
     );
-    expect(r.remarcados).toBe(3);
+    expect(r.remarcados).toBe(2);
     expect(r.disseram_que_nao_vao).toBe(2);
     expect(r.pessoas_pediram_outro_horario).toBe(3); // ana, bia e davi
   });
