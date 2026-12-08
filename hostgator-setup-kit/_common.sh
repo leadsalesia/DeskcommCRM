@@ -41,7 +41,7 @@ arquitetura_suportada_pelo_kit() {
 imagem_waha_padrao_para_host() {
   case "$(uname -m 2>/dev/null || true)" in
     aarch64|arm64) printf '%s' 'devlikeapro/waha:noweb-arm-2026.7.2' ;;
-    *)             printf '%s' 'devlikeapro/waha:latest-2026.7.2' ;;
+    *)             printf '%s' 'devlikeapro/waha:latest-2026.11.1' ;;
   esac
 }
 
@@ -54,6 +54,33 @@ waha_amd64_conhecido_em_arm() {  # waha_amd64_conhecido_em_arm <arquitetura> <WA
   case "${1:-}" in aarch64|arm64) ;; *) return 1 ;; esac
   case "${2:-}" in
     ""|devlikeapro/waha|devlikeapro/waha:latest|devlikeapro/waha:latest-2026.7.2) return 0 ;;
+  esac
+  return 1
+}
+
+# ── WAHA x86 que trava sem mensagem (PC-067, 08/12/2026) ─────────────────────
+#
+# Medido em produção: a 2026.7.2 parou de conectar em 30/11/2026 21h (centenas
+# de quedas por hora, zero mensagem), e a 2026.10.1, posta à mão no .env em
+# 01/12 11h34, conecta mas cai ~60 vezes por dia com `Stream Errored (ack)` no
+# recibo de um <status>: entre uma queda e outra a sessão fica WORKING e SURDA,
+# e o que o lead manda só chega na reconexão seguinte, até 26 h depois. A
+# 2026.11.1 traz exatamente esse conserto ("fix session stuck without messages
+# and Stream Errored (ack) reconnects on <status> stanzas", #2346).
+#
+# Troca SÓ as tags x86 NOWEB que este kit já gravou ou que se sabe defeituosas
+# (e o vazio, em que o default do compose valeria). WAHA Plus, ARM e qualquer
+# outra escolha do operador ficam intactas. Pura no argumento, como a de cima.
+#
+# Efeito conhecido: quem fixar a 7.2 ou a 10.1 de propósito (para voltar atrás)
+# é trocado de novo a cada atualização. Para voltar, use outra tag existente
+# no Docker Hub. WAHA_IMAGE não entra no snapshot do rollback: se a
+# 2026.11.1 não baixar, o `up -d` da volta também a pede.
+WAHA_X86_CORRIGIDA='devlikeapro/waha:latest-2026.11.1'
+waha_x86_conhecida_defeituosa() {  # <arquitetura> <WAHA_IMAGE do .env> → 0 = trocar
+  case "${1:-}" in aarch64|arm64) return 1 ;; esac
+  case "${2:-}" in
+    ""|devlikeapro/waha|devlikeapro/waha:latest|devlikeapro/waha:latest-2026.7.2|devlikeapro/waha:latest-2026.10.1) return 0 ;;
   esac
   return 1
 }
@@ -2421,6 +2448,11 @@ gravar_imagens() {
     export WAHA_IMAGE
     set_env_var "$envfile" WAHA_IMAGE "$WAHA_IMAGE"
     c_ylw "$(t "  (WAHA trocado para a variante oficial ARM64: {1})" "$WAHA_IMAGE")"
+  elif waha_x86_conhecida_defeituosa "$(uname -m 2>/dev/null || true)" "$waha_atual"; then
+    WAHA_IMAGE="$WAHA_X86_CORRIGIDA"
+    export WAHA_IMAGE
+    set_env_var "$envfile" WAHA_IMAGE "$WAHA_IMAGE"
+    c_ylw "$(t "  (WAHA trocado para a versão que não trava sem mensagem: {1})" "$WAHA_IMAGE")"
   fi
 }
 
