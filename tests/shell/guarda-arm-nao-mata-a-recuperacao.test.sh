@@ -335,8 +335,9 @@ rodar_update "$R3D" aarch64 0 "$OUT3D"; RC3D="$RC"
 check "em ARM64 um WAHA escolhido pelo operador fica intacto (rc=$RC3D)" \
   grep -q '^WAHA_IMAGE=devlikeapro/waha-plus:2026.7.2$' "$R3D/deskcommcrm/.env"
 
-check "em x86_64 o WAHA amd64 não muda" \
-  grep -q '^WAHA_IMAGE=devlikeapro/waha:latest-2026.7.2$' "$R3/deskcommcrm/.env"
+# PC-067: em x86_64 a 2026.7.2 é tag conhecida por travar sem mensagem e vira a 2026.11.1.
+check "em x86_64 o WAHA 2026.7.2 vira a 2026.11.1 (PC-067)" \
+  grep -q '^WAHA_IMAGE=devlikeapro/waha:latest-2026.11.1$' "$R3/deskcommcrm/.env"
 
 # ─────────────────────────────────────────────────────────────────────────────
 echo
