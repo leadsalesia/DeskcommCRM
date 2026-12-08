@@ -154,10 +154,12 @@ services:
     #
     # Tag PINADA: `devlikeapro/waha` sem tag é `:latest`, e o `dc pull` do
     # update.sh entregaria ao cliente qualquer versão que o upstream tivesse
-    # publicado. O instalador grava `latest-2026.7.2` em x86 e
+    # publicado. O instalador grava `latest-2026.11.1` em x86 e
     # `noweb-arm-2026.7.2` em ARM64; as duas tags fixam a versão NOWEB.
-    # Bumpar faz parte do release.
-    image: ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.7.2}
+    # Bumpar faz parte do release. x86 saiu da 2026.7.2 em 08/12/2026 (PC-067):
+    # ela parou de conectar em 30/11, e a 2026.10.1 segura as mensagens
+    # recebidas até a reconexão (`Stream Errored (ack)`, WAHA #2346).
+    image: ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.11.1}
     restart: unless-stopped
     environment:
       # Prefixo sha512: faz o WAHA HASHEAR o X-Api-Key recebido e comparar com este

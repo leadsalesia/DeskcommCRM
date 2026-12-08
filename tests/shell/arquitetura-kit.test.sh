@@ -119,7 +119,7 @@ done
 
 imagem_waha="$(cd "$TMP" && env FAKE_ARCH=x86_64 PATH="$TMP/bin:$PATH" \
   bash -c '. "$1"; imagem_waha_padrao_para_host' _ "$COMMON")"
-if [ "$imagem_waha" != 'devlikeapro/waha:latest-2026.7.2' ]; then
+if [ "$imagem_waha" != 'devlikeapro/waha:latest-2026.11.1' ]; then
   printf '✗ x86_64 escolheu WAHA inesperado: %s\n' "$imagem_waha"; fail=1
 else
   printf '✓ x86_64 mantém o WAHA NOWEB pinado atual\n'

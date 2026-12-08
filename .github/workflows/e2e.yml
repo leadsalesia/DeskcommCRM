@@ -1519,8 +1519,10 @@ jobs:
           # para provar o que o self-hoster recebe, e `:latest` deixou de ser
           # isso em 01/09/2026 (o digest do `latest` virou 2026.8.2 enquanto o
           # pin segue em 2026.7.2). Medido no run 35095923107: com `:latest` o
-          # contêiner NÃO sobe.
-          WAHA_IMAGE: devlikeapro/waha:latest-2026.7.2
+          # contêiner NÃO sobe. Em 30/11/2026 a 2026.7.2 parou de conectar ao
+          # WhatsApp e o J1.5 (QR aparece) ficou vermelho na `main`; o pin x86
+          # foi para a 2026.11.1 junto com o compose (PC-067).
+          WAHA_IMAGE: devlikeapro/waha:latest-2026.11.1
           REDIS_IMAGE: redis:7-alpine
           # O MESMO digest do compose: `:latest` é tag móvel. Medido em
           # 2026-09-16 com `docker buildx imagetools inspect`: o `:latest` de

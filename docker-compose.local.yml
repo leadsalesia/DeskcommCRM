@@ -90,7 +90,7 @@ services:
         condition: service_healthy
 
   waha:
-    image: devlikeapro/waha:latest-2026.7.2
+    image: devlikeapro/waha:latest-2026.11.1
     restart: unless-stopped
     ports:
       # 127.0.0.1 e não 0.0.0.0: o dashboard do WAHA está ligado logo abaixo e

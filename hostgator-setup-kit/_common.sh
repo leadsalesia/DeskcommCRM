@@ -41,7 +41,7 @@ arquitetura_suportada_pelo_kit() {
 imagem_waha_padrao_para_host() {
   case "$(uname -m 2>/dev/null || true)" in
     aarch64|arm64) printf '%s' 'devlikeapro/waha:noweb-arm-2026.7.2' ;;
-    *)             printf '%s' 'devlikeapro/waha:latest-2026.7.2' ;;
+    *)             printf '%s' 'devlikeapro/waha:latest-2026.11.1' ;;
   esac
 }
 
