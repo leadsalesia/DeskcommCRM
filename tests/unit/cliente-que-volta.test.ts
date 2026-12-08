@@ -17,8 +17,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
+const campanha = vi.fn(async () => null as unknown);
 vi.mock("@/lib/campanhas/origem-do-lead", () => ({
-  origemDeCampanhaDaConversa: async () => null,
+  origemDeCampanhaDaConversa: () => campanha(),
   marcaDaOrigem: () => ({}),
 }));
 vi.mock("@/lib/contacts/cliente-pela-agenda", () => ({ lerClientePelaAgenda: async () => false }));
@@ -140,6 +141,7 @@ const cfg = (b: Banco) => configClienteQueVolta(b.settings);
 let b: Banco;
 beforeEach(() => {
   b = banco();
+  campanha.mockImplementation(async () => null);
 });
 
 describe("a chave", () => {
@@ -173,6 +175,21 @@ describe("card fechado mais recente", () => {
     expect(await avaliarQuemVolta(makeDb(b), ORG, CONTATO, cfg(b))).toEqual({ volta: false });
   });
 
+  it("acento e espaço extra não importam", async () => {
+    b.leads = [{ id: "l6", organization_id: ORG, contact_id: CONTATO, status: "lost", lost_reason: "Nao  respondeu ha 72 horas", closed_at: "2026-11-25" }];
+    expect(await avaliarQuemVolta(makeDb(b), ORG, CONTATO, cfg(b))).toEqual({ volta: false });
+  });
+
+  it("motivo CANÔNICO gravado como chave casa pelo rótulo da tela e pela chave", async () => {
+    b.leads = [{ id: "l7", organization_id: ORG, contact_id: CONTATO, status: "lost", lost_reason: "no_response", closed_at: "2026-11-25" }];
+    b.settings = { cliente_que_volta: { ligado: true, motivos_que_voltam_a_entrada: ["Sem resposta do cliente"] } };
+    expect(await avaliarQuemVolta(makeDb(b), ORG, CONTATO, cfg(b))).toEqual({ volta: false });
+    b.settings = { cliente_que_volta: { ligado: true, motivos_que_voltam_a_entrada: ["no_response"] } };
+    expect(await avaliarQuemVolta(makeDb(b), ORG, CONTATO, cfg(b))).toEqual({ volta: false });
+    b.settings = { cliente_que_volta: { ligado: true, motivos_que_voltam_a_entrada: ["Preço"] } };
+    expect(await avaliarQuemVolta(makeDb(b), ORG, CONTATO, cfg(b))).toMatchObject({ volta: true, razao: "card_perdido" });
+  });
+
   it("perdido sem motivo → volta (só a lista libera)", async () => {
     b.leads = [{ id: "l4", organization_id: ORG, contact_id: CONTATO, status: "lost", lost_reason: null, closed_at: "2026-11-25" }];
     expect(await avaliarQuemVolta(makeDb(b), ORG, CONTATO, cfg(b))).toMatchObject({ volta: true, razao: "card_perdido" });
@@ -195,7 +212,7 @@ describe("card fechado mais recente", () => {
 describe("atendido pelo número que não abre card", () => {
   it("conversa lá com mensagem da equipe → volta", async () => {
     b.conversas = [{ id: "c-int", organization_id: ORG, contact_id: CONTATO, channel_session_id: "num-interno" }];
-    b.mensagens = [{ id: "m1", organization_id: ORG, conversation_id: "c-int", direction: "outbound" }];
+    b.mensagens = [{ id: "m1", organization_id: ORG, conversation_id: "c-int", direction: "outbound", sent_via: "external_device" }];
     expect(await avaliarQuemVolta(makeDb(b), ORG, CONTATO, cfg(b))).toEqual({
       volta: true,
       razao: "conversa_no_numero_sem_card",
@@ -209,9 +226,15 @@ describe("atendido pelo número que não abre card", () => {
     expect(await avaliarQuemVolta(makeDb(b), ORG, CONTATO, cfg(b))).toEqual({ volta: false });
   });
 
+  it.each(["ai", "automation", "system"])("mensagem enviada por %s no número interno não conta", async (via) => {
+    b.conversas = [{ id: "c-int", organization_id: ORG, contact_id: CONTATO, channel_session_id: "num-interno" }];
+    b.mensagens = [{ id: "m1", organization_id: ORG, conversation_id: "c-int", direction: "outbound", sent_via: via }];
+    expect(await avaliarQuemVolta(makeDb(b), ORG, CONTATO, cfg(b))).toEqual({ volta: false });
+  });
+
   it("conversa com a equipe no número que ABRE card não conta", async () => {
     b.conversas = [{ id: "c-anu", organization_id: ORG, contact_id: CONTATO, channel_session_id: "num-anuncios" }];
-    b.mensagens = [{ id: "m1", organization_id: ORG, conversation_id: "c-anu", direction: "outbound" }];
+    b.mensagens = [{ id: "m1", organization_id: ORG, conversation_id: "c-anu", direction: "outbound", sent_via: "external_device" }];
     expect(await avaliarQuemVolta(makeDb(b), ORG, CONTATO, cfg(b))).toEqual({ volta: false });
   });
 });
@@ -220,7 +243,7 @@ describe("falha cai no card de antes, nunca no silêncio", () => {
   it.each(["crm_leads", "channel_sessions", "conversations", "messages"])("leitura de %s falhou → não volta", async (tabela) => {
     b.leads = [];
     b.conversas = [{ id: "c-int", organization_id: ORG, contact_id: CONTATO, channel_session_id: "num-interno" }];
-    b.mensagens = [{ id: "m1", organization_id: ORG, conversation_id: "c-int", direction: "outbound" }];
+    b.mensagens = [{ id: "m1", organization_id: ORG, conversation_id: "c-int", direction: "outbound", sent_via: "external_device" }];
     b.falhaEm = tabela;
     expect(await avaliarQuemVolta(makeDb(b), ORG, CONTATO, cfg(b))).toEqual({ volta: false });
   });
@@ -249,6 +272,22 @@ describe("no nascimento do lead", () => {
     b.falhaEm = "organizations";
     const r = await garantirLeadDaConversa(makeDb(b), dados as never);
     expect(r).toMatchObject({ criado: true });
+  });
+
+  it("campanha que declara funil continua decidindo antes da regra", async () => {
+    b.leads = [{ id: "l1", organization_id: ORG, contact_id: CONTATO, status: "won", lost_reason: null, closed_at: "2026-11-17" }];
+    campanha.mockImplementation(async () => ({ pipelineId: "funil-padrao", stageId: "etapa-1", campanhaId: "c1" }));
+    const r = await garantirLeadDaConversa(makeDb(b), dados as never);
+    expect(r).toMatchObject({ criado: true });
+  });
+
+  it("contato com card ABERTO e chave ligada → já existe, a regra nem é perguntada", async () => {
+    b.leads = [
+      { id: "aberto", organization_id: ORG, contact_id: CONTATO, status: "open", lost_reason: null, closed_at: null },
+      { id: "l1", organization_id: ORG, contact_id: CONTATO, status: "won", lost_reason: null, closed_at: "2026-11-17" },
+    ];
+    const r = await garantirLeadDaConversa(makeDb(b), dados as never);
+    expect(r).toEqual({ criado: false, motivo: "ja_existe" });
   });
 
   it("contato novo, sem história, com a chave ligada → card nasce", async () => {

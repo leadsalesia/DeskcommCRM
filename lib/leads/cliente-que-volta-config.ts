@@ -27,7 +27,9 @@ export const clienteQueVoltaSchema = z.strictObject({
    * Motivos de perda que NÃO contam como "já tem história": quem foi perdido
    * por um deles e volta a escrever é demanda nova, e o card nasce no funil de
    * entrada como antes (ex.: "Não respondeu há 72 horas" — a pessoa só sumiu).
-   * Comparados sem diferença de maiúsculas e de espaços nas pontas.
+   * Comparados sem diferença de maiúsculas, acentos e espaços. Um motivo
+   * canônico do banco (ex.: `no_response`) casa tanto pela chave quanto pelo
+   * rótulo que a tela mostra ("Sem resposta do cliente").
    */
   motivos_que_voltam_a_entrada: z
     .array(z.string().trim().min(1).max(200))
@@ -49,7 +51,12 @@ export function configClienteQueVolta(settings: unknown): ConfigClienteQueVolta 
   return lido.data;
 }
 
-/** A forma comparável de um motivo: sem espaço nas pontas, minúsculo. */
+/** A forma comparável de um motivo: sem acento, minúsculo, espaços simples. */
 export function normalizarMotivo(motivo: string): string {
-  return motivo.trim().toLocaleLowerCase("pt-BR");
+  return motivo
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLocaleLowerCase("pt-BR")
+    .replace(/\s+/g, " ")
+    .trim();
 }

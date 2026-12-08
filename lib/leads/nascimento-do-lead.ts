@@ -502,30 +502,6 @@ export async function garantirLeadDaConversa(
   const ajusteDoNumero = await lerFunilDoNumero(db, organizationId, dados.channelSessionId);
   if (!ajusteDoNumero.abreCard) return { criado: false, motivo: "numero_sem_funil" };
 
-  // 2c · quem volta a escrever já tem história com a empresa? (PC-068)
-  //
-  // Só com a chave `settings.cliente_que_volta` ligada; desligada (o padrão),
-  // nada muda e o card nasce como nascia. Depois do "já existe" e do número de
-  // propósito: quem tem card aberto e quem fala pelo número que não abre card
-  // não pagam esta leitura. Ligada, o card fechado mais recente (ganho, ou
-  // perdido por motivo que não está na lista de "voltam à entrada") ou a
-  // conversa com a equipe no número interno seguram o card novo — e
-  // `aplicarEfeitosPosEntrada` não acorda a IA para esta mensagem. A conversa
-  // fica no Inbox, com a equipe. Toda falha de leitura cai no card de antes.
-  const configDeQuemVolta = await lerConfigClienteQueVolta(db, organizationId);
-  if (configDeQuemVolta.ligado) {
-    const quemVolta = await avaliarQuemVolta(db, organizationId, contactId, configDeQuemVolta);
-    if (quemVolta.volta) {
-      logger.info("nascimento-do-lead: contato com história, card novo não nasce", {
-        organization_id: organizationId,
-        conversation_id: conversationId,
-        razao: quemVolta.razao,
-        ...(quemVolta.leadId ? { lead_anterior_id: quemVolta.leadId } : {}),
-      });
-      return { criado: false, motivo: "cliente_que_volta", detalhe: quemVolta.razao };
-    }
-  }
-
   // 3 · onde entra
   //
   // Cliente que volta a escrever não é captação: ele tem histórico, e o funil de
@@ -564,6 +540,31 @@ export async function garantirLeadDaConversa(
     if (deClientes) {
       destino = deClientes;
     } else {
+      // 3b · quem volta a escrever já tem história com a empresa? (PC-068)
+      //
+      // Só com a chave `settings.cliente_que_volta` ligada; desligada (o
+      // padrão), nada muda e o card nasce como nascia. Fica DEPOIS das escolhas
+      // mais específicas de propósito: a campanha que declara funil e o funil
+      // de clientes continuam decidindo como antes; esta regra só segura o card
+      // que iria para o funil do número ou o padrão — a captação. Ligada, o
+      // card fechado mais recente (ganho, ou perdido por motivo fora da lista
+      // de "voltam à entrada") ou a conversa com a equipe no número que não
+      // abre card seguram o card novo, e `aplicarEfeitosPosEntrada` não acorda
+      // a IA para esta mensagem: a conversa fica no Inbox, com a equipe. Toda
+      // falha de leitura cai no card de antes.
+      const configDeQuemVolta = await lerConfigClienteQueVolta(db, organizationId);
+      if (configDeQuemVolta.ligado) {
+        const quemVolta = await avaliarQuemVolta(db, organizationId, contactId, configDeQuemVolta);
+        if (quemVolta.volta) {
+          logger.info("nascimento-do-lead: contato com história, card novo não nasce", {
+            organization_id: organizationId,
+            conversation_id: conversationId,
+            razao: quemVolta.razao,
+            ...(quemVolta.leadId ? { lead_anterior_id: quemVolta.leadId } : {}),
+          });
+          return { criado: false, motivo: "cliente_que_volta", detalhe: quemVolta.razao };
+        }
+      }
       const doNumero = await destinoDoNumero(db, organizationId, ajusteDoNumero);
       avisoDoNumero = doNumero.aviso;
       peloNumero = "erro" in doNumero ? false : doNumero.doNumero;
