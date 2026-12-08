@@ -63,6 +63,7 @@ import { logger } from "@/lib/logger";
 import { ORIGEM_DO_WHATSAPP } from "@/lib/channels/origem-do-negocio";
 
 import { lerClientePelaAgenda } from "@/lib/contacts/cliente-pela-agenda";
+import { avaliarQuemVolta, lerConfigClienteQueVolta } from "@/lib/leads/cliente-que-volta";
 import { ehIdentificadorTecnico, rotuloDoContato, SEM_NOME } from "@/lib/contacts/rotulo-do-contato";
 
 import { emitLeadActivity } from "./activity-emitter";
@@ -116,6 +117,7 @@ export type MotivoSemLead =
   | "sem_funil_de_entrada" // a organização não tem funil padrão — falha de configuração, visível
   | "sem_etapa" // o funil existe e não tem etapa utilizável
   | "numero_sem_funil" // o número por onde a conversa chegou está marcado "não abre card" (Conexões, migration 9025)
+  | "cliente_que_volta" // PC-068: quem já tem história com a empresa não vira captação (chave por organização)
   | "erro"; // qualquer falha de escrita
 
 export type NascimentoDoLead =
@@ -538,6 +540,31 @@ export async function garantirLeadDaConversa(
     if (deClientes) {
       destino = deClientes;
     } else {
+      // 3b · quem volta a escrever já tem história com a empresa? (PC-068)
+      //
+      // Só com a chave `settings.cliente_que_volta` ligada; desligada (o
+      // padrão), nada muda e o card nasce como nascia. Fica DEPOIS das escolhas
+      // mais específicas de propósito: a campanha que declara funil e o funil
+      // de clientes continuam decidindo como antes; esta regra só segura o card
+      // que iria para o funil do número ou o padrão — a captação. Ligada, o
+      // card fechado mais recente (ganho, ou perdido por motivo fora da lista
+      // de "voltam à entrada") ou a conversa com a equipe no número que não
+      // abre card seguram o card novo, e `aplicarEfeitosPosEntrada` não acorda
+      // a IA para esta mensagem: a conversa fica no Inbox, com a equipe. Toda
+      // falha de leitura cai no card de antes.
+      const configDeQuemVolta = await lerConfigClienteQueVolta(db, organizationId);
+      if (configDeQuemVolta.ligado) {
+        const quemVolta = await avaliarQuemVolta(db, organizationId, contactId, configDeQuemVolta);
+        if (quemVolta.volta) {
+          logger.info("nascimento-do-lead: contato com história, card novo não nasce", {
+            organization_id: organizationId,
+            conversation_id: conversationId,
+            razao: quemVolta.razao,
+            ...(quemVolta.leadId ? { lead_anterior_id: quemVolta.leadId } : {}),
+          });
+          return { criado: false, motivo: "cliente_que_volta", detalhe: quemVolta.razao };
+        }
+      }
       const doNumero = await destinoDoNumero(db, organizationId, ajusteDoNumero);
       avisoDoNumero = doNumero.aviso;
       peloNumero = "erro" in doNumero ? false : doNumero.doNumero;

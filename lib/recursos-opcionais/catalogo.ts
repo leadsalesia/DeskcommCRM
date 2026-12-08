@@ -37,6 +37,7 @@ import { lerConfigDoJev } from "@/lib/ai/decisao/config";
 import { capacidadesLigadas, type CapacidadeDaOrganizacao } from "@/lib/organizacao/capacidades";
 import { conversaFicaComQuemAtendeu } from "@/lib/schemas/routing";
 import { configAssinatura } from "@/lib/messaging/assinatura";
+import { configClienteQueVolta } from "@/lib/leads/cliente-que-volta-config";
 
 /** Quem decide: o servidor inteiro, a empresa, cada agente, ou o arquivo do servidor. */
 export type NivelDoRecurso = "instalacao" | "organizacao" | "agente" | "servidor";
@@ -395,6 +396,16 @@ const DA_EMPRESA: RecursoOpcional[] = [
       const c = configAssinatura(s);
       return c.humanos || c.ia;
     }),
+  },
+  {
+    id: "cliente_que_volta",
+    nome: "Quem já tem história não volta para o começo do funil",
+    oQueFaz: "Quem volta a escrever com o último card ganho ou perdido, ou atendido pelo número que não abre card, fica com a equipe: sem card novo e sem resposta da IA.",
+    nivel: "organizacao",
+    padrao: "desligado",
+    quemDecide: "manager",
+    href: "/app/settings/atendimento",
+    ler: peloSettings((s) => configClienteQueVolta(s).ligado),
   },
   {
     id: "etapa_move_o_card",

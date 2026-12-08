@@ -41,7 +41,7 @@
 import { audit } from "@/lib/audit";
 import { idsDosCanaisDesativados } from "@/lib/channels/desativado";
 import { encerraDemanda } from "@/lib/leads/encerramento";
-import { garantirLeadDaConversa } from "@/lib/leads/nascimento-do-lead";
+import { garantirLeadDaConversa, type NascimentoDoLead } from "@/lib/leads/nascimento-do-lead";
 import type { CanonicalLostReason } from "@/lib/schemas/leads";
 import {
   ehAPrimeiraMensagemDoContato,
@@ -169,7 +169,7 @@ export async function aplicarEfeitosPosEntrada(
     return;
   }
   await guardarOrigemDaPagina(admin, entrada);
-  await abrirDemanda(admin, entrada);
+  const nascimento = await abrirDemanda(admin, entrada);
   await avaliarCampanha(admin, entrada);
   const sinal = {
     organizationId: entrada.organizationId,
@@ -180,7 +180,19 @@ export async function aplicarEfeitosPosEntrada(
   // UMA VOZ: a resposta do cliente avança o follow-up DESTE contato antes de o
   // turno do agente ser pedido.
   await acelerarFollowupDoInbound(admin, sinal);
-  await pedirDespachoDoAgente(admin, entrada);
+  // PC-068: contato com história (card fechado ou atendido pelo número
+  // interno) e a chave `cliente_que_volta` ligada → a conversa é da equipe, e
+  // a IA não responde. Só este motivo cala: os outros "não nasceu" (já existe,
+  // número sem funil, falha) seguem pedindo o turno como sempre.
+  if (nascimento?.criado === false && nascimento.motivo === "cliente_que_volta") {
+    logger.info("pos-entrada: contato com história — despacho da IA pulado", {
+      organization_id: entrada.organizationId,
+      conversation_id: entrada.conversationId,
+      origem: entrada.origem,
+    });
+  } else {
+    await pedirDespachoDoAgente(admin, entrada);
+  }
   // O dreno do event_log vem DEPOIS do despacho: nenhum handler dele decide se
   // o agente fala (o "cliente voltou" é previsto por `deveCederTurnoAoRetorno`
   // nas duas ordens), e cada evento drenado aqui atrasava o pedido do turno.
@@ -420,7 +432,7 @@ async function fecharNegociosAbertosDeQuemPediuParar(
  * `garantirLeadDaConversa` é idempotente por contato e já recusa contato
  * bloqueado — por isso o passo 1 vem antes.
  */
-async function abrirDemanda(admin: Admin, entrada: EntradaDeMensagem): Promise<void> {
+async function abrirDemanda(admin: Admin, entrada: EntradaDeMensagem): Promise<NascimentoDoLead | null> {
   try {
     const nascimento = await garantirLeadDaConversa(admin, {
       organizationId: entrada.organizationId,
@@ -442,6 +454,7 @@ async function abrirDemanda(admin: Admin, entrada: EntradaDeMensagem): Promise<v
       origem: entrada.origem,
       ...(nascimento.criado ? { lead_id: nascimento.leadId } : { motivo: nascimento.motivo }),
     });
+    return nascimento;
   } catch (err) {
     logger.error("pos-entrada: nascimento do lead falhou (a mensagem entra assim mesmo)", {
       organization_id: entrada.organizationId,
@@ -449,6 +462,7 @@ async function abrirDemanda(admin: Admin, entrada: EntradaDeMensagem): Promise<v
       origem: entrada.origem,
       error: err instanceof Error ? err.message.slice(0, 120) : "unknown",
     });
+    return null;
   }
 }
 

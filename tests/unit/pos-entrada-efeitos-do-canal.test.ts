@@ -256,6 +256,35 @@ describe("a ordem dos três efeitos", () => {
   });
 });
 
+describe("PC-068 · contato com história não acorda a IA", () => {
+  it("card não nasceu por `cliente_que_volta` → nenhum pedido de turno", async () => {
+    garantirLeadDaConversa.mockResolvedValue({
+      criado: false,
+      motivo: "cliente_que_volta",
+      detalhe: "card_ganho",
+    } as never);
+    await rodar();
+    expect(sequencia, "a IA foi acordada para quem a chave mandou deixar com a equipe").not.toContain(
+      "rpc:ai_agent.dispatch_requested",
+    );
+  });
+
+  it.each(["ja_existe", "numero_sem_funil", "erro"])(
+    "os outros motivos de \"não nasceu\" seguem pedindo o turno: %s",
+    async (motivo) => {
+      garantirLeadDaConversa.mockResolvedValue({ criado: false, motivo } as never);
+      await rodar();
+      expect(sequencia).toContain("rpc:ai_agent.dispatch_requested");
+    },
+  );
+
+  it("nascimento que lançou (falha) segue pedindo o turno, como antes", async () => {
+    garantirLeadDaConversa.mockRejectedValue(new Error("falhou"));
+    await rodar();
+    expect(sequencia).toContain("rpc:ai_agent.dispatch_requested");
+  });
+});
+
 describe("opt-out", () => {
   it("bloqueia o contato quando a mensagem pede para sair", async () => {
     await rodar({ texto: "quero PARAR de receber" });
