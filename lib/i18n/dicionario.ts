@@ -17439,6 +17439,26 @@ export const DICIONARIO: Traducoes = {
   "Nota de voz no formato do WhatsApp": { es: "Nota de voz en el formato de WhatsApp" },
   "Formato da nota de voz salvo.": { es: "Formato de la nota de voz guardado." },
   "Salvar formato da nota de voz": { es: "Guardar formato de la nota de voz" },
+  "Regra de quem volta a escrever salva.": { es: "Regla de quien vuelve a escribir guardada." },
+  "Quem já tem história não volta para o começo do funil": {
+    es: "Quien ya tiene historia no vuelve al comienzo del embudo",
+  },
+  "Ligada, quem volta a escrever sem card aberto e já tem história com a empresa não ganha card novo no funil de entrada, e a IA não responde: a conversa fica no Inbox, com a equipe. Tem história quem tem o último card ganho, quem tem o último card perdido por um motivo que não está na lista abaixo, e quem a equipe já atende por um número que não abre card. Desligada, todo mundo sem card aberto ganha card novo, como antes.":
+    {
+      es: "Activada, quien vuelve a escribir sin tarjeta abierta y ya tiene historia con la empresa no recibe tarjeta nueva en el embudo de entrada, y la IA no responde: la conversación queda en el Inbox, con el equipo. Tiene historia quien tiene la última tarjeta ganada, quien tiene la última tarjeta perdida por un motivo que no está en la lista de abajo, y quien el equipo ya atiende por un número que no abre tarjeta. Desactivada, todos los que no tienen tarjeta abierta reciben tarjeta nueva, como antes.",
+    },
+  "Motivos de perda que voltam para o começo do funil (um por linha)": {
+    es: "Motivos de pérdida que vuelven al comienzo del embudo (uno por línea)",
+  },
+  "Quem foi perdido por um destes motivos e volta a escrever é tratado como demanda nova, com card e IA, como antes. Use para quem só sumiu.":
+    {
+      es: "Quien fue perdido por uno de estos motivos y vuelve a escribir se trata como demanda nueva, con tarjeta e IA, como antes. Úselo para quien solo desapareció.",
+    },
+  "Salvar regra de quem volta a escrever": { es: "Guardar regla de quien vuelve a escribir" },
+  "Quem volta a escrever com o último card ganho ou perdido, ou atendido pelo número que não abre card, fica com a equipe: sem card novo e sem resposta da IA.":
+    {
+      es: "Quien vuelve a escribir con la última tarjeta ganada o perdida, o atendido por el número que no abre tarjeta, queda con el equipo: sin tarjeta nueva y sin respuesta de la IA.",
+    },
   "Ligada, o áudio que a equipe grava no CRM é convertido para o formato da nota de voz do WhatsApp antes de sair: um canal só, voz em 32 kbps e quadros curtos. O arquivo fica cerca de quatro vezes menor e toca no celular do cliente como um áudio gravado no próprio WhatsApp. Útil sobretudo no canal oficial, que entrega o arquivo do jeito que o navegador gravou.":
     {
       es: "Activada, el audio que el equipo graba en el CRM se convierte al formato de la nota de voz de WhatsApp antes de salir: un solo canal, voz a 32 kbps y cuadros cortos. El archivo queda unas cuatro veces más pequeño y suena en el celular del cliente como un audio grabado en el propio WhatsApp. Útil sobre todo en el canal oficial, que entrega el archivo tal como lo grabó el navegador.",

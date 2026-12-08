@@ -26,6 +26,8 @@ import { loadChannelRoutingSettings } from "@/lib/routing/channel-policies";
 import { configAssinatura } from "@/lib/messaging/assinatura";
 import { AssinaturaForm } from "./_assinatura-form";
 import { NotaDeVozForm } from "./_nota-de-voz-form";
+import { ClienteQueVoltaForm } from "./_cliente-que-volta-form";
+import { configClienteQueVolta } from "@/lib/leads/cliente-que-volta-config";
 import { notaDeVozNoFormatoWhatsapp } from "@/lib/messaging/media/nota-de-voz-config";
 import { fraseDaFilaDaOrg } from "@/lib/escalacao/aviso-ao-lead";
 import { acaoDaIrritacao } from "@/lib/escalacao/irritacao";
@@ -111,6 +113,7 @@ export default async function AtendimentoSettingsPage() {
       <ChannelRoutingForm initial={channels} />
       <AssinaturaForm initial={assinaturaInicial} />
       <NotaDeVozForm inicial={notaDeVozNoFormatoWhatsapp(settings)} />
+      <ClienteQueVoltaForm inicial={configClienteQueVolta(settings)} />
       <FraseSeguraForm inicial={fraseInicial} padrao={frasePadrao} />
       <HorarioDaEquipeForm inicial={horarioDaEquipeDaOrg(settings)} />
       <NinguemRespondeuForm inicial={ninguemRespondeuInicial} funis={funis} />
