@@ -34,7 +34,16 @@ const CANCEL_ON_REPLY = { cancel_on_reply: z.boolean().optional() };
 
 export const triggerConfigSchema = z.discriminatedUnion("kind", [
   z.strictObject({kind:z.literal("appointment_no_show"),params:z.strictObject({event_type_ids:z.array(z.string().uuid()).optional()}).optional(),...CANCEL_ON_REPLY}),
-  z.strictObject({ kind: z.literal("manual"), ...CANCEL_ON_REPLY }),
+  z.strictObject({
+    kind: z.literal("manual"),
+    // PC-070 — LISTA DE CONTATOS QUE A EQUIPE ATENDE. Com `true`, o MODELO
+    // APROVADO deste fluxo sai mesmo com o negócio numa etapa "só atendimento
+    // humano"; a IA continua sem falar com o cliente (a resposta dele segue a
+    // regra da etapa). Só o fluxo de inscrição MANUAL tem a opção: quem inscreve
+    // é uma pessoa, contato a contato ou em lote. Ausente = como sempre foi.
+    envia_modelo_em_etapa_so_humano: z.boolean().optional(),
+    ...CANCEL_ON_REPLY,
+  }),
   z.strictObject({ kind: z.literal("webhook"), ...CANCEL_ON_REPLY }),
   z.strictObject({
     kind: z.literal("lead_created"),
