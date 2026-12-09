@@ -199,8 +199,10 @@ export async function POST(req: NextRequest): Promise<Response> {
       .eq("id", msg.contact_id)
       .eq("organization_id", org.orgId)
       .maybeSingle();
-    const c = contato as { name?: string | null; display_name?: string | null; address_book_name?: string | null } | null;
-    nomes = [c?.name ?? null, c?.display_name ?? null, c?.address_book_name ?? null];
+    // TODAS as formas do nome, e não "o primeiro que houver": é a lista do que
+    // sai do texto, não o rótulo que a tela mostra (esse é `nomeDoContato`).
+    const c = (contato ?? {}) as { name?: string | null; display_name?: string | null; address_book_name?: string | null };
+    nomes = [c.name, c.display_name, c.address_book_name].map((n) => n ?? null);
   }
   const faca = limparTextoDoAjuste(parsed.data.faca, nomes);
   const naoFaca = limparTextoDoAjuste(parsed.data.nao_faca ?? "", nomes);

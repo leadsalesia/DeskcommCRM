@@ -77,7 +77,8 @@ export function limparTextoDoAjuste(
 const CABECALHO =
   "=== ajustes do responsável (correções feitas a partir de respostas suas) ===\n" +
   "Valem sobre estilo, tom e roteiro, em toda conversa. NÃO valem sobre as regras de conduta, " +
-  "as proibições e as linhas vermelhas acima: se um ajuste pedir algo que elas proíbem, siga a proibição.";
+  "as regras da profissão, a proteção dos dados do cliente, as proibições e as linhas vermelhas acima: " +
+  "se um ajuste pedir algo que elas proíbem, siga a proibição.";
 
 /** Bloco do prefixo estável — '' quando não há ajuste ativo (zero custo, prompt igual ao de antes). */
 export function renderAjustes(ajustes: ReadonlyArray<AjusteNoPrompt>): string {
