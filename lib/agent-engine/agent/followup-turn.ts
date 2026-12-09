@@ -281,6 +281,33 @@ function lastInboundSinceLastOutbound(context: LeadContext): LeadContextMessage 
 }
 
 /**
+ * PC-070 — o fluxo desta inscrição é de inscrição MANUAL e está marcado para
+ * mandar o modelo aprovado mesmo em etapa "só atendimento humano"
+ * (`trigger_config.envia_modelo_em_etapa_so_humano`). Lido do ponteiro do fluxo,
+ * filtrado pela organização. Qualquer falha de leitura responde `false`: errar
+ * para o lado do humano é o erro barato (regra de `etapa-exige-humano.ts`).
+ */
+export async function fluxoEnviaModeloEmEtapaSoHumano(
+  pool: pg.Pool,
+  orgId: string,
+  enrollmentId: string,
+): Promise<boolean> {
+  try {
+    const { rows } = await pool.query<{ liberado: boolean | null }>(
+      `select (p.trigger_config->>'kind') = 'manual'
+              and coalesce((p.trigger_config->>'envia_modelo_em_etapa_so_humano')::boolean, false) as liberado
+         from followup_enrollments e
+         join followup_flow_pointers p on p.id = e.pointer_id and p.organization_id = e.organization_id
+        where e.organization_id = $1 and e.id = $2`,
+      [orgId, enrollmentId],
+    );
+    return rows[0]?.liberado === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Quando o fluxo fechou o seu último envio (`action_sent`) — o marco a partir do
  * qual o que o lead escreve é RESPOSTA ao fluxo. `null` quando o fluxo ainda não
  * mandou nada (classificar logo depois do acionamento).
@@ -965,6 +992,7 @@ async function runFlowDrivenTurn(
         deps, job, pool, ctx, clock, target, passo.body, false,
         passo.tipo === 'modelo_aprovado' ? passo.modelo : undefined,
         passo.tipo === 'texto' ? passo.midia : undefined,
+        passo.tipo === 'modelo_aprovado' && (await fluxoEnviaModeloEmEtapaSoHumano(pool, target.tenantId, enrollmentId)),
       );
       // TODO OS TRÊS DESFECHOS VOLTAM PARA O ENROLLMENT. O adiado era o que não
       // voltava, e o silêncio dele custava o enrollment inteiro: o motor ficava
@@ -1375,6 +1403,13 @@ async function sendFixedOutbound(
    * (mídia do passo) convivem no mesmo campo — ver `ChannelSendInput`.
    */
   midia?: MidiaComLegenda,
+  /**
+   * PC-070 — `true` só quando o fluxo é de inscrição manual com
+   * `envia_modelo_em_etapa_so_humano` e o passo é um MODELO APROVADO (ver
+   * `fluxoEnviaModeloEmEtapaSoHumano`). Aí a etapa "só atendimento humano" não
+   * barra o envio nem passa a conversa: a equipe escolheu mandar o modelo.
+   */
+  modeloLiberadoEmEtapaSoHumano = false,
 ): Promise<EnvioFixoDesfecho> {
   const { tenantId, leadId, channelSessionId, conversationId } = target;
   const runLog = withFields(deps.log, { job_id: job.id, tenant_id: tenantId, lead_id: leadId });
@@ -1386,8 +1421,11 @@ async function sendFixedOutbound(
 
   // Etapa "só atendimento humano": o texto do fluxo também não sai, e a conversa
   // passa para uma pessoa — mesma regra do turno da IA (`etapa-exige-humano.ts`).
+  // Exceção (PC-070): modelo aprovado de fluxo manual marcado para isso.
   const etapa = await etapaQueExigeHumano(pool, tenantId, leadId);
-  if (etapa !== null) {
+  if (etapa !== null && modeloLiberadoEmEtapaSoHumano && modelo !== undefined) {
+    runLog.info('modelo do fluxo sai em etapa "só atendimento humano" (fluxo manual marcado)', { kind: job.kind });
+  } else if (etapa !== null) {
     // `aviso: null`: no follow-up ninguém escreveu — não há a quem responder.
     await passarParaHumanoPelaEtapa(
       pool,
