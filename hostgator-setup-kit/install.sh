@@ -1945,6 +1945,9 @@ esac
   printf '# Sem isto o número segue pareado no volume e MUDO até alguém abrir a tela\n'
   printf '# e clicar Reconectar — nada entra nem sai nesse meio-tempo.\n'
   envq WHATSAPP_RESTART_ALL_SESSIONS "${WHATSAPP_RESTART_ALL_SESSIONS:-True}"
+  printf '# Segundos que o WAHA guarda a mídia baixada no volume antes de apagar\n'
+  printf '# (sem isto: 180 s, e mídia não buscada a tempo vira "indisponível"). 0 = nunca apaga.\n'
+  envq WHATSAPP_FILES_LIFETIME "${WHATSAPP_FILES_LIFETIME:-86400}"
   # WAHA publica variantes x86 e ARM separadas para NOWEB. O padrão acompanha
   # uname -m; uma WAHA_IMAGE escolhida pelo operador continua prevalecendo.
   envq WAHA_IMAGE "${WAHA_IMAGE:-$(imagem_waha_padrao_para_host)}"

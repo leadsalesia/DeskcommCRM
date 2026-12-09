@@ -199,6 +199,25 @@ services:
       # Reconectar. True retoma as que já existiam — não reloga, não pede QR.
       # Default do WAHA é False.
       WHATSAPP_RESTART_ALL_SESSIONS: "${WHATSAPP_RESTART_ALL_SESSIONS:-True}"
+      # Onde e por quanto tempo o WAHA guarda a mídia que baixou (PC-072).
+      #
+      # Sem as duas linhas o WAHA usa o padrão dele: grava em /tmp/whatsapp-files
+      # (some em todo reinício do contêiner) e APAGA o arquivo 180 s depois
+      # (src/core/media/local/MediaLocalStorageConfig.ts). O volume `waha-media`
+      # abaixo existia e ficava vazio, porque ninguém mandava o WAHA usá-lo.
+      #
+      # Medido em produção, 08/12/2026: na reconexão do WAHA chegaram ~1.000
+      # eventos presos de uma vez, a fila de mídia do CRM chegou ao arquivo
+      # depois dos 3 minutos e 115 mídias (áudios, fotos e PDFs de lead) viraram
+      # "Mídia indisponível" com `waha_media_404` — sem volta, porque o arquivo
+      # já não existia em lugar nenhum fora do aparelho.
+      #
+      # 24 h cobre lote, banco lento e worker parado de madrugada. Não mais que
+      # isso: é dado de lead fora do alcance da anonimização do CRM, e o CRM já
+      # copia cada mídia para o Storage dele em segundos. O operador ajusta pelo
+      # `.env` (segundos), sem editar este arquivo.
+      WHATSAPP_FILES_FOLDER: /app/.media
+      WHATSAPP_FILES_LIFETIME: "${WHATSAPP_FILES_LIFETIME:-86400}"
     volumes:
       - waha-data:/app/.sessions          # sessões pareadas (QR) — perder = re-parear
       - waha-media:/app/.media

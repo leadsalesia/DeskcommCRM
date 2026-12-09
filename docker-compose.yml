@@ -50,6 +50,10 @@ services:
       # ficam STOPPED — o front abre em "Conectando…" e as mensagens do período
       # fora não chegam. True retoma as que já existiam; não pede QR de novo.
       WHATSAPP_RESTART_ALL_SESSIONS: "${WHATSAPP_RESTART_ALL_SESSIONS:-True}"
+      # Mídia no volume `waha-media` e guardada 24 h (PC-072): sem isto o WAHA
+      # grava em /tmp e apaga em 180 s. Mantido IGUAL ao docker-compose.prod.yml.
+      WHATSAPP_FILES_FOLDER: /app/.media
+      WHATSAPP_FILES_LIFETIME: "${WHATSAPP_FILES_LIFETIME:-86400}"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
