@@ -3,12 +3,13 @@
 import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
 
 import type { Locale } from "date-fns";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "@/hooks/i18n/useT";
 import { format, isToday, isYesterday } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MessageBubble } from "./MessageBubble";
+import { AjustarIADialog } from "./AjustarIADialog";
 import { separarReacoes } from "@/lib/inbox/reacoes-no-fio";
 import { NoteCard } from "./NoteCard";
 import { PassagemCard } from "./PassagemCard";
@@ -19,6 +20,7 @@ import { useClaimConversation } from "@/hooks/inbox/useClaimConversation";
 import { useDeleteNote } from "@/hooks/inbox/useDeleteNote";
 import { useAlterarMensagem } from "@/hooks/inbox/useAlterarMensagem";
 import { useDebugToggle } from "@/hooks/ai/useDebugToggle";
+import { useAjustesPelaConversa } from "@/hooks/ai/useAjustesPelaConversa";
 import { useActiveOrg, useUser } from "@/hooks/auth/AuthProvider";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { capabilitiesOf, transportaMensagem, type ChannelProvider } from "@/lib/channels/capabilities";
@@ -160,6 +162,32 @@ export function ChatThread({
    * melhor que segurar a conversa esperando por um texto de enfeite.
    */
   const porId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
+
+  /**
+   * PC-069 — AJUSTAR A IA PELA CONVERSA. A leitura só sai para quem pode vir a
+   * ajustar (administrador); para os demais o gancho nem pergunta, e o balão
+   * não ganha a ação. `pode` é a resposta do SERVIDOR (chave da empresa ligada +
+   * papel), não a do teste local.
+   */
+  const ajustes = useAjustesPelaConversa(conversationId ?? undefined);
+  const podeAjustarIA = ajustes.data?.pode === true;
+  const [ajustando, setAjustando] = useState<Message | null>(null);
+  const mensagensAjustadas = useMemo(
+    () => new Set((ajustes.data?.itens ?? []).map((a) => a.message_id).filter((id): id is string => Boolean(id))),
+    [ajustes.data],
+  );
+  /** A última fala do cliente antes da mensagem em ajuste — só entre as que já estão na tela. */
+  const anteriorAoAjuste = useMemo(() => {
+    if (!ajustando) return null;
+    const limite = new Date(ajustando.sent_at).getTime();
+    let achada: Message | null = null;
+    for (const m of messages) {
+      if (m.direction !== "inbound" || !m.body || m.revoked_at) continue;
+      const quando = new Date(m.sent_at).getTime();
+      if (quando <= limite && (!achada || quando > new Date(achada.sent_at).getTime())) achada = m;
+    }
+    return achada;
+  }, [ajustando, messages]);
 
   const cartoes: CartaoDaPassagem[] = useMemo(
     () =>
@@ -426,6 +454,8 @@ export function ChatThread({
                   onRestaurar={canManage && item.data.direction === "inbound"
                     ? () => restaurar.mutateAsync(item.data.id).then(() => undefined)
                     : undefined}
+                  onAjustarIA={podeAjustarIA ? setAjustando : undefined}
+                  ajustada={podeAjustarIA && mensagensAjustadas.has(item.data.id)}
                 />
               ),
             )}
@@ -434,6 +464,17 @@ export function ChatThread({
 
         <div ref={bottomRef} />
       </div>
+      {ajustando && podeAjustarIA ? (
+        <AjustarIADialog
+          // Uma janela nova por mensagem: os campos não atravessam de um ajuste para o outro.
+          key={ajustando.id}
+          mensagem={ajustando}
+          anterior={anteriorAoAjuste}
+          agentes={ajustes.data?.agentes ?? []}
+          agenteDaConversa={ajustes.data?.agente_da_conversa ?? null}
+          onFechar={() => setAjustando(null)}
+        />
+      ) : null}
     </div>
   );
 }

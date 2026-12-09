@@ -38,6 +38,7 @@ import { capacidadesLigadas, type CapacidadeDaOrganizacao } from "@/lib/organiza
 import { conversaFicaComQuemAtendeu } from "@/lib/schemas/routing";
 import { configAssinatura } from "@/lib/messaging/assinatura";
 import { configClienteQueVolta } from "@/lib/leads/cliente-que-volta-config";
+import { configAjustePelaConversa } from "@/lib/ai/ajustes-pela-conversa/config";
 
 /** Quem decide: o servidor inteiro, a empresa, cada agente, ou o arquivo do servidor. */
 export type NivelDoRecurso = "instalacao" | "organizacao" | "agente" | "servidor";
@@ -406,6 +407,19 @@ const DA_EMPRESA: RecursoOpcional[] = [
     quemDecide: "manager",
     href: "/app/settings/atendimento",
     ler: peloSettings((s) => configClienteQueVolta(s).ligado),
+  },
+  {
+    id: "ajuste_pela_conversa",
+    nome: "Ajustar a IA pela conversa",
+    oQueFaz: "No Inbox, a mensagem da IA ganha a ação de ajuste: quem pode escreve como ela deve responder e a IA já segue na resposta seguinte, sem rascunho nem publicação.",
+    nivel: "organizacao",
+    padrao: "desligado",
+    // A chave mora na empresa, mas quem a liga é o dono da instalação: ela decide
+    // se a fala da IA pode mudar na hora, e uma chave que o próprio beneficiário
+    // liga não seria trava.
+    quemDecide: "dono_do_servidor",
+    href: "/app/settings/atendimento",
+    ler: peloSettings((s) => configAjustePelaConversa(s).ligado),
   },
   {
     id: "etapa_move_o_card",

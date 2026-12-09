@@ -400,3 +400,46 @@ describe("MessageBubble — remetente de grupo", () => {
     expect(screen.queryByText("Maria · +5521999990000")).toBeNull();
   });
 });
+
+/**
+ * PC-069 — "Ajustar a IA" no menu da mensagem.
+ *
+ * A ação só existe em mensagem de TEXTO escrita pela IA, e só quando o fio a
+ * entrega (o fio só entrega a quem pode ajustar). Fala de cliente, de atendente
+ * e de automação nunca a têm — ajustar a IA a partir do que um humano escreveu
+ * seria ensinar a regra errada à pessoa errada.
+ */
+describe("MessageBubble — ajustar a IA (PC-069)", () => {
+  it("mensagem de texto da IA oferece a ação e devolve a própria mensagem", async () => {
+    const user = userEvent.setup();
+    const onAjustarIA = vi.fn();
+    const daIA = msg({ id: "ia-1", sent_via: "ai", body: "Oi, Maria! Tudo bem?" });
+    render(<MessageBubble message={daIA} onAjustarIA={onAjustarIA} />);
+    await user.click(screen.getByRole("button", { name: "Opções da mensagem" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Ajustar a IA" }));
+    expect(onAjustarIA).toHaveBeenCalledWith(daIA);
+  });
+
+  it("sem a ação entregue pelo fio, a mensagem da IA não ganha menu por causa dela", () => {
+    render(<MessageBubble message={msg({ sent_via: "ai" })} />);
+    expect(screen.queryByRole("button", { name: "Opções da mensagem" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["do atendente", { sent_via: "user" as const }],
+    ["de automação", { sent_via: "automation" as const }],
+    ["do cliente", { direction: "inbound" as const, sent_via: "user" as const }],
+    ["da IA, mas áudio", { sent_via: "ai" as const, type: "audio" }],
+    ["da IA, apagada", { sent_via: "ai" as const, revoked_at: "2026-09-08T12:05:00.000Z" }],
+  ])("mensagem %s não oferece a ação", (_rotulo, over) => {
+    render(<MessageBubble message={msg(over)} onAjustarIA={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Opções da mensagem" })).not.toBeInTheDocument();
+  });
+
+  it("mensagem que já motivou um ajuste leva o selo, só na fala da IA", () => {
+    const { rerender } = render(<MessageBubble message={msg({ sent_via: "ai" })} ajustada />);
+    expect(screen.getByTestId("selo-ajustada")).toHaveTextContent("ajustada");
+    rerender(<MessageBubble message={msg({ sent_via: "user" })} ajustada />);
+    expect(screen.queryByTestId("selo-ajustada")).not.toBeInTheDocument();
+  });
+});

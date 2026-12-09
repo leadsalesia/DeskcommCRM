@@ -49,14 +49,22 @@ export function renderOrgMemory(mem: LoadedOrgMemory): string {
   return parts.join('\n');
 }
 
-/** Ordem canônica do prefixo: playbook → memória da org → índice de skills. */
+/**
+ * Ordem canônica do prefixo: playbook → memória da org → ajustes pela conversa
+ * → índice de skills.
+ *
+ * `ajustesBlock` (PC-069) é opcional e '' quando a empresa não usa: com ele
+ * ausente ou vazio a saída é a de antes, byte a byte.
+ */
 export function composeSystemPrompt(input: {
   playbookPrompt: string;
   orgMemoryBlock: string;
+  ajustesBlock?: string;
   skillIndex: string;
 }): string {
   const blocks = [input.playbookPrompt];
   if (input.orgMemoryBlock !== '') blocks.push(input.orgMemoryBlock);
+  if (input.ajustesBlock !== undefined && input.ajustesBlock !== '') blocks.push(input.ajustesBlock);
   if (input.skillIndex !== '') {
     blocks.push(
       `=== skills (índice — o corpo carrega no turno quando a situação dispara) ===\n${input.skillIndex}`,

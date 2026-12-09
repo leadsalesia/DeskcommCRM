@@ -3,7 +3,7 @@
 import { useLocaleDeData } from "@/hooks/i18n/useLocaleDeData";
 import { format } from "date-fns";
 import { useT } from "@/hooks/i18n/useT";
-import { ArrowBendUpLeft, CaretDown, Check, Checks, PencilSimple, Robot, Trash, WarningOctagon } from "@/lib/ui/icons";
+import { ArrowBendUpLeft, CaretDown, Check, Checks, PencilSimple, Robot, Sparkle, Trash, WarningOctagon } from "@/lib/ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -55,6 +55,15 @@ interface Props {
   onApagar?: () => Promise<void>;
   onOcultar?: () => Promise<void>;
   onRestaurar?: () => Promise<void>;
+  /**
+   * PC-069: abrir "Ajustar a IA" a partir DESTA mensagem. Quem passa é o fio, e
+   * só para quem pode ajustar; o balão ainda confere que a mensagem é um texto
+   * escrito pela IA — a ação não existe em fala de cliente, de atendente ou de
+   * automação.
+   */
+  onAjustarIA?: (m: Message) => void;
+  /** PC-069: esta mensagem já motivou um ajuste (só quem pode ajustar recebe). */
+  ajustada?: boolean;
 }
 
 function AckIndicator({ status, t }: { status: string; t: (texto: string) => string }) {
@@ -82,6 +91,8 @@ export function MessageBubble({
   onApagar,
   onOcultar,
   onRestaurar,
+  onAjustarIA,
+  ajustada = false,
 }: Props) {
   const [editando, setEditando] = useState(false);
   const [texto, setTexto] = useState(message.body ?? "");
@@ -144,7 +155,10 @@ export function MessageBubble({
     && agora - new Date(message.sent_at).getTime() <= 15 * 60 * 1000;
   const podeApagar = enviadaPeloAtendente && Boolean(onApagar);
   const podeOcultar = !isOutbound && !apagada && Boolean(ocultaNoCrm ? onRestaurar : onOcultar);
-  const temMenu = Boolean(onResponder || (podeEditar && onEditar) || podeApagar || podeOcultar);
+  // PC-069: só mensagem de TEXTO escrita pela IA, e nunca uma apagada.
+  const podeAjustarIA = Boolean(onAjustarIA) && isOutbound && message.sent_via === "ai"
+    && message.type === "text" && Boolean(message.body) && !apagada;
+  const temMenu = Boolean(onResponder || (podeEditar && onEditar) || podeApagar || podeOcultar || podeAjustarIA);
   const aiGenerated = isAiGeneratedMessage(message.metadata);
   const citations = extractCitations(message.metadata);
   const showCitationButton =
@@ -297,6 +311,11 @@ export function MessageBubble({
                   <PencilSimple size={16} aria-hidden />{t("Editar mensagem")}
                 </DropdownMenuItem>
               )}
+              {podeAjustarIA && onAjustarIA && (
+                <DropdownMenuItem onSelect={() => onAjustarIA(message)} data-testid="menu-ajustar-ia">
+                  <Sparkle size={16} aria-hidden />{t("Ajustar a IA")}
+                </DropdownMenuItem>
+              )}
               {podeApagar && (
                 <>
                   <DropdownMenuSeparator />
@@ -367,6 +386,9 @@ export function MessageBubble({
               <Robot size={10} weight="duotone" aria-hidden />
             ) : null}
             {senderLabel && t(senderLabel)}
+            {ajustada && senderLabel === "IA" ? (
+              <span className="font-normal" data-testid="selo-ajustada">· {t("ajustada")}</span>
+            ) : null}
           </div>
         )}
 
