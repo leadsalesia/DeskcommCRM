@@ -3561,6 +3561,8 @@ export const DICIONARIO: Traducoes = {
   "Segmentos (tags, opcional)": { es: "Segmentos (tags, opcional)" },
   "ex: vip, carrinho-abandonado": { es: "Ej.: vip, carrito-abandonado" },
   "Cancelar se o lead responder": { es: "Cancelar si el lead responde" },
+  "Mandar o modelo aprovado mesmo em etapa só de atendimento humano": { es: "Enviar la plantilla aprobada incluso en una etapa solo de atención humana" },
+  "Para listas que a equipe atende: só o modelo aprovado sai. A IA continua sem falar com o cliente, e quem responde vai para uma pessoa.": { es: "Para listas que atiende el equipo: solo sale la plantilla aprobada. La IA sigue sin hablar con el cliente, y quien responde pasa a una persona." },
   "Salvar gatilho": { es: "Guardar disparador" },
   // Cartão "Mapas" em Provedores (0504) e a API dele.
   "Mapas (Google)": { es: "Mapas (Google)" },

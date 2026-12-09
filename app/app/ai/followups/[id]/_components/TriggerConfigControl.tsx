@@ -93,6 +93,8 @@ interface TriggerFormState {
   stageId: string;
   cancelOnReply: boolean;
   eventTypeIds: string[];
+  /** PC-070 — só no gatilho manual: o modelo aprovado sai em etapa "só atendimento humano". */
+  modeloEmEtapaSoHumano: boolean;
 }
 
 const DEFAULT_THRESHOLD_MINUTES = 60;
@@ -183,13 +185,19 @@ function parseTriggerConfig(raw: Record<string, unknown>): TriggerFormState {
     exigeResposta: kind === "silence" && params.exige_resposta_da_equipe === true,
     stageId: kind === "stage_change" && typeof params.stage_id === "string" ? params.stage_id : "",
     cancelOnReply: raw.cancel_on_reply === true,
+    modeloEmEtapaSoHumano: kind === "manual" && raw.envia_modelo_em_etapa_so_humano === true,
   };
 }
 
 function toTriggerConfig(form: TriggerFormState): Record<string, unknown> {
   const cancelOnReply = form.cancelOnReply ? { cancel_on_reply: true } : {};
   if (form.kind === "appointment_no_show") return {kind:"appointment_no_show",params:{event_type_ids:form.eventTypeIds}};
-  if (form.kind === "manual") return { kind: "manual", ...cancelOnReply };
+  if (form.kind === "manual")
+    return {
+      kind: "manual",
+      ...(form.modeloEmEtapaSoHumano ? { envia_modelo_em_etapa_so_humano: true } : {}),
+      ...cancelOnReply,
+    };
 
   if (form.kind === "stage_change") {
     return { kind: "stage_change", params: { stage_id: form.stageId }, ...cancelOnReply };
@@ -347,6 +355,7 @@ export function TriggerConfigControl({ flowId, triggerConfig }: Props) {
     form.kind !== saved.kind ||
     (form.kind === "appointment_no_show" && form.eventTypeIds.join() !== saved.eventTypeIds.join()) ||
     form.cancelOnReply !== saved.cancelOnReply ||
+    (form.kind === "manual" && form.modeloEmEtapaSoHumano !== saved.modeloEmEtapaSoHumano) ||
     (form.kind === "silence" &&
       (form.thresholdMinutes !== saved.thresholdMinutes ||
         form.segments !== saved.segments ||
@@ -683,6 +692,27 @@ export function TriggerConfigControl({ flowId, triggerConfig }: Props) {
                 </p>
               </div>
             </>
+          )}
+
+          {form.kind === "manual" && (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="trigger-modelo-etapa-humana">
+                  {t("Mandar o modelo aprovado mesmo em etapa só de atendimento humano")}
+                </Label>
+                <Switch
+                  id="trigger-modelo-etapa-humana"
+                  checked={form.modeloEmEtapaSoHumano}
+                  onCheckedChange={(checked) => setForm((f) => ({ ...f, modeloEmEtapaSoHumano: checked }))}
+                  data-testid="trigger-modelo-etapa-humana"
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  "Para listas que a equipe atende: só o modelo aprovado sai. A IA continua sem falar com o cliente, e quem responde vai para uma pessoa.",
+                )}
+              </p>
+            </div>
           )}
 
           <div className="flex items-center justify-between gap-2">
