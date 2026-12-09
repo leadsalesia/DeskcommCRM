@@ -195,14 +195,16 @@ export async function POST(req: NextRequest): Promise<Response> {
   if (msg.contact_id) {
     const { data: contato } = await admin
       .from("contacts")
-      .select("name, display_name, address_book_name")
+      .select("name, display_name")
       .eq("id", msg.contact_id)
       .eq("organization_id", org.orgId)
       .maybeSingle();
-    // TODAS as formas do nome, e não "o primeiro que houver": é a lista do que
-    // sai do texto, não o rótulo que a tela mostra (esse é `nomeDoContato`).
-    const c = (contato ?? {}) as { name?: string | null; display_name?: string | null; address_book_name?: string | null };
-    nomes = [c.name, c.display_name, c.address_book_name].map((n) => n ?? null);
+    // AS DUAS formas do nome, e não "o primeiro que houver": é a lista do que
+    // sai do texto, não o rótulo que a tela mostra (esse é `nomeDoContato`). O
+    // nome salvo na agenda do celular fica de fora de propósito: só leitores
+    // contados o leem (tests/unit/nome-da-agenda-nunca-vai-ao-cliente.test.ts).
+    const c = (contato ?? {}) as { name?: string | null; display_name?: string | null };
+    nomes = [c.name, c.display_name].map((n) => n ?? null);
   }
   const faca = limparTextoDoAjuste(parsed.data.faca, nomes);
   const naoFaca = limparTextoDoAjuste(parsed.data.nao_faca ?? "", nomes);

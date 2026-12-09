@@ -144,7 +144,7 @@ beforeEach(() => {
     { id: AGENTE_DA_VIZINHA, organization_id: VIZINHA, name: "Vizinha", archived_at: null },
   ];
   banco.conversations = [{ id: CONVERSA, organization_id: ORG, active_ai_agent_id: AGENTE }];
-  banco.contacts = [{ id: CONTATO, organization_id: ORG, name: "Maria Souza", display_name: "Mari", address_book_name: null }];
+  banco.contacts = [{ id: CONTATO, organization_id: ORG, name: "Maria Souza", display_name: "Mari" }];
   banco.messages = [
     { id: MSG_DA_IA, organization_id: ORG, conversation_id: CONVERSA, contact_id: CONTATO, sent_via: "ai", direction: "outbound", type: "text" },
     { id: MSG_DO_CLIENTE, organization_id: ORG, conversation_id: CONVERSA, contact_id: CONTATO, sent_via: "user", direction: "inbound", type: "text" },
