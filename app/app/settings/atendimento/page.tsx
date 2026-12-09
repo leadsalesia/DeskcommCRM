@@ -28,6 +28,9 @@ import { AssinaturaForm } from "./_assinatura-form";
 import { NotaDeVozForm } from "./_nota-de-voz-form";
 import { ClienteQueVoltaForm } from "./_cliente-que-volta-form";
 import { configClienteQueVolta } from "@/lib/leads/cliente-que-volta-config";
+import { AjustePelaConversaForm } from "./_ajuste-pela-conversa-form";
+import { configAjustePelaConversa } from "@/lib/ai/ajustes-pela-conversa/config";
+import { ehAdminDaInstalacao } from "@/lib/ai/ajustes-pela-conversa/permissao";
 import { notaDeVozNoFormatoWhatsapp } from "@/lib/messaging/media/nota-de-voz-config";
 import { fraseDaFilaDaOrg } from "@/lib/escalacao/aviso-ao-lead";
 import { acaoDaIrritacao } from "@/lib/escalacao/irritacao";
@@ -114,6 +117,8 @@ export default async function AtendimentoSettingsPage() {
       <AssinaturaForm initial={assinaturaInicial} />
       <NotaDeVozForm inicial={notaDeVozNoFormatoWhatsapp(settings)} />
       <ClienteQueVoltaForm inicial={configClienteQueVolta(settings)} />
+      {/* PC-069: só o administrador da instalação liga; para os demais a chave nem aparece. */}
+      {ehAdminDaInstalacao(user) ? <AjustePelaConversaForm inicial={configAjustePelaConversa(settings)} /> : null}
       <FraseSeguraForm inicial={fraseInicial} padrao={frasePadrao} />
       <HorarioDaEquipeForm inicial={horarioDaEquipeDaOrg(settings)} />
       <NinguemRespondeuForm inicial={ninguemRespondeuInicial} funis={funis} />

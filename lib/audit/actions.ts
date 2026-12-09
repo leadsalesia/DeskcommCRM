@@ -1283,6 +1283,14 @@ export const AUDIT_ACTIONS = [
   // PC-068: a chave "cliente que volta não abre card novo" (Configurações ›
   // Atendimento). Metadata com ligado e quantos motivos voltam à entrada.
   "settings.cliente_que_volta_atualizado",
+  // PC-069: a chave "ajustar a IA pela conversa" (Configurações › Atendimento,
+  // só o administrador da instalação). Metadata com ligado e admin_do_escritorio.
+  "settings.ajuste_pela_conversa_atualizado",
+  // PC-069: um ajuste da IA criado a partir de uma mensagem dela no Inbox, e a
+  // mudança de estado dele (desligar, religar, incorporar ao texto do agente).
+  // Metadata sem o texto do ajuste: agente, alcance e a mensagem de origem; de/para.
+  "ai.ajuste_pela_conversa_criado",
+  "ai.ajuste_pela_conversa_estado_alterado",
   // v3 §1.1: Configurações › Valor por tipo de lead — criar, mudar o valor médio,
   // marcar "confirmado pelo cliente" ou desativar um tipo de lead do catálogo.
   // Metadata com o valor antes e depois (centavos) e as chaves alteradas; o

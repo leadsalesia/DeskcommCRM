@@ -32,6 +32,7 @@ import {
   type OrigemDaMemoria,
 } from "@/hooks/ai/useOrgMemory";
 import { useT } from "@/hooks/i18n/useT";
+import { AjustesPelaConversaCard } from "@/components/ai/AjustesPelaConversaCard";
 
 interface Props {
   initialState: OrgMemoryState;
@@ -329,6 +330,9 @@ export function OrgMemoryClient({ initialState }: Props) {
           )}
         </CardContent>
       </Card>
+
+      {/* PC-069: o que foi ensinado clicando numa resposta da IA — só para quem pode ajustar. */}
+      <AjustesPelaConversaCard />
 
       <Dialog open={historyTarget != null} onOpenChange={(o) => !o && setHistoryTarget(null)}>
         <DialogContent className="max-w-2xl">

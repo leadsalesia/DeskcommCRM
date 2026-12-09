@@ -552,6 +552,13 @@ const PARES: Array<{
     arquivo: "lib/agenda/presenca-cor.ts",
     simbolo: "PRESENCAS",
   },
+  {
+    // PC-069 (migration 9048): o estado de um ajuste da IA feito pela conversa.
+    tabela: "ai_ajustes_pela_conversa",
+    coluna: "estado",
+    arquivo: "lib/ai/ajustes-pela-conversa/vocabulario.ts",
+    simbolo: "ESTADOS_DO_AJUSTE",
+  },
 ];
 
 /** Tira um nível de parênteses externos, se ele envolver a expressão inteira. */

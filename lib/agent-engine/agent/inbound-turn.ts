@@ -172,6 +172,8 @@ import {
   catalogoEntregueAoOperador,
 } from './entrega-de-capacidade';
 import { composeSystemPrompt, loadOrgMemory, renderOrgMemory } from './org-memory';
+import { loadAjustesPelaConversa } from './ajustes-pela-conversa';
+import { renderAjustes, type AjusteNoPrompt } from '@/lib/ai/ajustes-pela-conversa/texto';
 import { matchesHandoffKeyword, type PublishedAgentConfig } from './agent-config';
 import { garantirPerguntaDoRoteiro, perguntaDoRoteiroPodeSair, prepararRoteiroDoTurno } from './roteiro-no-turno';
 import { validarRespostaDoFluxo } from './flow-validate';
@@ -2659,7 +2661,7 @@ async function executarTurnoDoAgente(
   // juntos, o pico chega a 32 leituras sobre 10 conexões (default do pg, knob
   // DB_POOL_MAX). O pg enfileira e nenhuma destas leituras segura conexão, então
   // o pior caso é espera de fila no pico, não erro nem deadlock.
-  const [playbook, [skills, currentInboundText], orgMemory, [previous, leadState]] =
+  const [playbook, [skills, currentInboundText], [orgMemory, ajustesPelaConversa], [previous, leadState]] =
     await Promise.all([
       (async () => {
         const prospectingContext =
@@ -2690,7 +2692,26 @@ async function executarTurnoDoAgente(
       // Fase 1 (harness): memória geral da org — prefixo estável, resolvida a cada
       // turno como o playbook (publicar ⇒ próximo turno vale). composeSystemPrompt já
       // encaixa playbook + memória + índice de skills no prefixo cacheável.
-      loadOrgMemory(pool, tenantId),
+      //
+      // PC-069: na MESMA trilha, depois da memória, os ajustes que o administrador
+      // fez clicando numa resposta da IA. Em série de propósito: uma consulta a mais
+      // nesta trilha não abre uma quinta leitura em voo por turno (a conta do pool
+      // no comentário acima continua valendo). A chave da empresa vem na própria
+      // consulta: desligada = lista vazia e o prompt de antes. Leitura que falha NÃO
+      // derruba a resposta ao cliente — o turno segue sem os ajustes e deixa o aviso
+      // no log, que é onde se descobre por que um ajuste "não pegou".
+      (async () =>
+        [
+          await loadOrgMemory(pool, tenantId),
+          await loadAjustesPelaConversa(pool, tenantId, agentConfig?.agentId ?? null).catch(
+            (err: unknown): AjusteNoPrompt[] => {
+              runLog.warn('ajustes pela conversa não foram lidos — o turno segue sem eles', {
+                err: err instanceof Error ? err.message : String(err),
+              });
+              return [];
+            },
+          ),
+        ] as const)(),
       (async () =>
         [
           preview ? (preview.previous ?? null) : await latestCheckpoint(pool, tenantId, leadId),
@@ -2701,6 +2722,7 @@ async function executarTurnoDoAgente(
   const systemWithMemory = composeSystemPrompt({
     playbookPrompt: playbook.prompt,
     orgMemoryBlock: renderOrgMemory(orgMemory),
+    ajustesBlock: renderAjustes(ajustesPelaConversa),
     skillIndex,
   });
   // Spec 15 §5.2: bloco das tools de caso SEMPRE residente (não invalida o prefixo
