@@ -15,6 +15,7 @@ import { AttachMenu } from "@/components/inbox/composer/AttachMenu";
 import { AttachmentPreviewDialog } from "@/components/inbox/composer/AttachmentPreviewDialog";
 import { ContactPickerDialog } from "@/components/inbox/composer/ContactPickerDialog";
 import { AudioRecorder } from "@/components/inbox/composer/AudioRecorder";
+import { AudioFilePreviewDialog } from "@/components/inbox/composer/AudioFilePreviewDialog";
 import { ReplyReviewPanel } from "@/components/inbox/composer/ReplyReviewPanel";
 import { AgendarMensagem } from "@/components/inbox/MensagensAgendadas";
 import { EmojiButton } from "@/components/inbox/composer/EmojiButton";
@@ -266,6 +267,35 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   // O que trava o ENVIO: o de sempre, mais o curinga. O que trava o CAMPO
   // (`respostaBarrada`) NÃO recebe o curinga — ver acima.
   const envioBarrado = respostaBarrada || !!motivoCuringa;
+
+  /**
+   * PC-074 — áudio do computador que sai como nota de voz. Só em resposta: a
+   * opção nem aparece em nota interna. O servidor converte para o formato de
+   * nota de voz (`comoNotaDeVoz`) e a mensagem sai como `audio`, o MESMO tipo
+   * da gravação do microfone — canal, janela, opt-out e retry são os de sempre.
+   */
+  const [audioPendente, setAudioPendente] = useState<File | null>(null);
+  function enviarAudioDoComputador(): void {
+    const arquivo = audioPendente;
+    if (!arquivo) return;
+    void upload
+      .mutateAsync({ conversationId, file: arquivo, destino: "mensagem", comoNotaDeVoz: true })
+      .then((uploaded) => {
+        send.mutate(
+          {
+            conversation_id: conversationId,
+            type: "audio",
+            media_storage_path: uploaded.storage_path,
+            media_mime: uploaded.media_mime,
+            media_size_bytes: uploaded.media_size_bytes,
+          },
+          { onSuccess: () => setAudioPendente(null) },
+        );
+      })
+      .catch(() => {
+        // toast já disparado pelo onError de useUploadMedia; diálogo fica aberto
+      });
+  }
 
   /** Escolhe o arquivo e MARCA o modo da escolha (ver `pendingEm`). */
   function escolherArquivo(file: File) {
@@ -774,6 +804,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
             disabled={respostaBarrada}
             onPick={escolherArquivo}
             onPickContact={mode === "reply" ? () => setContactPickerOpen(true) : undefined}
+            onPickAudio={mode === "reply" ? setAudioPendente : undefined}
           />
           <EmojiButton
             disabled={isDisabled}
@@ -912,6 +943,12 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
           // toast do próprio hook e o diálogo fica aberto, nos dois casos.
           enviarAnexos(caption);
         }}
+      />
+      <AudioFilePreviewDialog
+        file={audioPendente}
+        sending={upload.isPending || send.isPending}
+        onCancel={() => setAudioPendente(null)}
+        onSend={enviarAudioDoComputador}
       />
       <ContactPickerDialog
         open={contactPickerOpen}

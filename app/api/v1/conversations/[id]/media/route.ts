@@ -11,9 +11,13 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { resolveAuthDual, tetoDeEscritaDoToken } from "@/lib/api/auth-dual";
 import { IDIOMA_PADRAO } from "@/lib/i18n/idiomas";
 import { extFromMime, MAX_MEDIA_BYTES } from "@/lib/messaging/media/types";
-import { validateOutboundMedia } from "@/lib/messaging/media/upload-validation";
+import { type MessageKind, validateOutboundMedia } from "@/lib/messaging/media/upload-validation";
 import { notaDeVozNoFormatoWhatsapp } from "@/lib/messaging/media/nota-de-voz-config";
-import { precisaTranscodificar, transcodificarNotaDeVoz } from "@/lib/messaging/media/voice-transcode";
+import {
+  converterArquivoEmNotaDeVoz,
+  precisaTranscodificar,
+  transcodificarNotaDeVoz,
+} from "@/lib/messaging/media/voice-transcode";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { traduzir } from "@/lib/i18n/dicionario";
 
@@ -93,6 +97,35 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
 
   const bruto = Buffer.from(await file.arrayBuffer());
 
+  // PC-074: áudio escolhido no computador e enviado "como gravado na hora".
+  // Sempre convertido para nota de voz (ogg/opus mono), sem depender da chave
+  // do PC-043: sem a conversão, mp3/m4a/wav chegariam como música ou seriam
+  // recusados pelo canal. Falha aqui é erro dito ao operador, nunca o original
+  // enviado em silêncio.
+  if (form?.get("como") === "nota_de_voz") {
+    const convertido = await converterArquivoEmNotaDeVoz({ buffer: bruto, mime });
+    if (!convertido.ok) {
+      if (convertido.motivo === "nao_e_audio") {
+        return fail("unsupported_media_type", t("Escolha um arquivo de áudio."), 415, { requestId });
+      }
+      return fail(
+        "validation_failed",
+        t("Não consegui transformar este arquivo em áudio de voz. Tente outro arquivo."),
+        422,
+        { requestId },
+      );
+    }
+    return guardar({
+      orgId: activeOrg.orgId,
+      conversationId,
+      buffer: convertido.buffer,
+      mimeFinal: convertido.mime,
+      kind: "audio",
+      requestId,
+      t,
+    });
+  }
+
   // Nota de voz gravada no browser sai em `webm` (o Chrome não grava ogg), e o
   // canal oficial recusa depois de aceitar — `131053 Media upload error`, que
   // culpa a URL quando o problema é o container. Converter AQUI faz todo canal
@@ -110,29 +143,43 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
     ? await lerChaveDaNotaDeVoz(activeOrg.orgId)
     : false;
   const audio = await transcodificarNotaDeVoz({ buffer: bruto, mime }, {}, { formatoWhatsapp });
-  const mimeFinal = audio.mime;
-  const buffer = audio.buffer;
+  return guardar({
+    orgId: activeOrg.orgId,
+    conversationId,
+    buffer: audio.buffer,
+    mimeFinal: audio.mime,
+    kind: verdict.kind,
+    requestId,
+    t,
+  });
+}
 
-  const storagePath = `${activeOrg.orgId}/${conversationId}/out-${randomUUID()}.${extFromMime(mimeFinal)}`;
-  const admin = createAdminClient();
-  const { error: upErr } = await admin.storage
-    .from("whatsapp-media")
+/**
+ * Guarda o arquivo FINAL no bucket e devolve o que o envio precisa.
+ * O mime e o tamanho são os do arquivo QUE FOI GUARDADO, não os que chegaram:
+ * devolver o original seria mandar o canal buscar um `webm` (ou um `mp3`) que
+ * já não existe — o mesmo defeito, um passo adiante.
+ */
+async function guardar(args: {
+  orgId: string;
+  conversationId: string;
+  buffer: Buffer;
+  mimeFinal: string;
+  kind: MessageKind;
+  requestId: string;
+  t: (texto: string) => string;
+}): Promise<Response> {
+  const { orgId, conversationId, buffer, mimeFinal, kind, requestId, t } = args;
+  const storagePath = `${orgId}/${conversationId}/out-${randomUUID()}.${extFromMime(mimeFinal)}`;
+  const { error: upErr } = await createAdminClient()
+    .storage.from("whatsapp-media")
     .upload(storagePath, buffer, { contentType: mimeFinal, upsert: false });
   if (upErr) {
     console.error("[conversations.media] upload failed", upErr.message);
     return fail("internal_error", t("Erro ao subir o arquivo."), 500, { requestId });
   }
-
   return ok(
-    {
-      storage_path: storagePath,
-      // O mime e o tamanho do arquivo QUE FOI GUARDADO, não os que chegaram.
-      // Devolver o original seria mandar o canal buscar um `webm` que já não
-      // existe — o mesmo defeito, um passo adiante.
-      media_mime: mimeFinal,
-      media_size_bytes: buffer.length,
-      kind: verdict.kind,
-    },
+    { storage_path: storagePath, media_mime: mimeFinal, media_size_bytes: buffer.length, kind },
     { requestId },
   );
 }

@@ -101,13 +101,17 @@ const TETO_DO_FFMPEG_MS = 30_000;
 
 /** Roda ffmpeg; rejeita se sair diferente de zero ou passar do teto. Injetável para teste. */
 async function runFfmpeg(args: string[], cwd: string): Promise<void> {
+  await runFfmpegComTeto(args, cwd, TETO_DO_FFMPEG_MS);
+}
+
+async function runFfmpegComTeto(args: string[], cwd: string, tetoMs: number): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const proc = spawn("ffmpeg", ["-nostdin", "-y", ...args], { cwd });
     let erro = "";
     const relogio = setTimeout(() => {
       proc.kill("SIGKILL");
       reject(new Error("ffmpeg_timeout"));
-    }, TETO_DO_FFMPEG_MS);
+    }, tetoMs);
     proc.stderr?.on("data", (d: Buffer) => {
       // Só o fim interessa: ffmpeg escreve muito e o erro vem por último.
       erro = (erro + d.toString()).slice(-500);
@@ -229,6 +233,69 @@ export async function transcodificarNotaDeVoz(
     return { buffer, mime: VOICE_MIME, convertido: true, modo: "container" };
   } catch {
     return intacto;
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/**
+ * PC-074 — áudio escolhido no computador → nota de voz "gravada na hora".
+ *
+ * O operador escolhe um arquivo de áudio (mp3, m4a, wav, ogg, aac, amr…) pelo
+ * menu "+" › Áudio, e o cliente tem de receber a BOLHA DE VOZ, igual à do
+ * microfone — não um anexo de música. Dois fatos decidem o caminho:
+ *
+ * - o canal oficial e o parceiro só fazem a bolha com ogg/opus mono e NÃO
+ *   convertem (`voice: true` / `voiceNote: true` com mp3 vira música ou falha);
+ * - o envio de `type: "audio"` já sai como nota de voz em todo canal
+ *   (`sendVoice`, `voice: true`, `voiceNote: true`).
+ *
+ * Então basta guardar o arquivo já no formato de uma nota de voz do WhatsApp —
+ * os mesmos argumentos do PC-043 — e mandar como áudio. Aqui a conversão é
+ * SEMPRE feita, sem a chave da organização: o operador pediu explicitamente
+ * "como gravado", e sem conversão nenhum arquivo de fora chega como voz.
+ *
+ * Ao contrário da gravação do browser, aqui falha é ERRO, não "devolve o
+ * original": o original de um arquivo escolhido (mp3, wav) chegaria como
+ * música ou seria recusado pelo canal — enviar errado em silêncio é pior que
+ * dizer "não deu" ao operador, que ainda tem o arquivo na mão.
+ */
+export const MAX_BYTES_DO_ARQUIVO_DE_AUDIO = 50 * 1024 * 1024;
+
+/** Teto de tempo da conversão de um arquivo: arquivo longo leva mais que a gravação. */
+const TETO_DO_ARQUIVO_MS = 90_000;
+
+export type ResultadoDoArquivoDeAudio =
+  | { ok: true; buffer: Buffer; mime: typeof VOICE_MIME }
+  | { ok: false; motivo: "nao_e_audio" | "grande_demais" | "falhou" };
+
+export function ehArquivoDeAudio(mime: string): boolean {
+  const base = mime.split(";")[0]?.trim().toLowerCase() ?? "";
+  return base.startsWith("audio/") || base === "video/webm";
+}
+
+export async function converterArquivoEmNotaDeVoz(
+  input: { buffer: Buffer; mime: string },
+  deps: { run?: (args: string[], cwd: string) => Promise<void> } = {},
+): Promise<ResultadoDoArquivoDeAudio> {
+  if (!ehArquivoDeAudio(input.mime)) return { ok: false, motivo: "nao_e_audio" };
+  if (input.buffer.length === 0) return { ok: false, motivo: "falhou" };
+  if (input.buffer.length > MAX_BYTES_DO_ARQUIVO_DE_AUDIO) return { ok: false, motivo: "grande_demais" };
+
+  const executar = deps.run ?? ((args: string[], cwd: string) => runFfmpegComTeto(args, cwd, TETO_DO_ARQUIVO_MS));
+  const dir = await mkdtemp(join(tmpdir(), "voz-arq-"));
+  try {
+    // Sem extensão: o ffmpeg reconhece o formato pelos bytes, não pelo nome
+    // (o nome e o mime vêm do navegador do operador e podem mentir).
+    const entrada = join(dir, "entrada");
+    const saida = join(dir, "voz.ogg");
+    await writeFile(entrada, input.buffer);
+    await executar(["-i", entrada, ...ARGS_FORMATO_WHATSAPP, saida], dir);
+    const buffer = await readFile(saida);
+    if (buffer.length === 0) return { ok: false, motivo: "falhou" };
+    return { ok: true, buffer, mime: VOICE_MIME };
+  } catch {
+    return { ok: false, motivo: "falhou" };
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }

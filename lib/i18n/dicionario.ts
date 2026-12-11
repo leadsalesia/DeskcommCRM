@@ -18236,6 +18236,16 @@ export const DICIONARIO: Traducoes = {
   "{n} pessoas agendadas": { es: "{n} personas agendadas" },
   "{p} dos agendamentos": { es: "{p} de las citas" },
   "{r} remarcados · {n} disseram que não vão": { es: "{r} reagendadas · {n} dijeron que no irán" },
+  // PC-074 — áudio do computador enviado como nota de voz
+  "Enviar como áudio gravado": { es: "Enviar como audio grabado" },
+  "O cliente recebe como áudio de voz, igual ao gravado no microfone.": {
+    es: "El cliente lo recibe como audio de voz, igual al grabado con el micrófono.",
+  },
+  "Ouvir o áudio": { es: "Escuchar el audio" },
+  "Escolha um arquivo de áudio.": { es: "Elige un archivo de audio." },
+  "Não consegui transformar este arquivo em áudio de voz. Tente outro arquivo.": {
+    es: "No pude convertir este archivo en audio de voz. Prueba con otro archivo.",
+  },
 };
 
 /**
