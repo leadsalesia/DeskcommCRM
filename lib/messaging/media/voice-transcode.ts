@@ -101,13 +101,17 @@ const TETO_DO_FFMPEG_MS = 30_000;
 
 /** Roda ffmpeg; rejeita se sair diferente de zero ou passar do teto. Injetável para teste. */
 async function runFfmpeg(args: string[], cwd: string): Promise<void> {
+  await runFfmpegComTeto(args, cwd, TETO_DO_FFMPEG_MS);
+}
+
+async function runFfmpegComTeto(args: string[], cwd: string, tetoMs: number): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const proc = spawn("ffmpeg", ["-nostdin", "-y", ...args], { cwd });
     let erro = "";
     const relogio = setTimeout(() => {
       proc.kill("SIGKILL");
       reject(new Error("ffmpeg_timeout"));
-    }, TETO_DO_FFMPEG_MS);
+    }, tetoMs);
     proc.stderr?.on("data", (d: Buffer) => {
       // Só o fim interessa: ffmpeg escreve muito e o erro vem por último.
       erro = (erro + d.toString()).slice(-500);
@@ -229,6 +233,119 @@ export async function transcodificarNotaDeVoz(
     return { buffer, mime: VOICE_MIME, convertido: true, modo: "container" };
   } catch {
     return intacto;
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/**
+ * PC-074 — áudio escolhido no computador → nota de voz "gravada na hora".
+ *
+ * O operador escolhe um arquivo de áudio (mp3, m4a, wav, ogg, aac, amr…) pelo
+ * menu "+" › Áudio, e o cliente tem de receber a BOLHA DE VOZ, igual à do
+ * microfone — não um anexo de música. Dois fatos decidem o caminho:
+ *
+ * - o canal oficial e o parceiro só fazem a bolha com ogg/opus mono e NÃO
+ *   convertem (`voice: true` / `voiceNote: true` com mp3 vira música ou falha);
+ * - o envio de `type: "audio"` já sai como nota de voz em todo canal
+ *   (`sendVoice`, `voice: true`, `voiceNote: true`).
+ *
+ * Então basta guardar o arquivo já no formato de uma nota de voz do WhatsApp —
+ * os mesmos argumentos do PC-043 — e mandar como áudio. Aqui a conversão é
+ * SEMPRE feita, sem a chave da organização: o operador pediu explicitamente
+ * "como gravado", e sem conversão nenhum arquivo de fora chega como voz.
+ *
+ * Ao contrário da gravação do browser, aqui falha é ERRO, não "devolve o
+ * original": o original de um arquivo escolhido (mp3, wav) chegaria como
+ * música ou seria recusado pelo canal — enviar errado em silêncio é pior que
+ * dizer "não deu" ao operador, que ainda tem o arquivo na mão.
+ */
+export const MAX_BYTES_DO_ARQUIVO_DE_AUDIO = 50 * 1024 * 1024;
+
+/** Teto de tempo da conversão de um arquivo: arquivo longo leva mais que a gravação. */
+const TETO_DO_ARQUIVO_MS = 90_000;
+
+export type ResultadoDoArquivoDeAudio =
+  | { ok: true; buffer: Buffer; mime: typeof VOICE_MIME }
+  | { ok: false; motivo: "nao_e_audio" | "grande_demais" | "longo_demais" | "falhou" };
+
+export function ehArquivoDeAudio(mime: string): boolean {
+  const base = mime.split(";")[0]?.trim().toLowerCase() ?? "";
+  return base.startsWith("audio/") || base === "video/webm" || ehSemTipo(base);
+}
+
+/**
+ * Sem tipo declarado. No Windows o navegador manda `.amr`, `.opus` e às vezes
+ * `.aac` sem tipo (ou como `application/octet-stream`): recusar aqui seria
+ * recusar o formato que o operador tem. Quem decide é o ffmpeg, pelos bytes —
+ * o que não for áudio de verdade falha na conversão e nada é enviado.
+ */
+export function ehSemTipo(mime: string): boolean {
+  const base = mime.split(";")[0]?.trim().toLowerCase() ?? "";
+  return base === "" || base === "application/octet-stream";
+}
+
+/**
+ * 15 minutos: acima disto não é recado de voz, e o teto protege a máquina.
+ * A conversão corta um segundo DEPOIS do teto; saiu mais longo que o teto, o
+ * arquivo é RECUSADO — cortar e enviar em silêncio seria enviar errado.
+ */
+export const DURACAO_MAXIMA_DO_ARQUIVO_S = 900;
+
+/**
+ * Duração de um ogg/opus pelos bytes: o granule da última página dividido por
+ * 48 kHz (o relógio do opus), menos o pre-skip do cabeçalho. `null` = não é
+ * ogg/opus legível (quem chama decide; aqui só se mede).
+ */
+export function duracaoDoOggOpus(buffer: Buffer): number | null {
+  const ultima = buffer.lastIndexOf("OggS");
+  const cabeca = buffer.indexOf("OpusHead");
+  if (ultima < 0 || cabeca < 0 || ultima + 14 > buffer.length || cabeca + 12 > buffer.length) return null;
+  const granule = Number(buffer.readBigUInt64LE(ultima + 6));
+  const preSkip = buffer.readUInt16LE(cabeca + 10);
+  if (!Number.isFinite(granule) || granule <= 0) return null;
+  return Math.max(0, granule - preSkip) / 48_000;
+}
+
+export async function converterArquivoEmNotaDeVoz(
+  input: { buffer: Buffer; mime: string },
+  deps: { run?: (args: string[], cwd: string) => Promise<void> } = {},
+): Promise<ResultadoDoArquivoDeAudio> {
+  if (!ehArquivoDeAudio(input.mime)) return { ok: false, motivo: "nao_e_audio" };
+  if (input.buffer.length === 0) return { ok: false, motivo: "falhou" };
+  if (input.buffer.length > MAX_BYTES_DO_ARQUIVO_DE_AUDIO) return { ok: false, motivo: "grande_demais" };
+
+  const executar = deps.run ?? ((args: string[], cwd: string) => runFfmpegComTeto(args, cwd, TETO_DO_ARQUIVO_MS));
+  const dir = await mkdtemp(join(tmpdir(), "voz-arq-"));
+  try {
+    // Sem extensão: o ffmpeg reconhece o formato pelos bytes, não pelo nome
+    // (o nome e o mime vêm do navegador do operador e podem mentir).
+    const entrada = join(dir, "entrada");
+    const saida = join(dir, "voz.ogg");
+    await writeFile(entrada, input.buffer);
+    // `-protocol_whitelist file`: a entrada é um arquivo e nada mais (um
+    // arquivo forjado como playlist não abre rede nem outro caminho).
+    // `-t`: corta um segundo depois do teto — o bastante para saber que passou.
+    await executar(
+      [
+        "-protocol_whitelist",
+        "file",
+        "-i",
+        entrada,
+        "-t",
+        String(DURACAO_MAXIMA_DO_ARQUIVO_S + 1),
+        ...ARGS_FORMATO_WHATSAPP,
+        saida,
+      ],
+      dir,
+    );
+    const buffer = await readFile(saida);
+    if (buffer.length === 0) return { ok: false, motivo: "falhou" };
+    const duracao = duracaoDoOggOpus(buffer);
+    if (duracao !== null && duracao > DURACAO_MAXIMA_DO_ARQUIVO_S) return { ok: false, motivo: "longo_demais" };
+    return { ok: true, buffer, mime: VOICE_MIME };
+  } catch {
+    return { ok: false, motivo: "falhou" };
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }

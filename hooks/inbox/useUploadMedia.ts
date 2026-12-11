@@ -30,9 +30,16 @@ export function useUploadMedia() {
       file: File | Blob;
       filename?: string;
       destino?: DestinoDoUpload;
+      /**
+       * PC-074 — áudio escolhido no computador que deve chegar como nota de voz
+       * "gravada na hora": o servidor converte para ogg/opus mono sempre, e
+       * recusa (em vez de enviar o original) se não conseguir.
+       */
+      comoNotaDeVoz?: boolean;
     }) => {
       const form = new FormData();
       form.append("file", args.file, args.filename ?? (args.file instanceof File ? args.file.name : "audio"));
+      if (args.comoNotaDeVoz) form.append("como", "nota_de_voz");
       const rota = args.destino === "nota" ? "notes/media" : "media";
       const res = await fetch(`/api/v1/conversations/${args.conversationId}/${rota}`, {
         method: "POST",
