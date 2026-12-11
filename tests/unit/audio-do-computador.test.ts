@@ -22,6 +22,7 @@ import {
   VOICE_MIME,
   converterArquivoEmNotaDeVoz,
   ehArquivoDeAudio,
+  ehSemTipo,
 } from "@/lib/messaging/media/voice-transcode";
 
 describe("PC-074: o que é áudio", () => {
@@ -39,9 +40,24 @@ describe("PC-074: o que é áudio", () => {
     }
   });
   it("recusa imagem, vídeo comum e documento", () => {
-    for (const m of ["image/jpeg", "video/mp4", "application/pdf", ""]) {
+    for (const m of ["image/jpeg", "video/mp4", "application/pdf"]) {
       expect(ehArquivoDeAudio(m)).toBe(false);
     }
+  });
+});
+
+describe("PC-074: arquivo sem tipo (Windows: .amr, .opus)", () => {
+  it("sem tipo ou octet-stream passa para o ffmpeg decidir pelos bytes", () => {
+    expect(ehArquivoDeAudio("")).toBe(true);
+    expect(ehArquivoDeAudio("application/octet-stream")).toBe(true);
+    expect(ehSemTipo("application/pdf")).toBe(false);
+  });
+  it("na rota, só o caminho 'como gravado' deixa o sem-tipo chegar à conversão", () => {
+    const fonte = readFileSync(
+      join(process.cwd(), "app/api/v1/conversations/[id]/media/route.ts"),
+      "utf8",
+    );
+    expect(fonte).toMatch(/comoNotaDeVoz && ehSemTipo\(mime\) \? "audio\/ogg" : mime/);
   });
 });
 
@@ -51,8 +67,12 @@ describe("PC-074: a conversão de um arquivo", () => {
       const { writeFileSync } = await import("node:fs");
       writeFileSync(join(cwd, "voz.ogg"), "OggS-falso");
       expect(args).toEqual([
+        "-protocol_whitelist",
+        "file",
         "-i",
         join(cwd, "entrada"),
+        "-t",
+        "900",
         ...ARGS_FORMATO_WHATSAPP,
         join(cwd, "voz.ogg"),
       ]);
@@ -114,6 +134,7 @@ describe("PC-074: a rota de upload", () => {
 
   it("só converte como arquivo quando o composer pede", () => {
     expect(fonte).toMatch(/form\?\.get\("como"\) === "nota_de_voz"/);
+    expect(fonte).toMatch(/if \(comoNotaDeVoz\)/);
     expect(fonte).toMatch(/converterArquivoEmNotaDeVoz\(/);
   });
 

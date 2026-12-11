@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo } from "react";
+import { useEffect, useRef } from "react";
 import { useT } from "@/hooks/i18n/useT";
 
 import { Button } from "@/components/ui/button";
@@ -31,13 +31,20 @@ interface Props {
  */
 export function AudioFilePreviewDialog({ file, sending, onCancel, onSend }: Props) {
   const t = useT();
-  const url = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
-  useEffect(
-    () => () => {
-      if (url) URL.revokeObjectURL(url);
-    },
-    [url],
-  );
+  // URL criada e revogada no MESMO efeito e entregue direto ao player: com
+  // `useMemo` + limpeza, o modo estrito do React revogava a URL e o player
+  // quebrava em desenvolvimento.
+  const playerRef = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => {
+    const player = playerRef.current;
+    if (!file || !player) return;
+    const url = URL.createObjectURL(file);
+    player.src = url;
+    return () => {
+      player.removeAttribute("src");
+      URL.revokeObjectURL(url);
+    };
+  }, [file]);
 
   if (!file) return null;
 
@@ -58,7 +65,7 @@ export function AudioFilePreviewDialog({ file, sending, onCancel, onSend }: Prop
               <p className="text-xs text-muted-foreground">{formatBytes(file.size)}</p>
             </div>
           </div>
-          {url && <audio src={url} controls className="w-full" aria-label={t("Ouvir o áudio")} />}
+          <audio ref={playerRef} controls className="w-full" aria-label={t("Ouvir o áudio")} />
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onCancel} disabled={sending}>

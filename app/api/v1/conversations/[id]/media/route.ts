@@ -15,6 +15,7 @@ import { type MessageKind, validateOutboundMedia } from "@/lib/messaging/media/u
 import { notaDeVozNoFormatoWhatsapp } from "@/lib/messaging/media/nota-de-voz-config";
 import {
   converterArquivoEmNotaDeVoz,
+  ehSemTipo,
   precisaTranscodificar,
   transcodificarNotaDeVoz,
 } from "@/lib/messaging/media/voice-transcode";
@@ -89,7 +90,11 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   }
 
   const mime = file.type || "application/octet-stream";
-  const verdict = validateOutboundMedia(mime, file.size);
+  // PC-074: no caminho "áudio como gravado", arquivo sem tipo (o Windows manda
+  // .amr e .opus assim) não é recusado aqui — o ffmpeg decide pelos bytes
+  // logo abaixo, e o que não for áudio falha com aviso. O teto de tamanho vale igual.
+  const comoNotaDeVoz = form?.get("como") === "nota_de_voz";
+  const verdict = validateOutboundMedia(comoNotaDeVoz && ehSemTipo(mime) ? "audio/ogg" : mime, file.size);
   if (!verdict.ok) {
     const status = verdict.code === "payload_too_large" ? 413 : verdict.code === "unsupported_media_type" ? 415 : 422;
     return fail(verdict.code, verdict.message, status, { requestId });
@@ -102,7 +107,7 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   // do PC-043: sem a conversão, mp3/m4a/wav chegariam como música ou seriam
   // recusados pelo canal. Falha aqui é erro dito ao operador, nunca o original
   // enviado em silêncio.
-  if (form?.get("como") === "nota_de_voz") {
+  if (comoNotaDeVoz) {
     const convertido = await converterArquivoEmNotaDeVoz({ buffer: bruto, mime });
     if (!convertido.ok) {
       if (convertido.motivo === "nao_e_audio") {

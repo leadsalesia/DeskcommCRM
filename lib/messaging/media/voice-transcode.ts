@@ -271,8 +271,22 @@ export type ResultadoDoArquivoDeAudio =
 
 export function ehArquivoDeAudio(mime: string): boolean {
   const base = mime.split(";")[0]?.trim().toLowerCase() ?? "";
-  return base.startsWith("audio/") || base === "video/webm";
+  return base.startsWith("audio/") || base === "video/webm" || ehSemTipo(base);
 }
+
+/**
+ * Sem tipo declarado. No Windows o navegador manda `.amr`, `.opus` e às vezes
+ * `.aac` sem tipo (ou como `application/octet-stream`): recusar aqui seria
+ * recusar o formato que o operador tem. Quem decide é o ffmpeg, pelos bytes —
+ * o que não for áudio de verdade falha na conversão e nada é enviado.
+ */
+export function ehSemTipo(mime: string): boolean {
+  const base = mime.split(";")[0]?.trim().toLowerCase() ?? "";
+  return base === "" || base === "application/octet-stream";
+}
+
+/** 15 minutos: acima disto não é recado de voz, e o teto protege a máquina. */
+const DURACAO_MAXIMA_DO_ARQUIVO_S = "900";
 
 export async function converterArquivoEmNotaDeVoz(
   input: { buffer: Buffer; mime: string },
@@ -290,7 +304,22 @@ export async function converterArquivoEmNotaDeVoz(
     const entrada = join(dir, "entrada");
     const saida = join(dir, "voz.ogg");
     await writeFile(entrada, input.buffer);
-    await executar(["-i", entrada, ...ARGS_FORMATO_WHATSAPP, saida], dir);
+    // `-protocol_whitelist file`: a entrada é um arquivo e nada mais (um
+    // arquivo forjado como playlist não abre rede nem outro caminho).
+    // `-t`: corta no teto de duração.
+    await executar(
+      [
+        "-protocol_whitelist",
+        "file",
+        "-i",
+        entrada,
+        "-t",
+        DURACAO_MAXIMA_DO_ARQUIVO_S,
+        ...ARGS_FORMATO_WHATSAPP,
+        saida,
+      ],
+      dir,
+    );
     const buffer = await readFile(saida);
     if (buffer.length === 0) return { ok: false, motivo: "falhou" };
     return { ok: true, buffer, mime: VOICE_MIME };
