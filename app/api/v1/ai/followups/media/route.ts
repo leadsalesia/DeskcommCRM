@@ -12,8 +12,11 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
  * Só OGG, conferido pelos bytes (`ehArquivoOgg`): é o formato que todo canal entrega
  * como nota de voz (ver `lib/messaging/media/midia-do-passo.ts`).
  *
- * O link vale 30 dias. Passou disso, o passo é pulado pelo canal (o arquivo não
- * baixa) e o fluxo precisa de um link novo — subir de novo e trocar no passo.
+ * O link vale 30 dias, e o vencimento NÃO é tratado com elegância: depois dele o
+ * canal não baixa o arquivo, o envio FALHA, a fila tenta de novo até esgotar e a
+ * inscrição morre sem mandar os passos seguintes. Quem usa o link anota a data de
+ * vencimento e troca o link (subir de novo e colar no passo) antes dela. O conserto
+ * de verdade é guardar o CAMINHO no passo e assinar na hora do envio (PC seguinte).
  */
 import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
