@@ -267,7 +267,7 @@ const TETO_DO_ARQUIVO_MS = 90_000;
 
 export type ResultadoDoArquivoDeAudio =
   | { ok: true; buffer: Buffer; mime: typeof VOICE_MIME }
-  | { ok: false; motivo: "nao_e_audio" | "grande_demais" | "falhou" };
+  | { ok: false; motivo: "nao_e_audio" | "grande_demais" | "longo_demais" | "falhou" };
 
 export function ehArquivoDeAudio(mime: string): boolean {
   const base = mime.split(";")[0]?.trim().toLowerCase() ?? "";
@@ -285,8 +285,27 @@ export function ehSemTipo(mime: string): boolean {
   return base === "" || base === "application/octet-stream";
 }
 
-/** 15 minutos: acima disto não é recado de voz, e o teto protege a máquina. */
-const DURACAO_MAXIMA_DO_ARQUIVO_S = "900";
+/**
+ * 15 minutos: acima disto não é recado de voz, e o teto protege a máquina.
+ * A conversão corta um segundo DEPOIS do teto; saiu mais longo que o teto, o
+ * arquivo é RECUSADO — cortar e enviar em silêncio seria enviar errado.
+ */
+export const DURACAO_MAXIMA_DO_ARQUIVO_S = 900;
+
+/**
+ * Duração de um ogg/opus pelos bytes: o granule da última página dividido por
+ * 48 kHz (o relógio do opus), menos o pre-skip do cabeçalho. `null` = não é
+ * ogg/opus legível (quem chama decide; aqui só se mede).
+ */
+export function duracaoDoOggOpus(buffer: Buffer): number | null {
+  const ultima = buffer.lastIndexOf("OggS");
+  const cabeca = buffer.indexOf("OpusHead");
+  if (ultima < 0 || cabeca < 0 || ultima + 14 > buffer.length || cabeca + 12 > buffer.length) return null;
+  const granule = Number(buffer.readBigUInt64LE(ultima + 6));
+  const preSkip = buffer.readUInt16LE(cabeca + 10);
+  if (!Number.isFinite(granule) || granule <= 0) return null;
+  return Math.max(0, granule - preSkip) / 48_000;
+}
 
 export async function converterArquivoEmNotaDeVoz(
   input: { buffer: Buffer; mime: string },
@@ -306,7 +325,7 @@ export async function converterArquivoEmNotaDeVoz(
     await writeFile(entrada, input.buffer);
     // `-protocol_whitelist file`: a entrada é um arquivo e nada mais (um
     // arquivo forjado como playlist não abre rede nem outro caminho).
-    // `-t`: corta no teto de duração.
+    // `-t`: corta um segundo depois do teto — o bastante para saber que passou.
     await executar(
       [
         "-protocol_whitelist",
@@ -314,7 +333,7 @@ export async function converterArquivoEmNotaDeVoz(
         "-i",
         entrada,
         "-t",
-        DURACAO_MAXIMA_DO_ARQUIVO_S,
+        String(DURACAO_MAXIMA_DO_ARQUIVO_S + 1),
         ...ARGS_FORMATO_WHATSAPP,
         saida,
       ],
@@ -322,6 +341,8 @@ export async function converterArquivoEmNotaDeVoz(
     );
     const buffer = await readFile(saida);
     if (buffer.length === 0) return { ok: false, motivo: "falhou" };
+    const duracao = duracaoDoOggOpus(buffer);
+    if (duracao !== null && duracao > DURACAO_MAXIMA_DO_ARQUIVO_S) return { ok: false, motivo: "longo_demais" };
     return { ok: true, buffer, mime: VOICE_MIME };
   } catch {
     return { ok: false, motivo: "falhou" };

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useCallback } from "react";
 import { useT } from "@/hooks/i18n/useT";
 
 import { Button } from "@/components/ui/button";
@@ -31,20 +31,23 @@ interface Props {
  */
 export function AudioFilePreviewDialog({ file, sending, onCancel, onSend }: Props) {
   const t = useT();
-  // URL criada e revogada no MESMO efeito e entregue direto ao player: com
-  // `useMemo` + limpeza, o modo estrito do React revogava a URL e o player
-  // quebrava em desenvolvimento.
-  const playerRef = useRef<HTMLAudioElement | null>(null);
-  useEffect(() => {
-    const player = playerRef.current;
-    if (!file || !player) return;
-    const url = URL.createObjectURL(file);
-    player.src = url;
-    return () => {
-      player.removeAttribute("src");
-      URL.revokeObjectURL(url);
-    };
-  }, [file]);
+  // Ref de CALLBACK, não `useEffect`: o player mora no Portal do diálogo, que
+  // só monta o conteúdo num segundo render — um efeito rodaria antes, com o
+  // player ainda ausente, e a prévia ficaria muda. O callback roda quando o
+  // player existe de fato; a limpeza (React 19) revoga a URL ao trocar de
+  // arquivo ou fechar.
+  const ligarPlayer = useCallback(
+    (player: HTMLAudioElement | null) => {
+      if (!player || !file) return;
+      const url = URL.createObjectURL(file);
+      player.src = url;
+      return () => {
+        player.removeAttribute("src");
+        URL.revokeObjectURL(url);
+      };
+    },
+    [file],
+  );
 
   if (!file) return null;
 
@@ -65,7 +68,7 @@ export function AudioFilePreviewDialog({ file, sending, onCancel, onSend }: Prop
               <p className="text-xs text-muted-foreground">{formatBytes(file.size)}</p>
             </div>
           </div>
-          <audio ref={playerRef} controls className="w-full" aria-label={t("Ouvir o áudio")} />
+          <audio ref={ligarPlayer} controls className="w-full" aria-label={t("Ouvir o áudio")} />
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onCancel} disabled={sending}>

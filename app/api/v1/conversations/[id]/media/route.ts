@@ -113,6 +113,11 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
       if (convertido.motivo === "nao_e_audio") {
         return fail("unsupported_media_type", t("Escolha um arquivo de áudio."), 415, { requestId });
       }
+      if (convertido.motivo === "longo_demais") {
+        return fail("validation_failed", t("Áudio acima de 15 minutos. Escolha um áudio mais curto."), 422, {
+          requestId,
+        });
+      }
       return fail(
         "validation_failed",
         t("Não consegui transformar este arquivo em áudio de voz. Tente outro arquivo."),

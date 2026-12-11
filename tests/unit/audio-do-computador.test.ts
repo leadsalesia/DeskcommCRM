@@ -21,6 +21,8 @@ import {
   ARGS_FORMATO_WHATSAPP,
   VOICE_MIME,
   converterArquivoEmNotaDeVoz,
+  DURACAO_MAXIMA_DO_ARQUIVO_S,
+  duracaoDoOggOpus,
   ehArquivoDeAudio,
   ehSemTipo,
 } from "@/lib/messaging/media/voice-transcode";
@@ -72,7 +74,7 @@ describe("PC-074: a conversão de um arquivo", () => {
         "-i",
         join(cwd, "entrada"),
         "-t",
-        "900",
+        "901",
         ...ARGS_FORMATO_WHATSAPP,
         join(cwd, "voz.ogg"),
       ]);
@@ -212,4 +214,70 @@ describe.skipIf(!temLibopus)("PC-074: com o ffmpeg de verdade", () => {
     });
     expect(r).toEqual({ ok: false, motivo: "falhou" });
   });
+});
+
+describe.skipIf(!temLibopus)("PC-074: áudio longo é recusado, nunca cortado em silêncio", () => {
+  it("a duração lida pelos bytes bate com o áudio", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "pc074-d-"));
+    try {
+      const entrada = join(dir, "curto.mp3");
+      spawnSync("ffmpeg", [
+        "-nostdin",
+        "-y",
+        "-loglevel",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=330:sample_rate=44100:duration=7",
+        "-c:a",
+        "libmp3lame",
+        entrada,
+      ]);
+      const r = await converterArquivoEmNotaDeVoz({
+        buffer: readFileSync(entrada),
+        mime: "audio/mpeg",
+      });
+      expect(r.ok).toBe(true);
+      if (!r.ok) return;
+      const d = duracaoDoOggOpus(r.buffer);
+      expect(d).not.toBeNull();
+      expect(Math.abs((d ?? 0) - 7)).toBeLessThan(0.2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("acima do teto: longo_demais, nada devolvido", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "pc074-l-"));
+    try {
+      const entrada = join(dir, "longo.mp3");
+      // 15 min e meio de silêncio a 8 kbps: pequeno, e passa do teto.
+      const g = spawnSync("ffmpeg", [
+        "-nostdin",
+        "-y",
+        "-loglevel",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        `anullsrc=r=8000:cl=mono`,
+        "-t",
+        String(DURACAO_MAXIMA_DO_ARQUIVO_S + 30),
+        "-c:a",
+        "libmp3lame",
+        "-b:a",
+        "8k",
+        entrada,
+      ]);
+      expect(g.status).toBe(0);
+      const r = await converterArquivoEmNotaDeVoz({
+        buffer: readFileSync(entrada),
+        mime: "audio/mpeg",
+      });
+      expect(r).toEqual({ ok: false, motivo: "longo_demais" });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
 });

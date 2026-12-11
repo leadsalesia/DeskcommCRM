@@ -18243,6 +18243,9 @@ export const DICIONARIO: Traducoes = {
   },
   "Ouvir o áudio": { es: "Escuchar el audio" },
   "Escolha um arquivo de áudio.": { es: "Elige un archivo de audio." },
+  "Áudio acima de 15 minutos. Escolha um áudio mais curto.": {
+    es: "Audio de más de 15 minutos. Elige un audio más corto.",
+  },
   "Não consegui transformar este arquivo em áudio de voz. Tente outro arquivo.": {
     es: "No pude convertir este archivo en audio de voz. Prueba con otro archivo.",
   },

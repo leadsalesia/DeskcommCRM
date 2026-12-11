@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const uploadResult = {
   storage_path: "org/conv/out-1.jpg",
@@ -92,6 +92,11 @@ describe("PC-074: Áudio do computador como nota de voz", () => {
     sendMock.mockClear();
   });
 
+  beforeAll(() => {
+    URL.createObjectURL = vi.fn(() => "blob:previa-de-teste");
+    URL.revokeObjectURL = vi.fn();
+  });
+
   it("o menu mostra Áudio e o arquivo escolhido abre a prévia SEM legenda", async () => {
     renderComposer();
     fireEvent.click(screen.getByRole("button", { name: /anexar/i }));
@@ -101,6 +106,11 @@ describe("PC-074: Áudio do computador como nota de voz", () => {
     fireEvent.change(input, { target: { files: [file] } });
 
     expect(await screen.findByText("Enviar como áudio gravado")).toBeInTheDocument();
+    // A prévia TOCA: o player recebe o arquivo (o defeito da 2ª revisão era o
+    // player montar no Portal depois do efeito e ficar sem `src`).
+    await waitFor(() =>
+      expect(document.querySelector("audio")?.getAttribute("src")).toBe("blob:previa-de-teste"),
+    );
     expect(screen.queryByLabelText(/legenda/i)).not.toBeInTheDocument();
     expect(uploadMock).not.toHaveBeenCalled();
   });
