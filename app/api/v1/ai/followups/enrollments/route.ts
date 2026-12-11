@@ -84,6 +84,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     pointerId: parsed.data.pointer_id,
     contactId: parsed.data.contact_id,
     agentId: parsed.data.agent_id,
+    channelSessionId: parsed.data.channel_session_id,
     actorUserId: user.id,
     requestId,
   });

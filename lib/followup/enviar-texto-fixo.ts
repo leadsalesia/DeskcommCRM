@@ -17,7 +17,7 @@ import { adiamentoPorRitmo } from "@/lib/followup/ritmo-do-texto-fixo";
 import type { EnrollmentRow } from "@/lib/followup/node-handlers";
 import { completeTurnForEnrollment, type TurnBridgeAdminClient } from "@/lib/followup/turn-bridge";
 import { logger } from "@/lib/logger";
-import { classificarMidiaComLegenda } from "@/lib/messaging/media/midia-com-legenda";
+import { classificarMidiaDoPasso, corpoQueSaiComAMidia } from "@/lib/messaging/media/midia-do-passo";
 import { recusaDeMidiaForaDaJanela } from "@/lib/messaging/media/recusa-de-midia-fora-da-janela";
 import { OrgNaoOperanteError } from "@/lib/organizacao/operante";
 
@@ -135,9 +135,11 @@ export async function enviarTextoFixoPendente(
         typeof payload.fixed_media_url === "string" && payload.fixed_media_url.trim()
           ? payload.fixed_media_url.trim()
           : null;
-      let midia: { type: "image" | "document"; mime: string } | null = null;
+      let midia: { type: "image" | "document" | "audio"; mime: string } | null = null;
       if (mediaUrl) {
-        const classificada = classificarMidiaComLegenda(mediaUrl);
+        // PC-075 — além de imagem e PDF, o áudio de voz .ogg (sai como nota de voz,
+        // sem legenda). A régua mora em `lib/messaging/media/midia-do-passo.ts`.
+        const classificada = classificarMidiaDoPasso(mediaUrl);
         if (!classificada.ok) {
           logger.warn("[followup] texto fixo com mídia recusada", {
             organization_id: job.organization_id,
@@ -301,7 +303,7 @@ export async function enviarTextoFixoPendente(
         // Com mídia: o `body` é a LEGENDA e o `type` diz ao canal o que é o arquivo
         // (imagem × PDF). Sem mídia: `type: "text"`, como sempre saiu daqui.
         (midia
-          ? {conversation_id:conversationId,type:midia.type,body,media_url:mediaUrl,media_mime:midia.mime,metadata:{idempotency_key:key}}
+          ? {conversation_id:conversationId,type:midia.type,...(corpoQueSaiComAMidia(body,midia)?{body}:{}),media_url:mediaUrl,media_mime:midia.mime,metadata:{idempotency_key:key}}
           : {conversation_id:conversationId,type:"text",body,metadata:{idempotency_key:key}}) as Parameters<typeof sendMessageHandler>[2],
       ));
       if(resultado.kind!=="sent" && resultado.kind!=="already_sent") throw new Error(`message_${resultado.kind}`);

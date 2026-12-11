@@ -39,7 +39,7 @@ import { definicaoNaConexao } from '@/lib/channels/linha-do-espelho';
 import { estadoDaJanela } from '@/lib/channels/janela';
 import { renderTemplateBody } from '@/lib/channels/meta/render-template';
 import { contextoDoContato, renderizarTextoDeFollowup } from '@/lib/automation/texto-do-followup';
-import { classificarMidiaComLegenda } from '@/lib/messaging/media/midia-com-legenda';
+import { classificarMidiaDoPasso, corpoQueSaiComAMidia } from '@/lib/messaging/media/midia-do-passo';
 import { isStatusSendable } from '@/lib/channels/meta/template-binding';
 import { deriveTemplateContract } from '@/lib/channels/meta/template-contract';
 import { camadaLigada, lerCamadasDaOrg } from '../guardrails/camadas-da-org';
@@ -1214,7 +1214,8 @@ type PassoSemIa =
   | { tipo: 'recusado'; motivo: string };
 
 /** #2734 — mídia do passo: imagem ou PDF, por URL, com o `body` como LEGENDA. */
-export type MidiaComLegenda = { url: string; type: 'image' | 'document'; mime: string };
+/** PC-075 — `audio` é a nota de voz .ogg: sai SEM legenda (`corpoQueSaiComAMidia`). */
+export type MidiaComLegenda = { url: string; type: 'image' | 'document' | 'audio'; mime: string };
 
 async function resolveFlowSendBody(
   pool: pg.Pool,
@@ -1244,7 +1245,7 @@ async function resolveFlowSendBody(
     if (input.fixedMediaUrl !== undefined) {
       const url = input.fixedMediaUrl.trim();
       if (url.length === 0) return { tipo: 'texto', body };
-      const classificada = classificarMidiaComLegenda(url);
+      const classificada = classificarMidiaDoPasso(url);
       if (!classificada.ok) return { tipo: 'recusado', motivo: classificada.motivo };
       return { tipo: 'texto', body, midia: { url, type: classificada.type, mime: classificada.mime } };
     }
@@ -1483,7 +1484,15 @@ async function sendFixedOutbound(
     sleep: deps.sleep,
     lgpd: context.lgpd,
     ...(modelo !== undefined ? { isTemplate: true } : {}),
-    ...(deps.knobs.disclosureMode !== undefined ? { disclosureMode: deps.knobs.disclosureMode } : {}),
+    // PC-075 — nota de voz não tem legenda: o aviso de assistente virtual que o
+    // modo 'inject' cola no corpo seria jogado fora junto com ele, e a 1ª mensagem
+    // sairia sem o aviso. Com áudio, a organização que tem aviso cai em 'veto': o
+    // passo é pulado com `disclosure_required` em vez de sair sem se apresentar.
+    ...(midia?.type === 'audio'
+      ? { disclosureMode: 'veto' as const }
+      : deps.knobs.disclosureMode !== undefined
+        ? { disclosureMode: deps.knobs.disclosureMode }
+        : {}),
     ...(camadaSemanticaLigada
       ? {
           classifyPromiseSemantic: (candidate: string) =>
@@ -1498,7 +1507,8 @@ async function sendFixedOutbound(
       : {}),
     send: (finalBody) =>
       channel.send({
-        tenantId, leadId, jobId: job.id, jobClaim: claimOfJob(job), seq: 1, conversationId, body: finalBody,
+        // PC-075 — nota de voz não tem legenda: com áudio o corpo sai vazio.
+        tenantId, leadId, jobId: job.id, jobClaim: claimOfJob(job), seq: 1, conversationId, body: corpoQueSaiComAMidia(finalBody, midia),
         ...(modelo !== undefined ? { template: modelo } : {}),
         // #2734 — mídia do passo: o `body` acima é a LEGENDA dela.
         ...(midia !== undefined ? { media: { url: midia.url, mime: midia.mime, type: midia.type } } : {}),

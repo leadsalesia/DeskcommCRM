@@ -15,6 +15,7 @@ import {
   resolveAgentForAutomaticTrigger,
 } from "@/lib/followup/agent-followup-gate";
 import { flowGraphSchema } from "@/lib/followup/graph-schema";
+import { transportaMensagem } from "@/lib/channels/capabilities";
 
 export const ENROLLMENT_LIST_COLUMNS =
   "id, pointer_id, version_id, contact_id, status, current_node_id, next_eval_at, outcome, started_at, completed_at, updated_at";
@@ -25,6 +26,12 @@ export type EnrollFollowupInput = {
   pointerId: string;
   contactId: string;
   agentId?: string;
+  /**
+   * PC-075 — número (sessão de canal) por onde a inscrição fala com o contato.
+   * Ausente = comportamento de antes. Presente = a conversa do contato NESSE
+   * número (reaberta ou criada), nunca a de outro número.
+   */
+  channelSessionId?: string;
   actorUserId: string | null;
   requestId: string;
 };
@@ -122,7 +129,28 @@ export async function enrollFollowupFlow(
     );
   }
 
-  const boundary = input.resolveServiceBoundary ? await input.resolveServiceBoundary() : await beginServiceAtOrigin(supabase, organizationId, contactId);
+  // PC-075 — número escolhido: tem de ser DA ORG, não arquivado e de MENSAGEM (a
+  // linha de voz não manda texto). Conferido aqui para a recusa ser legível; o
+  // banco (`fn_service_begin`) só abre conversa em sessão da própria org.
+  if (input.channelSessionId !== undefined) {
+    if (input.resolveServiceBoundary) {
+      return { ok: false, code: "validation_failed", message: "Número escolhido não vale para esta inscrição.", status: 422 };
+    }
+    const { data: sessao, error: sessaoErr } = await supabase
+      .from("channel_sessions")
+      .select("id, provider, archived_at")
+      .eq("organization_id", organizationId)
+      .eq("id", input.channelSessionId)
+      .maybeSingle();
+    if (sessaoErr) return { ok: false, code: "internal_error", message: sessaoErr.message, status: 500 };
+    if (!sessao || sessao.archived_at || !transportaMensagem(sessao.provider as string | null)) {
+      return { ok: false, code: "not_found", message: "Número não encontrado nesta organização.", status: 404 };
+    }
+  }
+
+  const boundary = input.resolveServiceBoundary
+    ? await input.resolveServiceBoundary()
+    : await beginServiceAtOrigin(supabase, organizationId, contactId, input.channelSessionId);
   if (input.resolveServiceBoundary) await assertServiceBoundarySupabase(supabase, boundary);
   const { data: created, error: insErr } = await supabase
     .from("followup_enrollments")
@@ -172,6 +200,7 @@ export async function enrollFollowupFlow(
         contact_id: contactId,
         version_id: pointer.active_version_id,
         agent_id: agentId,
+        ...(input.channelSessionId !== undefined ? { channel_session_id: input.channelSessionId } : {}),
       },
     });
   }

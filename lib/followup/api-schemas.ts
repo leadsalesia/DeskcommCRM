@@ -151,4 +151,8 @@ export const createFollowupEnrollmentSchema = z.strictObject({
   // ausente, resolve-se do próprio pointer (agentes que o armam). Validado
   // contra a org antes de gravar.
   agent_id: z.string().uuid().optional(),
+  // PC-075: número por onde a conversa nova da inscrição sai. Opcional — ausente,
+  // vale o de sempre (a conversa mais recente do contato, senão o número no ar mais
+  // antigo). Validado contra a org e contra "manda mensagem" antes de abrir nada.
+  channel_session_id: z.string().uuid().optional(),
 });

@@ -50,7 +50,7 @@ export interface ChannelSendInput {
    */
   media?:
     | { storagePath: string; mime: string }
-    | { url: string; mime: string; type: 'image' | 'document' };
+    | { url: string; mime: string; type: 'image' | 'document' | 'audio' };
 }
 
 /**
