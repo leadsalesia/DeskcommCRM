@@ -6464,6 +6464,12 @@ export const DICIONARIO: Traducoes = {
   },
   "Imagem ou PDF (opcional)": { es: "Imagen o PDF (opcional)" },
   "Imagem, PDF ou áudio de voz (opcional)": { es: "Imagen, PDF o audio de voz (opcional)" },
+  "O áudio precisa ter até 16 MB.": { es: "El audio debe tener hasta 16 MB." },
+  "O passo aceita áudio de voz .ogg (o formato do áudio do WhatsApp).": {
+    es: "El paso acepta audio de voz .ogg (el formato del audio de WhatsApp).",
+  },
+  "Erro ao subir o áudio.": { es: "Error al subir el audio." },
+  "Erro ao preparar o link do áudio.": { es: "Error al preparar el enlace del audio." },
   "Com uma imagem ou PDF, o texto acima vira a legenda do arquivo. Com um áudio .ogg, ele sai como áudio gravado na hora e o texto acima NÃO é enviado — ponha a frase seguinte no próximo passo. Outros tipos de arquivo são recusados. Depois de 24 horas sem resposta do cliente, a mídia não sai — só um modelo aprovado chega até ele.":
     { es: "Con una imagen o PDF, el texto de arriba se convierte en la leyenda del archivo. Con un audio .ogg, sale como audio grabado en el momento y el texto de arriba NO se envía — pon la frase siguiente en el próximo paso. Otros tipos de archivo se rechazan. Después de 24 horas sin respuesta del cliente, el archivo no sale — solo una plantilla aprobada le llega." },
   "Com uma imagem ou PDF, a mensagem acima vira a legenda do arquivo. Outros tipos de arquivo são recusados. Em número oficial, fora da janela de 24h a mídia não sai — só um modelo aprovado.":

@@ -1342,6 +1342,9 @@ export const AUDIT_ACTIONS = [
   // formato, os filtros que valiam (nunca o TEXTO da busca), os campos e quais
   // campos sensíveis foram marcados de propósito.
   "pipeline.exported",
+  // PC-075: o áudio de voz que o passo do fluxo manda (sobe para o storage e
+  // devolve um link assinado). Grava o caminho e o tamanho, nunca o conteúdo.
+  "followup_media.uploaded",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */
