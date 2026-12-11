@@ -551,6 +551,30 @@ describe("enviarTextoFixoPendente · mídia com legenda (#2734)", () => {
     });
   });
 
+  it("PC-075 · áudio .ogg: sai como `audio`, com a URL e SEM body (nota de voz não tem legenda)", async () => {
+    decidir.mockResolvedValue({ permite: true });
+    comMidia("https://cdn.exemplo.com/boas-vindas.ogg");
+
+    expect(await enviarTextoFixoPendente(admin())).toBe(1);
+    const corpo = sendMessageHandler.mock.calls[0]![2] as Record<string, unknown>;
+    expect(corpo).toMatchObject({
+      conversation_id: "conv-1",
+      type: "audio",
+      media_url: "https://cdn.exemplo.com/boas-vindas.ogg",
+      media_mime: "audio/ogg",
+    });
+    expect("body" in corpo).toBe(false);
+  });
+
+  it("PC-075 · mp3: recusado com o motivo, nada sai", async () => {
+    decidir.mockResolvedValue({ permite: true });
+    comMidia("https://cdn.exemplo.com/boas-vindas.mp3");
+
+    expect(await enviarTextoFixoPendente(admin())).toBe(0);
+    expect(sendMessageHandler).not.toHaveBeenCalled();
+    expect(String(settleCalls.at(-1)!.p_error)).toContain("áudio de voz .ogg");
+  });
+
   it(".docx: recusado com o motivo, nada sai, e o passo volta como `skipped`", async () => {
     decidir.mockResolvedValue({ permite: true });
     comMidia("https://cdn.exemplo.com/contrato.docx");

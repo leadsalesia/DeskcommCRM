@@ -5,8 +5,9 @@
  *
  * Dois contratos do follow-up mudam com esta entrega, e os dois são de forma:
  *
- *  1. `classificarMidiaComLegenda` — a régua "imagem ou PDF" que a automação E o
- *     follow-up consultam. Ela é o único lugar onde o corte mora; se ela rebaixasse
+ *  1. `classificarMidiaComLegenda` — a régua "imagem ou PDF" da automação (o follow-up usa
+ *     `classificarMidiaDoPasso`, que é esta régua MAIS o áudio de voz .ogg — PC-075).
+ *     Ela é o único lugar onde o corte de imagem/PDF mora; se ela rebaixasse
  *     um `.docx` a "documento", as duas telas prometeriam menos do que entregam.
  *  2. `actionConfigSchema` (modo `text`) — o `media_url` opcional. "Opcional" é a
  *     metade que protege o que já está publicado: os grafos em produção NÃO têm a

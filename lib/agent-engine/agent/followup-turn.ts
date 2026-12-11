@@ -1484,7 +1484,15 @@ async function sendFixedOutbound(
     sleep: deps.sleep,
     lgpd: context.lgpd,
     ...(modelo !== undefined ? { isTemplate: true } : {}),
-    ...(deps.knobs.disclosureMode !== undefined ? { disclosureMode: deps.knobs.disclosureMode } : {}),
+    // PC-075 — nota de voz não tem legenda: o aviso de assistente virtual que o
+    // modo 'inject' cola no corpo seria jogado fora junto com ele, e a 1ª mensagem
+    // sairia sem o aviso. Com áudio, a organização que tem aviso cai em 'veto': o
+    // passo é pulado com `disclosure_required` em vez de sair sem se apresentar.
+    ...(midia?.type === 'audio'
+      ? { disclosureMode: 'veto' as const }
+      : deps.knobs.disclosureMode !== undefined
+        ? { disclosureMode: deps.knobs.disclosureMode }
+        : {}),
     ...(camadaSemanticaLigada
       ? {
           classifyPromiseSemantic: (candidate: string) =>
