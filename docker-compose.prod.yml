@@ -185,7 +185,12 @@ services:
       # O WAHA trata reação como evento PRÓPRIO — sem assiná-lo, um gesto que o
       # CRM recebe pela API oficial nunca chegaria pelo canal por QR. `message.any`
       # NÃO o cobre (a reação não vem como mensagem).
-      WHATSAPP_HOOK_EVENTS: "message.any,message.ack,message.edited,message.revoked,message.reaction,session.status,state.change"
+      # `group.v2.participants` entra para ARQUIVAR quem entra ou sai de um grupo do
+      # número (WAHA: WEBJS, WPP, NOWEB e GOWS). Por ora o CRM só guarda o evento
+      # em `webhook_events_log` e não age sobre ele: o roteador do ingest ignora
+      # evento que não conhece. É a medição que decide o que fazer depois (o
+      # telefone de quem entrou chega ou só o id opaco @lid?).
+      WHATSAPP_HOOK_EVENTS: "message.any,message.ack,message.edited,message.revoked,message.reaction,session.status,state.change,group.v2.participants"
       # Nome EXATO da doc do WAHA (events#hmac-authentication): WHATSAPP_HOOK_HMAC
       # não existe nele — sem o _KEY ele ignora e nunca assina.
       WHATSAPP_HOOK_HMAC_KEY: ${WAHA_HMAC_SECRET}
