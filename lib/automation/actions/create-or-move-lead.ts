@@ -43,7 +43,14 @@ async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise
   // A LINHA INTEIRA do negócio, como `buildContext` a lê (`select *` de
   // `crm_leads`): o ramo abaixo precisa de `title`, `tags`, `custom_fields` e
   // companhia quando o caminho é a transferência (#2155).
-  const lead = ctx.context.lead as OrigemParaClonar | undefined;
+  const leadDoContexto = ctx.context.lead as OrigemParaClonar | undefined;
+  // PC-078 — num gatilho de MENSAGEM o negócio passou a vir no contexto (para as
+  // condições `lead.*` casarem). Quando ele é de OUTRO funil, a ação segue pelo
+  // caminho do contato, exatamente como fazia antes de o negócio chegar aqui.
+  const lead =
+    ctx.event?.entity_kind === "message" && leadDoContexto && leadDoContexto.pipeline_id !== pipelineId
+      ? undefined
+      : leadDoContexto;
   const contact = ctx.context.contact as
     | { id: string; name?: string | null; display_name?: string | null; phone_number?: string | null }
     | undefined;

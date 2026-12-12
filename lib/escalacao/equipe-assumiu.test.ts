@@ -611,14 +611,14 @@ describe("diálogo da equipe na plataforma de atendimento (PC-058)", () => {
 
 
 describe("PC-078 · eco do nosso envio feito por OUTRO número do mesmo aparelho", () => {
-  // O id que o QR (WAHA) deu ao áudio e o wamid com que o eco voltou pelo oficial
+  // O id que uma conexão deu ao áudio e o wamid com que o eco voltou pela outra
   // (casos reais de 12/12, sem dado de contato).
   const ID_DO_APARELHO = "3EB0C2961122077F31F117";
   const WAMID_DO_ECO = "wamid.HBgTQlIuMTMxMzY5MDE0NzYwMTU2MxUUABEYFjNFQjBDMjk2MTEyMjA3N0YzMUYxMTcA";
   const OUTRA = { id: "conv-qr", organization_id: ORG, contact_id: "contato-1", channel_session_id: "sessao-qr" };
   const agora = () => new Date().toISOString();
 
-  it("o wamid da Meta carrega o id do aparelho", () => {
+  it("o wamid carrega o id do aparelho", () => {
     expect(idDaMensagemNoAparelho(ID_DO_APARELHO)).toBe(ID_DO_APARELHO);
     expect(idDaMensagemNoAparelho(`true_5511@c.us_${ID_DO_APARELHO}`)).toBe(ID_DO_APARELHO);
     expect(idDaMensagemNoAparelho(null)).toBeNull();
@@ -626,7 +626,20 @@ describe("PC-078 · eco do nosso envio feito por OUTRO número do mesmo aparelho
     expect(idLegivelDoEco(null)).toBeNull();
   });
 
-  it("áudio do fluxo saído pelo QR volta pelo oficial: é eco, não pessoa", async () => {
+  it("mídia sem id do eco conta como pessoa (lado seguro)", async () => {
+    const b = banco({
+      outrasConversas: [OUTRA],
+      mensagens: [
+        { organization_id: ORG, conversation_id: "conv-qr", direction: "outbound", sent_via: "agent", body: null, status: "sent", external_id: ID_DO_APARELHO, created_at: agora() },
+      ],
+    });
+    const r = await equipeAssumiuRespondendo(b.admin, {
+      organizationId: ORG, conversationId: CONVERSA, origem: "celular", userId: null, texto: null, externalId: null,
+    });
+    expect(r.aplicado).toBe(true);
+  });
+
+  it("áudio do fluxo saído por uma conexão volta pela outra: é eco, não pessoa", async () => {
     const b = banco({
       outrasConversas: [OUTRA],
       mensagens: [
@@ -655,7 +668,7 @@ describe("PC-078 · eco do nosso envio feito por OUTRO número do mesmo aparelho
     expect(b.contato.force_human).toBe(true);
   });
 
-  it("texto do fluxo saído pelo QR volta pelo oficial: é eco", async () => {
+  it("texto do fluxo saído por uma conexão volta pela outra: é eco", async () => {
     const b = banco({
       outrasConversas: [OUTRA],
       mensagens: [

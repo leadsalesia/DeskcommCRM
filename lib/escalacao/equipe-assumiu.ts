@@ -171,19 +171,18 @@ async function ehEcoDeEnvioNoAr(
 /**
  * PC-078 — O ECO DO NOSSO ENVIO FEITO POR OUTRO NÚMERO DO MESMO APARELHO.
  *
- * O mesmo WhatsApp pode estar no CRM por duas conexões (o número oficial em
- * coexistência e o QR do mesmo aparelho). O que o CRM manda por uma volta pela
+ * O mesmo WhatsApp pode estar no CRM por duas conexões do mesmo aparelho. O que o CRM manda por uma volta pela
  * outra como "saída feita pelo celular", e numa OUTRA conversa do mesmo contato:
  * a busca acima, que olha só a conversa do eco, não acha o envio, e o eco virava
  * "a equipe assumiu" — contato "só humano", IA calada e follow-up segurado para
- * sempre (medido na Bórbora em 12/12: o áudio do fluxo saiu pelo QR às 11h12:13
- * e o eco no oficial assumiu a conversa às 11h12:32).
+ * sempre (medido na Bórbora em 12/12: o áudio do fluxo saiu por uma conexão às
+ * 11h12:13 e o eco na outra assumiu a conversa às 11h12:32).
  *
  * Regra: é eco quando, nas outras conversas do MESMO contato, há um envio nosso
  * (não `external_device`) dos últimos minutos com o mesmo texto; sem texto (mídia
  * sem legenda), quando o id do eco carrega o id da mensagem que nós mandamos (o
- * `wamid` da Meta embute o id do aparelho) ou, sem id, quando há um envio nosso
- * sem texto nesses minutos. Texto diferente continua sendo pessoa.
+ * id `wamid.` embute o id do aparelho). Sem id, é pessoa. Texto diferente
+ * continua sendo pessoa.
  */
 async function ehEcoDeEnvioPorOutroNumero(
   admin: SupabaseClient,
@@ -221,7 +220,8 @@ async function ehEcoDeEnvioPorOutroNumero(
   const semTexto = lista.filter((m) => normalizarTexto(m.body) === "");
   if (semTexto.length === 0) return false;
   const doEco = idLegivelDoEco(e.externalId ?? null);
-  if (doEco === null) return true;
+  // Sem id do eco não há como provar: conta como pessoa (calar a IA a mais é o lado seguro).
+  if (doEco === null) return false;
   return semTexto.some((m) => {
     const id = idDaMensagemNoAparelho(m.external_id);
     return id !== null && doEco.includes(id);
@@ -236,7 +236,7 @@ export function idDaMensagemNoAparelho(externalId: string | null): string | null
 }
 
 /**
- * O texto legível do id do eco. O `wamid.` da Meta é base64 de um registro que
+ * O texto legível do id do eco. O `wamid.` é base64 de um registro que
  * carrega o id da mensagem no aparelho; outros ids voltam como vieram. `null`
  * quando não há id.
  */
