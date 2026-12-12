@@ -682,3 +682,30 @@ it("CRM derivado propaga referência original sem observar ou abrir atendimento"
   expect(originRpc).toHaveBeenCalledWith("emit_event", expect.objectContaining({ p_payload: expect.objectContaining({ service_origin: {kind:"event",event_id:"evento-original",organization_id:ORG_ID,contact_id:"contato-1"} }) }));
   expect(originRpc.mock.calls.every(call => call[0] === "emit_event")).toBe(true);
 });
+
+describe("create_or_move_lead — gatilho de MENSAGEM com o negócio no contexto (PC-078)", () => {
+  it("negócio de OUTRO funil no contexto: segue o caminho do contato, como antes (não recusa)", async () => {
+    const db = makeDb({ contacts: [{ id: "contato-1", organization_id: ORG_ID }],
+      pipelines: [funilRow({ id: PIPE, name: "Funil" })],
+      stages: [ETAPA_ORIGEM, ETAPA_DESTINO],
+      leads: [],
+    });
+    const ctx: ActionCtx = {
+      admin: db.client as unknown as ActionCtx["admin"],
+      organizationId: ORG_ID,
+      ruleId: "rule-1",
+      ruleName: "Respondeu → mover",
+      event: { entity_kind: "message", event_type: "message.received" } as unknown as ActionCtx["event"],
+      requestId: "req-1",
+      context: {
+        contact: { id: "contato-1", name: "Fulano" },
+        lead: { id: "lead-outro", organization_id: ORG_ID, contact_id: "contato-1", pipeline_id: "outro-funil", status: "open" },
+      },
+    };
+
+    const resultado = await getAction("create_or_move_lead")!.execute(ctx, { pipeline_id: PIPE, stage_id: "novo" });
+
+    expect(resultado).not.toMatchObject({ error: "cross_pipeline_move_not_allowed" });
+    expect(resultado.status).toBe("success");
+  });
+});

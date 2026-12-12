@@ -1604,6 +1604,7 @@ async function handleOutboundFromUserPhone(
         origem: "celular",
         userId: null,
         texto: bodyOf(p),
+        externalId: typeof p.id === "string" ? p.id : null,
         requestId,
       });
     }

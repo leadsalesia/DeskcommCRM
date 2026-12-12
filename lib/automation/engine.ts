@@ -27,6 +27,7 @@ import { evaluateConditions, type RuleCondition } from "@/lib/automation/conditi
 import { getAction } from "@/lib/automation/actions";
 import type { ActionResultDetail } from "@/lib/automation/types";
 import { audit } from "@/lib/audit";
+import { resolveActiveLeadForContact, type LeadCandidate } from "@/lib/leads/active-lead";
 import { regraDoEvento } from "@/lib/automation/gatilho-de-data-do-funil";
 import {
   acoesQueFechamLaco,
@@ -62,6 +63,40 @@ interface RuleRow {
   conditions: RuleCondition[];
   actions: Array<{ type: string; config?: Record<string, unknown> }>;
   trigger_config?: Record<string, unknown> | null;
+}
+
+/**
+ * PC-078 — o negócio aberto do contato, pela mesma regra do resto do produto
+ * (`resolveActiveLeadForContact`). Filtrado pela organização do EVENTO. Falha de
+ * leitura ou alvo ambíguo devolve `null`: a regra segue sem `lead`, como antes.
+ */
+async function negocioAtivoDoContato(
+  admin: SupabaseClient,
+  org: string,
+  contactId: string,
+): Promise<Record<string, unknown> | null> {
+  try {
+    const { data: abertos, error } = await admin
+      .from("crm_leads")
+      .select("*")
+      .eq("organization_id", org)
+      .eq("contact_id", contactId)
+      .eq("status", "open");
+    if (error || !abertos || abertos.length === 0) return null;
+    const { data: padrao } = await admin
+      .from("crm_pipelines")
+      .select("id")
+      .eq("organization_id", org)
+      .eq("is_default", true)
+      .maybeSingle();
+    const alvo = resolveActiveLeadForContact(abertos as unknown as LeadCandidate[], {
+      defaultPipelineId: (padrao as { id?: string } | null)?.id ?? null,
+    });
+    if (!alvo.routed) return null;
+    return (abertos as Array<Record<string, unknown>>).find((l) => l.id === alvo.leadId) ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Hidrata o contexto avaliado pelas condições/ações a partir do entity do evento. */
@@ -140,6 +175,16 @@ export async function buildContext(admin: SupabaseClient, row: EventRow): Promis
         .eq("organization_id", org)
         .maybeSingle();
       if (contact) context.contact = contact;
+      // PC-078 — O NEGÓCIO DE QUEM ESCREVEU. Sem isto, gatilho de mensagem
+      // nunca tinha `lead` no contexto, e regra com condição `lead.*` (ex.:
+      // "respondeu com o card na etapa X → mover") nunca casava, sem erro nem
+      // aviso. O negócio é o mesmo que a IA e a equipe usam
+      // (`resolveActiveLeadForContact`): aberto, mais recente, preferindo o
+      // funil padrão; ambíguo ou inexistente = sem `lead`, como antes.
+      if (contact) {
+        const lead = await negocioAtivoDoContato(admin, org, contactId);
+        if (lead) context.lead = lead;
+      }
     }
   }
   return context;

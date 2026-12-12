@@ -156,13 +156,97 @@ async function ehEcoDeEnvioNoAr(
       .gte("created_at", new Date(Date.now() - JANELA_DO_ECO_MS).toISOString())
       .limit(20);
     const texto = normalizarTexto(e.texto);
-    return ((data ?? []) as Array<{ body: string | null; status: string | null }>).some((m) =>
+    const naMesma = ((data ?? []) as Array<{ body: string | null; status: string | null }>).some((m) =>
       texto !== ""
         ? normalizarTexto(m.body) === texto
         : normalizarTexto(m.body) === "" && (m.status === "sending" || m.status === "queued"),
     );
+    if (naMesma) return true;
+    return await ehEcoDeEnvioPorOutroNumero(admin, e, texto);
   } catch {
     return false;
+  }
+}
+
+/**
+ * PC-078 — O ECO DO NOSSO ENVIO FEITO POR OUTRO NÚMERO DO MESMO APARELHO.
+ *
+ * O mesmo WhatsApp pode estar no CRM por duas conexões do mesmo aparelho. O que o CRM manda por uma volta pela
+ * outra como "saída feita pelo celular", e numa OUTRA conversa do mesmo contato:
+ * a busca acima, que olha só a conversa do eco, não acha o envio, e o eco virava
+ * "a equipe assumiu" — contato "só humano", IA calada e follow-up segurado para
+ * sempre (medido na Bórbora em 12/12: o áudio do fluxo saiu por uma conexão às
+ * 11h12:13 e o eco na outra assumiu a conversa às 11h12:32).
+ *
+ * Regra: é eco quando, nas outras conversas do MESMO contato, há um envio nosso
+ * (não `external_device`) dos últimos minutos com o mesmo texto; sem texto (mídia
+ * sem legenda), quando o id do eco carrega o id da mensagem que nós mandamos (o
+ * id `wamid.` embute o id do aparelho). Sem id, é pessoa. Texto diferente
+ * continua sendo pessoa.
+ */
+async function ehEcoDeEnvioPorOutroNumero(
+  admin: SupabaseClient,
+  e: EntradaDaEquipeAssumiu,
+  texto: string,
+): Promise<boolean> {
+  const { data: conversa } = await admin
+    .from("conversations")
+    .select("contact_id")
+    .eq("organization_id", e.organizationId)
+    .eq("id", e.conversationId)
+    .maybeSingle();
+  const contactId = (conversa as { contact_id?: string | null } | null)?.contact_id ?? null;
+  if (!contactId) return false;
+  const { data: outras } = await admin
+    .from("conversations")
+    .select("id")
+    .eq("organization_id", e.organizationId)
+    .eq("contact_id", contactId)
+    .neq("id", e.conversationId)
+    .limit(20);
+  const ids = ((outras ?? []) as Array<{ id: string }>).map((c) => c.id);
+  if (ids.length === 0) return false;
+  const { data: envios } = await admin
+    .from("messages")
+    .select("body, external_id")
+    .eq("organization_id", e.organizationId)
+    .in("conversation_id", ids)
+    .eq("direction", "outbound")
+    .neq("sent_via", "external_device")
+    .gte("created_at", new Date(Date.now() - JANELA_DO_ECO_MS).toISOString())
+    .limit(20);
+  const lista = (envios ?? []) as Array<{ body: string | null; external_id: string | null }>;
+  if (texto !== "") return lista.some((m) => normalizarTexto(m.body) === texto);
+  const semTexto = lista.filter((m) => normalizarTexto(m.body) === "");
+  if (semTexto.length === 0) return false;
+  const doEco = idLegivelDoEco(e.externalId ?? null);
+  // Sem id do eco não há como provar: conta como pessoa (calar a IA a mais é o lado seguro).
+  if (doEco === null) return false;
+  return semTexto.some((m) => {
+    const id = idDaMensagemNoAparelho(m.external_id);
+    return id !== null && doEco.includes(id);
+  });
+}
+
+/** O id da mensagem no aparelho: o último pedaço de `true_<jid>_<id>`, ou o id puro. */
+export function idDaMensagemNoAparelho(externalId: string | null): string | null {
+  if (!externalId) return null;
+  const pedaco = externalId.split("_").pop() ?? "";
+  return /^[A-Za-z0-9]{12,}$/.test(pedaco) ? pedaco : null;
+}
+
+/**
+ * O texto legível do id do eco. O `wamid.` é base64 de um registro que
+ * carrega o id da mensagem no aparelho; outros ids voltam como vieram. `null`
+ * quando não há id.
+ */
+export function idLegivelDoEco(externalId: string | null): string | null {
+  if (!externalId) return null;
+  if (!externalId.startsWith("wamid.")) return externalId;
+  try {
+    return Buffer.from(externalId.slice("wamid.".length), "base64").toString("latin1");
+  } catch {
+    return externalId;
   }
 }
 
@@ -217,6 +301,8 @@ export interface EntradaDaEquipeAssumiu {
   nomeDaPessoa?: string | null;
   /** O texto da mensagem do celular, para reconhecer a resposta automática do app. */
   texto?: string | null;
+  /** PC-078 — o id do canal da mensagem do celular, para reconhecer o eco de um envio nosso por outro número. */
+  externalId?: string | null;
   /**
    * Client que faz o "Assumir" (a RPC). No CRM é o da SESSÃO de quem respondeu
    * (o evento de troca de dono guarda quem mudou); no celular, o de serviço.

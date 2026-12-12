@@ -41,6 +41,8 @@ vi.mock("@/lib/users/nome-do-atendente", () => ({
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
 import {
+  idDaMensagemNoAparelho,
+  idLegivelDoEco,
   MOTIVO_EQUIPE_RESPONDEU_PELO_CELULAR,
   MOTIVO_EQUIPE_RESPONDEU_PELO_CRM,
   equipeAssumiuRespondendo,
@@ -63,6 +65,8 @@ interface Cenario {
   etapaDoCard?: string;
   automaticos?: Array<{ texto: string; conversas: number; vezes: number; no_prazo: number }>;
   assumirDevolve?: unknown[];
+  /** PC-078 — outras conversas do MESMO contato (ex.: a do outro número do aparelho). */
+  outrasConversas?: Linha[];
 }
 
 function banco(c: Cenario = {}) {
@@ -81,7 +85,7 @@ function banco(c: Cenario = {}) {
   };
   const contato: Linha = { id: "contato-1", organization_id: ORG, force_human: false };
   const tabelas: Record<string, Linha[]> = {
-    conversations: [conversa],
+    conversations: [conversa, ...(c.outrasConversas ?? [])],
     channel_sessions: [
       { id: "sessao-1", organization_id: ORG, responsavel_user_id: c.responsavel ?? null },
     ],
@@ -152,10 +156,14 @@ function banco(c: Cenario = {}) {
   const consulta = (nome: string) => {
     const iguais: Array<[string, unknown]> = [];
     const diferentes: Array<[string, unknown]> = [];
+    const emListas: Array<[string, unknown[]]> = [];
     let patch: Linha | null = null;
     const casa = () =>
       (tabelas[nome] ?? []).filter(
-        (l) => iguais.every(([k, v]) => l[k] === v) && diferentes.every(([k, v]) => l[k] !== v),
+        (l) =>
+          iguais.every(([k, v]) => l[k] === v) &&
+          diferentes.every(([k, v]) => l[k] !== v) &&
+          emListas.every(([k, vs]) => vs.includes(l[k])),
       );
     const q: Record<string, unknown> = {
       select: () => q,
@@ -165,6 +173,10 @@ function banco(c: Cenario = {}) {
       },
       neq: (k: string, v: unknown) => {
         diferentes.push([k, v]);
+        return q;
+      },
+      in: (k: string, vs: unknown[]) => {
+        emListas.push([k, vs]);
         return q;
       },
       gte: () => q,
@@ -594,5 +606,104 @@ describe("diálogo da equipe na plataforma de atendimento (PC-058)", () => {
     });
     expect(r).toMatchObject({ aplicado: false, motivo: "ja_assumida" });
     expect(movimentos).toHaveLength(1);
+  });
+});
+
+
+describe("PC-078 · eco do nosso envio feito por OUTRO número do mesmo aparelho", () => {
+  // O id que uma conexão deu ao áudio e o wamid com que o eco voltou pela outra
+  // (casos reais de 12/12, sem dado de contato).
+  const ID_DO_APARELHO = "3EB0C2961122077F31F117";
+  const WAMID_DO_ECO = "wamid.HBgTQlIuMTMxMzY5MDE0NzYwMTU2MxUUABEYFjNFQjBDMjk2MTEyMjA3N0YzMUYxMTcA";
+  const OUTRA = { id: "conv-qr", organization_id: ORG, contact_id: "contato-1", channel_session_id: "sessao-qr" };
+  const agora = () => new Date().toISOString();
+
+  it("o wamid carrega o id do aparelho", () => {
+    expect(idDaMensagemNoAparelho(ID_DO_APARELHO)).toBe(ID_DO_APARELHO);
+    expect(idDaMensagemNoAparelho(`true_5511@c.us_${ID_DO_APARELHO}`)).toBe(ID_DO_APARELHO);
+    expect(idDaMensagemNoAparelho(null)).toBeNull();
+    expect(idLegivelDoEco(WAMID_DO_ECO)).toContain(ID_DO_APARELHO);
+    expect(idLegivelDoEco(null)).toBeNull();
+  });
+
+  it("mídia sem id do eco conta como pessoa (lado seguro)", async () => {
+    const b = banco({
+      outrasConversas: [OUTRA],
+      mensagens: [
+        { organization_id: ORG, conversation_id: "conv-qr", direction: "outbound", sent_via: "agent", body: null, status: "sent", external_id: ID_DO_APARELHO, created_at: agora() },
+      ],
+    });
+    const r = await equipeAssumiuRespondendo(b.admin, {
+      organizationId: ORG, conversationId: CONVERSA, origem: "celular", userId: null, texto: null, externalId: null,
+    });
+    expect(r.aplicado).toBe(true);
+  });
+
+  it("áudio do fluxo saído por uma conexão volta pela outra: é eco, não pessoa", async () => {
+    const b = banco({
+      outrasConversas: [OUTRA],
+      mensagens: [
+        { organization_id: ORG, conversation_id: "conv-qr", direction: "outbound", sent_via: "agent", body: null, status: "sent", external_id: ID_DO_APARELHO, created_at: agora() },
+      ],
+    });
+    const r = await equipeAssumiuRespondendo(b.admin, {
+      organizationId: ORG, conversationId: CONVERSA, origem: "celular", userId: null, texto: null, externalId: WAMID_DO_ECO,
+    });
+    expect(r).toMatchObject({ aplicado: false, motivo: "eco_proprio" });
+    expect(b.contato.force_human).toBe(false);
+    expect(b.conversa.bot_silenced_until).toBeNull();
+  });
+
+  it("mídia de outra mensagem (id diferente) pelo celular continua sendo pessoa", async () => {
+    const b = banco({
+      outrasConversas: [OUTRA],
+      mensagens: [
+        { organization_id: ORG, conversation_id: "conv-qr", direction: "outbound", sent_via: "agent", body: null, status: "sent", external_id: "3EB0AAAAAAAAAAAAAAAAAA", created_at: agora() },
+      ],
+    });
+    const r = await equipeAssumiuRespondendo(b.admin, {
+      organizationId: ORG, conversationId: CONVERSA, origem: "celular", userId: null, texto: null, externalId: WAMID_DO_ECO,
+    });
+    expect(r.aplicado).toBe(true);
+    expect(b.contato.force_human).toBe(true);
+  });
+
+  it("texto do fluxo saído por uma conexão volta pela outra: é eco", async () => {
+    const b = banco({
+      outrasConversas: [OUTRA],
+      mensagens: [
+        { organization_id: ORG, conversation_id: "conv-qr", direction: "outbound", sent_via: "agent", body: "Olá, falo com Maria?", status: "sent", external_id: ID_DO_APARELHO, created_at: agora() },
+      ],
+    });
+    const r = await equipeAssumiuRespondendo(b.admin, {
+      organizationId: ORG, conversationId: CONVERSA, origem: "celular", userId: null, texto: "Olá, falo com Maria?", externalId: "wamid.XYZ",
+    });
+    expect(r).toMatchObject({ aplicado: false, motivo: "eco_proprio" });
+  });
+
+  it("texto diferente pelo celular, com envio nosso no outro número, é pessoa", async () => {
+    const b = banco({
+      outrasConversas: [OUTRA],
+      mensagens: [
+        { organization_id: ORG, conversation_id: "conv-qr", direction: "outbound", sent_via: "agent", body: "Olá, falo com Maria?", status: "sent", external_id: ID_DO_APARELHO, created_at: agora() },
+      ],
+    });
+    const r = await equipeAssumiuRespondendo(b.admin, {
+      organizationId: ORG, conversationId: CONVERSA, origem: "celular", userId: null, texto: "Bom dia, aqui é o Marcos", externalId: "wamid.XYZ",
+    });
+    expect(r.aplicado).toBe(true);
+  });
+
+  it("saída pelo celular no outro número (external_device) não conta como envio nosso", async () => {
+    const b = banco({
+      outrasConversas: [OUTRA],
+      mensagens: [
+        { organization_id: ORG, conversation_id: "conv-qr", direction: "outbound", sent_via: "external_device", body: null, status: "sent", external_id: ID_DO_APARELHO, created_at: agora() },
+      ],
+    });
+    const r = await equipeAssumiuRespondendo(b.admin, {
+      organizationId: ORG, conversationId: CONVERSA, origem: "celular", userId: null, texto: null, externalId: WAMID_DO_ECO,
+    });
+    expect(r.aplicado).toBe(true);
   });
 });
