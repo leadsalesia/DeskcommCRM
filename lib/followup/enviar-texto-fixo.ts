@@ -16,6 +16,7 @@ import { criarPacingDoCanal } from "@/lib/agent-engine/pacing/ledger-supabase";
 import { adiamentoPorRitmo } from "@/lib/followup/ritmo-do-texto-fixo";
 import type { EnrollmentRow } from "@/lib/followup/node-handlers";
 import { completeTurnForEnrollment, type TurnBridgeAdminClient } from "@/lib/followup/turn-bridge";
+import { decidirEtapaSoHumanoNoAtalho } from "@/lib/followup/etapa-so-humano-no-atalho";
 import { logger } from "@/lib/logger";
 import { classificarMidiaDoPasso, corpoQueSaiComAMidia } from "@/lib/messaging/media/midia-do-passo";
 import { recusaDeMidiaForaDaJanela } from "@/lib/messaging/media/recusa-de-midia-fora-da-janela";
@@ -98,6 +99,10 @@ export async function enviarTextoFixoPendente(
     const contactId = job.contact_id as string | null;
     if (typeof body !== "string" || !body || !enrollmentId || !nodeId || !contactId) continue;
     if (somenteContactIds && !somenteContactIds.includes(contactId)) continue;
+    // PC-077 — etapa "só atendimento humano": a mesma régua do worker. Sem a opção
+    // do fluxo, este atalho não toca no job (o worker passa a conversa para uma
+    // pessoa); com ela, segue. Decidido ANTES do claim para não segurar o job.
+    if ((await decidirEtapaSoHumanoNoAtalho(admin, job.organization_id as string, contactId, enrollmentId)) !== "segue") continue;
 
     const { data: claimed, error: claimErr } = await admin
       .from("job_queue")

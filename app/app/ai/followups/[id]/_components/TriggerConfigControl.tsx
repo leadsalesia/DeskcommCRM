@@ -95,6 +95,8 @@ interface TriggerFormState {
   eventTypeIds: string[];
   /** PC-070 — só no gatilho manual: o modelo aprovado sai em etapa "só atendimento humano". */
   modeloEmEtapaSoHumano: boolean;
+  /** PC-077 — só no gatilho manual: o texto fixo e o áudio saem em etapa "só atendimento humano". */
+  textoEmEtapaSoHumano: boolean;
 }
 
 const DEFAULT_THRESHOLD_MINUTES = 60;
@@ -186,6 +188,7 @@ function parseTriggerConfig(raw: Record<string, unknown>): TriggerFormState {
     stageId: kind === "stage_change" && typeof params.stage_id === "string" ? params.stage_id : "",
     cancelOnReply: raw.cancel_on_reply === true,
     modeloEmEtapaSoHumano: kind === "manual" && raw.envia_modelo_em_etapa_so_humano === true,
+    textoEmEtapaSoHumano: kind === "manual" && raw.envia_texto_em_etapa_so_humano === true,
   };
 }
 
@@ -196,6 +199,7 @@ function toTriggerConfig(form: TriggerFormState): Record<string, unknown> {
     return {
       kind: "manual",
       ...(form.modeloEmEtapaSoHumano ? { envia_modelo_em_etapa_so_humano: true } : {}),
+      ...(form.textoEmEtapaSoHumano ? { envia_texto_em_etapa_so_humano: true } : {}),
       ...cancelOnReply,
     };
 
@@ -355,7 +359,9 @@ export function TriggerConfigControl({ flowId, triggerConfig }: Props) {
     form.kind !== saved.kind ||
     (form.kind === "appointment_no_show" && form.eventTypeIds.join() !== saved.eventTypeIds.join()) ||
     form.cancelOnReply !== saved.cancelOnReply ||
-    (form.kind === "manual" && form.modeloEmEtapaSoHumano !== saved.modeloEmEtapaSoHumano) ||
+    (form.kind === "manual" &&
+      (form.modeloEmEtapaSoHumano !== saved.modeloEmEtapaSoHumano ||
+        form.textoEmEtapaSoHumano !== saved.textoEmEtapaSoHumano)) ||
     (form.kind === "silence" &&
       (form.thresholdMinutes !== saved.thresholdMinutes ||
         form.segments !== saved.segments ||
@@ -710,6 +716,22 @@ export function TriggerConfigControl({ flowId, triggerConfig }: Props) {
               <p className="text-xs text-muted-foreground">
                 {t(
                   "Para listas que a equipe atende: só o modelo aprovado sai. A IA continua sem falar com o cliente, e quem responde vai para uma pessoa.",
+                )}
+              </p>
+              <div className="flex items-center justify-between gap-2 pt-2">
+                <Label htmlFor="trigger-texto-etapa-humana">
+                  {t("Mandar o texto fixo e o áudio mesmo em etapa só de atendimento humano")}
+                </Label>
+                <Switch
+                  id="trigger-texto-etapa-humana"
+                  checked={form.textoEmEtapaSoHumano}
+                  onCheckedChange={(checked) => setForm((f) => ({ ...f, textoEmEtapaSoHumano: checked }))}
+                  data-testid="trigger-texto-etapa-humana"
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  "O texto que você escreveu no passo e o áudio de voz saem. Mensagem escrita pela IA continua sem sair, e a IA continua sem responder ao cliente nessa etapa.",
                 )}
               </p>
             </div>
