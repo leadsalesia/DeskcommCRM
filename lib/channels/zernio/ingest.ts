@@ -224,6 +224,7 @@ export async function ingestZernioInbound(
           origem: "celular",
           userId: null,
           texto: msg.text,
+          externalId: msg.externalId,
         });
       }
     }
@@ -301,6 +302,7 @@ export async function ingestZernioInbound(
       origem: "celular",
       userId: null,
       texto: msg.text,
+      externalId: msg.externalId,
     });
   }
 

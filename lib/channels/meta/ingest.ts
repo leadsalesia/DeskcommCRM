@@ -513,6 +513,7 @@ export async function ingestMetaEcho(
     origem: "celular",
     userId: null,
     texto: e.text ?? null,
+    externalId: e.externalId,
   });
 
   await audit({

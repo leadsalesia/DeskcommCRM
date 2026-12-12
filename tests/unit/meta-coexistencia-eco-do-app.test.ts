@@ -243,6 +243,8 @@ describe("ingestão do eco", () => {
         origem: "celular",
         userId: null,
         texto: "Já te respondo pelo celular",
+        // PC-078: o id do eco segue junto, para reconhecer envio nosso por outro número.
+        externalId: "wamid.ECO1",
       },
     ]);
     expect(estado.auditorias).toEqual([
