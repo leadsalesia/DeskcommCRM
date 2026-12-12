@@ -42,6 +42,11 @@ export const triggerConfigSchema = z.discriminatedUnion("kind", [
     // regra da etapa). Só o fluxo de inscrição MANUAL tem a opção: quem inscreve
     // é uma pessoa, contato a contato ou em lote. Ausente = como sempre foi.
     envia_modelo_em_etapa_so_humano: z.boolean().optional(),
+    // PC-077 — a mesma lista, com voz da equipe: com `true`, o TEXTO FIXO e o
+    // ÁUDIO DE VOZ do passo (PC-075) também saem em etapa "só atendimento
+    // humano". Mensagem escrita pela IA continua barrada, e a IA continua sem
+    // responder ao cliente nessa etapa. Ausente = como sempre foi.
+    envia_texto_em_etapa_so_humano: z.boolean().optional(),
     ...CANCEL_ON_REPLY,
   }),
   z.strictObject({ kind: z.literal("webhook"), ...CANCEL_ON_REPLY }),

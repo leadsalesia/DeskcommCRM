@@ -3563,6 +3563,8 @@ export const DICIONARIO: Traducoes = {
   "Cancelar se o lead responder": { es: "Cancelar si el lead responde" },
   "Mandar o modelo aprovado mesmo em etapa só de atendimento humano": { es: "Enviar la plantilla aprobada incluso en una etapa solo de atención humana" },
   "Para listas que a equipe atende: só o modelo aprovado sai. A IA continua sem falar com o cliente, e quem responde vai para uma pessoa.": { es: "Para listas que atiende el equipo: solo sale la plantilla aprobada. La IA sigue sin hablar con el cliente, y quien responde pasa a una persona." },
+  "Mandar o texto fixo e o áudio mesmo em etapa só de atendimento humano": { es: "Enviar el texto fijo y el audio incluso en una etapa solo de atención humana" },
+  "O texto que você escreveu no passo e o áudio de voz saem. Mensagem escrita pela IA continua sem sair, e a IA continua sem responder ao cliente nessa etapa.": { es: "Salen el texto que escribiste en el paso y el audio de voz. El mensaje escrito por la IA sigue sin salir, y la IA sigue sin responder al cliente en esa etapa." },
   "Salvar gatilho": { es: "Guardar disparador" },
   // Cartão "Mapas" em Provedores (0504) e a API dele.
   "Mapas (Google)": { es: "Mapas (Google)" },
