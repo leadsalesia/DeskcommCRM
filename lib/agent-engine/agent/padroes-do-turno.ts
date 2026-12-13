@@ -266,6 +266,10 @@ export async function tentarPeloPadrao(
 
   let subidaPedida = false;
   let enviosAceitos = 0;
+  // UMA candidata por vez: dois envios em paralelo, os dois recusados, gastariam
+  // a única conferência de fato do turno (e o texto do agente, depois da
+  // subida, sairia "não conferido"). O padrão é uma resposta só.
+  let envioEmVoo = false;
   const recusaDepoisDaSubida = {
     ok: false,
     error: 'Nada feito: você devolveu esta conversa ao modelo principal.',
@@ -274,13 +278,21 @@ export async function tentarPeloPadrao(
   conjunto[FERRAMENTA_DE_RESPOSTA] = {
     ...envio,
     execute: async (entrada: unknown, opcoes: Parameters<typeof executarEnvio>[1]) => {
-      await proximaVolta();
-      if (subidaPedida) return recusaDepoisDaSubida;
-      const saida: unknown = await executarEnvio(entrada as never, opcoes);
-      if (saida !== null && typeof saida === 'object' && (saida as { ok?: unknown }).ok === true) {
-        enviosAceitos += 1;
+      if (envioEmVoo) {
+        return { ok: false, error: 'Uma mensagem por vez: espere o resultado da anterior.' };
       }
-      return saida;
+      envioEmVoo = true;
+      try {
+        await proximaVolta();
+        if (subidaPedida) return recusaDepoisDaSubida;
+        const saida: unknown = await executarEnvio(entrada as never, opcoes);
+        if (saida !== null && typeof saida === 'object' && (saida as { ok?: unknown }).ok === true) {
+          enviosAceitos += 1;
+        }
+        return saida;
+      } finally {
+        envioEmVoo = false;
+      }
     },
   } as ToolSet[string];
   for (const nome of nomes) {

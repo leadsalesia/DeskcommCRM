@@ -6096,7 +6096,9 @@ async function executarTurnoDoAgente(
           agente: agentConfig,
           conversationId: input.conversationId,
           ehTeste: false,
-          textoDoCliente: trecho.texto ?? currentInboundText ?? null,
+          // Trecho vazio = sem texto (inelegível), sem recuo para a mensagem do
+          // job: sem o trecho não há como saber se ela veio com mídia.
+          textoDoCliente: trecho.texto,
           temMidia: trecho.temMidia,
           ultimaDaIa: ultimaDaIa?.body ?? null,
         },
@@ -6106,8 +6108,11 @@ async function executarTurnoDoAgente(
         // recusa da mesma trava abre caso ou solta o envio. Uma recusa na
         // tentativa do modelo menor não pode gastar a 1ª chance de ensino do
         // modelo do agente — se a vez voltar, eles voltam ao que eram. (A catraca
-        // da conferência de fato não é gasta: ela só pede com evidência
-        // consultada no turno, e o modelo menor não tem ferramenta de consulta.)
+        // da conferência de fato — UMA conferência paga por turno — também não é
+        // gasta: a tentativa não tem ferramenta de consulta e envia UMA candidata
+        // por vez (`tentarPeloPadrao` recusa o 2º envio em paralelo), e com uma
+        // candidata só a conferência lê a evidência antes de a busca do
+        // classificador de promessa terminar.)
         const contadoresAntesDoPadrao = {
           tentativasDeEnvio,
           repeticoesBarradasNoTurno,
@@ -6139,6 +6144,18 @@ async function executarTurnoDoAgente(
               thresholds: deps.knobs.breaker,
               readOnlyTools: READ_ONLY_TOOLS,
               log: runLog,
+              // O mesmo teto de tempo por ferramenta do disjuntor do agente.
+              ...(deps.knobs.ferramentaTempoMaximoMs !== undefined
+                ? {
+                    umaTentativa: {
+                      exceto: ['send_message', 'send_template', 'request_human_handoff', 'passar_para_agente'],
+                      tempoMaximoMs: deps.knobs.ferramentaTempoMaximoMs,
+                      aoFalhar: () => {
+                        ferramentasQueFalharam += 1;
+                      },
+                    },
+                  }
+                : {}),
             }),
             podeSubir: () =>
               seq === seqAntes &&

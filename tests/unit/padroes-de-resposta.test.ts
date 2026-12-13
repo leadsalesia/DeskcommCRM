@@ -358,6 +358,17 @@ describe("⭐ a tentativa pelo modelo menor (sem IA)", () => {
     expect(c.queries.map((q) => q.params)).toContainEqual(["llm-1", "tentativa_parou:P1"]);
   });
 
+  it("UMA candidata por vez: o 2º envio em paralelo é recusado sem passar pela cadeia", async () => {
+    const c = cenario(async () => ({ ok: false, error: "vetado" }));
+    const m = modeloFalso([
+      { toolName: "send_message", input: { body: "Oi!" } },
+      { toolName: "send_message", input: { body: "Olá!" } },
+    ]);
+    const r = await tentarPeloPadrao(c.db, {} as never, { log, chamarModelo: m.fn }, base(c));
+    expect(c.enviosReais).toEqual([{ body: "Oi!" }]);
+    expect(r.desfecho).toEqual({ tipo: "subiu", motivo: "envio_recusado" });
+  });
+
   it("envio recusado por trava de ensino, turno intocado: a vez volta ao modelo do agente", async () => {
     const c = cenario(async () => ({ ok: false, error: "frase proibida" }));
     const m = modeloFalso([{ toolName: "send_message", input: { body: "Oi!" } }]);
