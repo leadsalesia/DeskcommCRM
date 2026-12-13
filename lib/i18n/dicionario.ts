@@ -18299,6 +18299,7 @@ export const DICIONARIO: Traducoes = {
   "Só o administrador da instalação liga ou desliga os padrões de resposta.": { es: "Solo el administrador de la instalación activa o desactiva los patrones de respuesta." },
   "Tirar o último exemplo": { es: "Quitar el último ejemplo" },
   "Todos os agentes": { es: "Todos los agentes" },
+  "O padrão mudou enquanto você mexia nele. Recarregue a página.": { es: "El patrón cambió mientras usted lo editaba. Recargue la página." },
   "A mensagem do cliente que cai num padrão liberado (um oi, um sim, uma despedida) é respondida pelo modelo menor, com as instruções do agente e os exemplos aprovados. O resto segue no modelo do agente.": { es: "El mensaje del cliente que cae en un patrón liberado (un hola, un sí, una despedida) lo responde el modelo menor, con las instrucciones del agente y los ejemplos aprobados. El resto sigue con el modelo del agente." },
 };
 

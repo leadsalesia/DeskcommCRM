@@ -11,7 +11,7 @@ import type pg from "pg";
 
 import { describe, expect, it } from "vitest";
 
-import { caminhoDoTurno, aberturaComOPadrao } from "@/lib/agent-engine/agent/padroes-do-turno";
+import { caminhoDoTurno, aberturaComOPadrao, tentarPeloPadrao } from "@/lib/agent-engine/agent/padroes-do-turno";
 import { configPadroesNoModeloMenor, lerChaveDosPadroes } from "@/lib/ai/padroes-de-resposta/config";
 import {
   blocoDoPadrao,
@@ -22,6 +22,7 @@ import {
   nomesDasFerramentasDoPadrao,
   passadaDoPadraoEncerra,
   promptDaLeitura,
+  trechoDoCliente,
   type EntradaDaElegibilidade,
   type PadraoDoTurno,
 } from "@/lib/ai/padroes-de-resposta/decisao";
@@ -182,7 +183,7 @@ describe("quando o laço do modelo menor para", () => {
   });
 });
 
-describe("⭐ o cliente nunca recebe duas respostas", () => {
+describe("⭐ o cliente nunca recebe duas respostas (regra pura)", () => {
   const permitidas = new Set(["send_message", FERRAMENTA_DE_SUBIDA]);
 
   it("com mensagem já enviada, não há subida — nem se ele pediu a subida depois", () => {
@@ -190,17 +191,25 @@ describe("⭐ o cliente nunca recebe duas respostas", () => {
       { toolCalls: [{ toolName: "send_message" }], toolResults: [{ toolName: "send_message", output: { ok: true } }] },
       { toolCalls: [{ toolName: FERRAMENTA_DE_SUBIDA }], toolResults: [] },
     ];
-    expect(desfechoDaTentativa(1, passadas, permitidas, false)).toEqual({ tipo: "respondeu", subidaTardia: true });
-    expect(desfechoDaTentativa(1, [], permitidas, true)).toEqual({ tipo: "respondeu", subidaTardia: false });
+    expect(desfechoDaTentativa(1, passadas, permitidas, false, true)).toEqual({ tipo: "respondeu", subidaTardia: true });
+    expect(desfechoDaTentativa(1, [], permitidas, true, true)).toEqual({ tipo: "respondeu", subidaTardia: false });
   });
 
-  it("sem nada enviado, a vez volta, com o motivo", () => {
-    expect(desfechoDaTentativa(0, [], permitidas, true)).toEqual({ tipo: "subiu", motivo: "falhou" });
+  it("sem envio aceito mas com o turno tocado (bolha que saiu, canal, janela), para — sem subida", () => {
+    const recusado = [
+      { toolCalls: [{ toolName: "send_message" }], toolResults: [{ toolName: "send_message", output: { ok: false } }] },
+    ];
+    expect(desfechoDaTentativa(0, recusado, permitidas, false, false)).toEqual({ tipo: "parou" });
+    expect(desfechoDaTentativa(0, [], permitidas, true, false)).toEqual({ tipo: "parou" });
+  });
+
+  it("sem nada enviado e o turno intocado, a vez volta, com o motivo", () => {
+    expect(desfechoDaTentativa(0, [], permitidas, true, true)).toEqual({ tipo: "subiu", motivo: "falhou" });
     expect(
-      desfechoDaTentativa(0, [{ toolCalls: [{ toolName: FERRAMENTA_DE_SUBIDA }], toolResults: [] }], permitidas, false),
+      desfechoDaTentativa(0, [{ toolCalls: [{ toolName: FERRAMENTA_DE_SUBIDA }], toolResults: [] }], permitidas, false, true),
     ).toEqual({ tipo: "subiu", motivo: "pediu_subida" });
     expect(
-      desfechoDaTentativa(0, [{ toolCalls: [{ toolName: "create_proposal" }], toolResults: [] }], permitidas, false),
+      desfechoDaTentativa(0, [{ toolCalls: [{ toolName: "create_proposal" }], toolResults: [] }], permitidas, false, true),
     ).toEqual({ tipo: "subiu", motivo: "ferramenta_fora" });
     expect(
       desfechoDaTentativa(
@@ -208,12 +217,166 @@ describe("⭐ o cliente nunca recebe duas respostas", () => {
         [{ toolCalls: [{ toolName: "send_message" }], toolResults: [{ toolName: "send_message", output: { ok: false } }] }],
         permitidas,
         false,
+        true,
       ),
     ).toEqual({ tipo: "subiu", motivo: "envio_recusado" });
-    expect(desfechoDaTentativa(0, [{ toolCalls: [], toolResults: [] }], permitidas, false)).toEqual({
+    expect(desfechoDaTentativa(0, [{ toolCalls: [], toolResults: [] }], permitidas, false, true)).toEqual({
       tipo: "subiu",
       motivo: "nao_respondeu",
     });
+  });
+});
+
+describe("a rajada do cliente", () => {
+  it("o texto é o trecho inteiro depois da última saída; mídia em qualquer mensagem dele conta", () => {
+    expect(
+      trechoDoCliente([
+        { direction: "outbound", body: "Posso ajudar?" },
+        { direction: "inbound", body: "oi" },
+        { direction: "inbound", body: "queria saber do meu benefício negado" },
+      ]),
+    ).toEqual({ texto: "oi\nqueria saber do meu benefício negado", temMidia: false });
+    expect(
+      trechoDoCliente([
+        { direction: "outbound", body: "Posso ajudar?" },
+        { direction: "inbound", body: "[áudio transcrito] sim", type: "audio" },
+        { direction: "inbound", body: "ok" },
+      ]).temMidia,
+    ).toBe(true);
+    expect(trechoDoCliente([{ direction: "outbound", body: "x" }])).toEqual({ texto: null, temMidia: false });
+  });
+});
+
+/**
+ * A tentativa inteira, com o modelo FALSO (sem IA): o falso faz o que um modelo
+ * faria — chama as ferramentas que recebeu — e devolve as passadas.
+ */
+describe("⭐ a tentativa pelo modelo menor (sem IA)", () => {
+  const log = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} } as never;
+  type Chamada = { toolName: string; input: unknown };
+  type Ferramentas = Record<string, { execute?: (i: unknown, o: unknown) => Promise<unknown> }>;
+
+  /** Um "modelo" que pede `chamadas` numa passada só (as ferramentas rodam juntas, como no SDK). */
+  function modeloFalso(chamadas: Chamada[], opcoes: { lancaDepois?: boolean } = {}) {
+    const recebido: { purpose?: string; tools?: string[] } = {};
+    const fn = async (_db: unknown, _cfg: unknown, input: { purpose?: string; tools?: Ferramentas }) => {
+      recebido.purpose = input.purpose;
+      recebido.tools = Object.keys(input.tools ?? {});
+      const resultados = await Promise.all(
+        chamadas.map(async (c) => ({ toolName: c.toolName, output: await input.tools![c.toolName]?.execute?.(c.input, {}) })),
+      );
+      if (opcoes.lancaDepois) throw new Error("o provedor caiu");
+      return {
+        result: { steps: [{ toolCalls: chamadas.map((c) => ({ toolName: c.toolName })), toolResults: resultados }] },
+        callId: "llm-1",
+      };
+    };
+    return { fn: fn as never, recebido };
+  }
+
+  function cenario(envio: () => Promise<unknown>) {
+    const enviosReais: unknown[] = [];
+    const notas: unknown[] = [];
+    const queries: Array<{ sql: string; params: unknown[] }> = [];
+    const db = {
+      query: async (sql: string, params: unknown[]) => {
+        queries.push({ sql, params });
+        return { rows: [] };
+      },
+    } as never;
+    const ferramentasDoAgente = {
+      send_message: {
+        description: "x",
+        execute: async (i: unknown) => {
+          enviosReais.push(i);
+          return envio();
+        },
+      },
+      save_lead_note: { description: "n", execute: async (i: unknown) => (notas.push(i), { ok: true }) },
+      request_human_handoff: { description: "h", execute: async () => ({ ok: true }) },
+    } as never;
+    return { db, ferramentasDoAgente, enviosReais, notas, queries };
+  }
+
+  const base = (c: ReturnType<typeof cenario>, podeSubir = () => true) => ({
+    tenantId: "o",
+    leadId: "c",
+    jobId: null,
+    agentId: null,
+    padrao: { ...P1, ferramentas: ["save_lead_note"] },
+    system: "prefixo do agente",
+    abertura: [{ role: "user" as const, content: "abertura" }],
+    ferramentasDoAgente: c.ferramentasDoAgente,
+    podeSubir,
+  });
+
+  it("respondeu: o envio do AGENTE foi usado, pelo ponto agent_turn_padrao, sem passagem nem etapa à mão", async () => {
+    const c = cenario(async () => ({ ok: true }));
+    const m = modeloFalso([{ toolName: "send_message", input: { body: "Oi!" } }]);
+    const r = await tentarPeloPadrao(c.db, {} as never, { log, chamarModelo: m.fn }, base(c));
+    expect(r.desfecho).toEqual({ tipo: "respondeu", subidaTardia: false });
+    expect(r.turn).not.toBeNull();
+    expect(c.enviosReais).toEqual([{ body: "Oi!" }]);
+    expect(m.recebido.purpose).toBe("agent_turn_padrao");
+    expect(m.recebido.tools).toEqual(["send_message", "save_lead_note", FERRAMENTA_DE_SUBIDA]);
+  });
+
+  it("subida e envio na MESMA passada: nada sai, nem a nota; a vez volta e a linha é remarcada", async () => {
+    const c = cenario(async () => ({ ok: true }));
+    const m = modeloFalso([
+      { toolName: FERRAMENTA_DE_SUBIDA, input: {} },
+      { toolName: "send_message", input: { body: "Oi!" } },
+      { toolName: "save_lead_note", input: { texto: "x" } },
+    ]);
+    const r = await tentarPeloPadrao(c.db, {} as never, { log, chamarModelo: m.fn }, base(c));
+    expect(r.desfecho).toEqual({ tipo: "subiu", motivo: "pediu_subida" });
+    expect(r.turn).toBeNull();
+    expect(c.enviosReais).toEqual([]);
+    expect(c.notas).toEqual([]);
+    expect(c.queries.map((q) => q.params)).toContainEqual(["llm-1", "tentativa_subiu:P1"]);
+  });
+
+  it("⭐ bolha parcial: o envio devolveu ok:false depois de tocar o canal — NÃO sobe", async () => {
+    const c = cenario(async () => ({ ok: false, error: "a 2ª bolha falhou" }));
+    const m = modeloFalso([{ toolName: "send_message", input: { body: "Oi!" } }]);
+    let canalTocado = false;
+    const r = await tentarPeloPadrao(c.db, {} as never, { log, chamarModelo: m.fn }, {
+      ...base(c, () => !canalTocado),
+      ferramentasDoAgente: {
+        ...(c.ferramentasDoAgente as object),
+        send_message: {
+          description: "x",
+          execute: async () => {
+            canalTocado = true; // a 1ª bolha saiu
+            return { ok: false };
+          },
+        },
+      } as never,
+    });
+    expect(r.desfecho).toEqual({ tipo: "parou" });
+    expect(r.turn).not.toBeNull();
+    expect(c.queries.map((q) => q.params)).toContainEqual(["llm-1", "tentativa_parou:P1"]);
+  });
+
+  it("envio recusado por trava de ensino, turno intocado: a vez volta ao modelo do agente", async () => {
+    const c = cenario(async () => ({ ok: false, error: "frase proibida" }));
+    const m = modeloFalso([{ toolName: "send_message", input: { body: "Oi!" } }]);
+    const r = await tentarPeloPadrao(c.db, {} as never, { log, chamarModelo: m.fn }, base(c));
+    expect(r.desfecho).toEqual({ tipo: "subiu", motivo: "envio_recusado" });
+  });
+
+  it("o modelo menor cai antes de responder: sobe; cai com o turno tocado: a falha segue o caminho do turno", async () => {
+    const c = cenario(async () => ({ ok: true }));
+    const caiu = modeloFalso([], { lancaDepois: true });
+    const r = await tentarPeloPadrao(c.db, {} as never, { log, chamarModelo: caiu.fn }, base(c));
+    expect(r.desfecho).toEqual({ tipo: "subiu", motivo: "falhou" });
+    await expect(
+      tentarPeloPadrao(c.db, {} as never, { log, chamarModelo: caiu.fn }, base(c, () => false)),
+    ).rejects.toThrow("o provedor caiu");
+    const depoisDeEnviar = modeloFalso([{ toolName: "send_message", input: { body: "Oi!" } }], { lancaDepois: true });
+    await expect(
+      tentarPeloPadrao(c.db, {} as never, { log, chamarModelo: depoisDeEnviar.fn }, base(c)),
+    ).rejects.toThrow("o provedor caiu");
   });
 });
 

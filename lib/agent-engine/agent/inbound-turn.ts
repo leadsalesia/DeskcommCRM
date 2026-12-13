@@ -174,6 +174,7 @@ import {
 import { composeSystemPrompt, loadOrgMemory, renderOrgMemory } from './org-memory';
 import { loadAjustesPelaConversa } from './ajustes-pela-conversa';
 import { caminhoDoTurno, tentarPeloPadrao, type ResultadoDoTurno as ResultadoDoTurnoPorPadrao } from './padroes-do-turno';
+import { trechoDoCliente } from '@/lib/ai/padroes-de-resposta/decisao';
 import { renderAjustes, type AjusteNoPrompt } from '@/lib/ai/ajustes-pela-conversa/texto';
 import { matchesHandoffKeyword, type PublishedAgentConfig } from './agent-config';
 import { garantirPerguntaDoRoteiro, perguntaDoRoteiroPodeSair, prepararRoteiroDoTurno } from './roteiro-no-turno';
@@ -307,6 +308,7 @@ import {
   fraseSeguraDaOrg,
   fraseSeguraDeveSair,
   resumoDoBloqueio,
+  TRAVAS_QUE_CALAM,
   type VetoDoTurno,
 } from '@/lib/messaging/frase-segura';
 import { registrarRecusaDaIa } from './recusas';
@@ -6070,11 +6072,16 @@ async function executarTurnoDoAgente(
     // banco e sem modelo, e a chamada abaixo é a de sempre, byte a byte.
     // Caiu num padrão liberado: o modelo do ponto `agent_turn_padrao` tenta
     // responder com o MESMO prefixo e o envio do agente (mesma cadeia de travas).
-    // Devolveu a vez sem enviar nada: o modelo do agente responde no mesmo turno.
+    // Devolveu a vez com o turno intocado: o modelo do agente responde no mesmo
+    // turno. Turno tocado (canal, descarte, opt-out, teto, trava que cala): sem
+    // subida — o cliente nunca recebe duas respostas.
     let situacaoDoPadrao: string | null = null;
     let turnoPeloPadrao: ResultadoDoTurnoPorPadrao | null = null;
     if (!preview && liveJob().kind === 'inbound_turn') {
-      const ultimaInbound = [...effectiveContext.messages].reverse().find((m) => m.direction === 'inbound');
+      // A rajada inteira (o trecho de entradas depois da última saída), não só a
+      // 1ª mensagem do job: "oi" + pergunta longa não é "só oi", e áudio no meio
+      // da rajada é mídia.
+      const trecho = trechoDoCliente(effectiveContext.messages);
       const ultimaDaIa = [...effectiveContext.messages].reverse().find((m) => m.direction === 'outbound');
       const caminho = await caminhoDoTurno(
         pool,
@@ -6089,12 +6096,31 @@ async function executarTurnoDoAgente(
           agente: agentConfig,
           conversationId: input.conversationId,
           ehTeste: false,
-          textoDoCliente: currentInboundText ?? (ultimaInbound?.body ?? null),
-          temMidia: ultimaInbound?.type !== undefined,
+          textoDoCliente: trecho.texto ?? currentInboundText ?? null,
+          temMidia: trecho.temMidia,
           ultimaDaIa: ultimaDaIa?.body ?? null,
         },
       );
       if (caminho.tipo === 'padrao') {
+        // Os contadores dos fail-safes da cadeia de envio são do TURNO: a 2ª
+        // recusa da mesma trava abre caso ou solta o envio. Uma recusa na
+        // tentativa do modelo menor não pode gastar a 1ª chance de ensino do
+        // modelo do agente — se a vez voltar, eles voltam ao que eram. (A catraca
+        // da conferência de fato não é gasta: ela só pede com evidência
+        // consultada no turno, e o modelo menor não tem ferramenta de consulta.)
+        const contadoresAntesDoPadrao = {
+          tentativasDeEnvio,
+          repeticoesBarradasNoTurno,
+          frasesBarradasNoTurno,
+          vetosSemFonteNoTurno,
+          casePromiseVetoCount,
+          internalVocabularyVetoCount,
+          clinicalClaimVetoCount,
+          falseEmptyInboundVetoCount,
+        };
+        const seqAntes = seq;
+        const enviadasAntes = outcomes.length;
+        const vetosAntes = vetosDoTurno.length;
         const tentativa = await tentarPeloPadrao(
           pool,
           deps.llmCfg,
@@ -6107,18 +6133,48 @@ async function executarTurnoDoAgente(
             padrao: caminho.padrao,
             system,
             abertura: openingMessages,
-            ferramentasDoAgente: tools,
+            // Disjuntor PRÓPRIO: uma falha de ferramenta na tentativa não pode
+            // tirar a ferramenta do modelo do agente se a vez voltar.
+            ferramentasDoAgente: wrapToolsWithBreaker(previewTools, {
+              thresholds: deps.knobs.breaker,
+              readOnlyTools: READ_ONLY_TOOLS,
+              log: runLog,
+            }),
+            podeSubir: () =>
+              seq === seqAntes &&
+              outcomes.length === enviadasAntes &&
+              runError === null &&
+              !turnoDescartado &&
+              !optedOutThisTurn &&
+              !capDeEnvioAtingido() &&
+              !vetosDoTurno.slice(vetosAntes).some((v) => TRAVAS_QUE_CALAM.has(v.trava)),
           },
         );
-        if (tentativa.desfecho.tipo === 'respondeu') {
-          turnoPeloPadrao = tentativa.turn;
-          runLog.info('padrão: o modelo menor respondeu', { padrao: caminho.padrao.codigo });
-        } else {
+        if (tentativa.desfecho.tipo === 'subiu') {
+          ({
+            tentativasDeEnvio,
+            repeticoesBarradasNoTurno,
+            frasesBarradasNoTurno,
+            vetosSemFonteNoTurno,
+            casePromiseVetoCount,
+            internalVocabularyVetoCount,
+            clinicalClaimVetoCount,
+            falseEmptyInboundVetoCount,
+          } = contadoresAntesDoPadrao);
+          vetosDoTurno.length = vetosAntes;
           situacaoDoPadrao = `subiu:${caminho.padrao.codigo}`;
           runLog.info('padrão: a vez voltou ao modelo do agente', {
             padrao: caminho.padrao.codigo,
             motivo: tentativa.desfecho.motivo,
           });
+        } else {
+          turnoPeloPadrao = tentativa.turn;
+          runLog.info(
+            tentativa.desfecho.tipo === 'respondeu'
+              ? 'padrão: o modelo menor respondeu'
+              : 'padrão: o modelo menor não respondeu e o turno já não podia subir',
+            { padrao: caminho.padrao.codigo },
+          );
         }
       } else {
         situacaoDoPadrao = caminho.situacao;

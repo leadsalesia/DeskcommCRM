@@ -74,15 +74,25 @@ export const PONTO_LEITURA_DA_SITUACAO = "leitura_do_padrao";
 /**
  * O que vai em `llm_calls.situacao_do_padrao`, para medir cada caminho:
  *
- *   padrao:<código>          o modelo menor respondeu
- *   subiu:<código>           o modelo menor devolveu a vez (ferramenta fora da
- *                            lista, envio vetado, falha) e o do agente respondeu
- *   amostra:<código>         caiu em padrão, mas a conversa é da amostra: o do
- *                            agente respondeu sem os exemplos
- *   fora_do_padrao           a leitura disse que não é padrão nenhum
+ *   padrao:<código>             o modelo menor respondeu
+ *   tentativa_subiu:<código>    a chamada do modelo menor que devolveu a vez
+ *   subiu:<código>              a resposta do modelo do agente depois da subida
+ *                               (ferramenta fora da lista, envio vetado, falha)
+ *   tentativa_parou:<código>    a chamada do modelo menor que não respondeu, num
+ *                               turno que não podia mais subir (canal tocado)
+ *   amostra:<código>            caiu em padrão, mas a conversa é da amostra: o do
+ *                               agente respondeu sem os exemplos
+ *   fora_do_padrao              a leitura disse que não é padrão nenhum
+ *   inelegivel:<motivo>         chave ligada, mas a mensagem nem foi à leitura
+ *                               (mídia, longa, equipe, sem modelo no painel…)
+ *
+ * Nulo = chave desligada.
  */
 export type SituacaoDoPadrao =
   | `padrao:${string}`
+  | `tentativa_subiu:${string}`
   | `subiu:${string}`
+  | `tentativa_parou:${string}`
   | `amostra:${string}`
-  | "fora_do_padrao";
+  | "fora_do_padrao"
+  | `inelegivel:${string}`;

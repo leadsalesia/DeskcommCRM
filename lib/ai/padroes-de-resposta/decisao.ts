@@ -250,23 +250,40 @@ export function passadaDoPadraoEncerra(passada: PassadaDoPadrao | undefined, per
 export type DesfechoDaTentativa =
   /** O modelo menor respondeu ao cliente (pelo menos um envio aceito). */
   | { tipo: "respondeu"; subidaTardia: boolean }
-  /** Nada saiu para o cliente: a vez volta ao modelo do agente. */
+  /**
+   * Nada foi aceito, mas o turno já não pode subir: o canal foi tocado (uma
+   * bolha saiu e a seguinte falhou, um envio falhou no canal), o cliente
+   * escreveu de novo, pediu para parar, bateu o teto de envio ou uma trava que
+   * CALA (janela, pacing, LGPD, stop) recusou. O modelo do agente também não
+   * poderia falar — e falar seria arriscar a segunda resposta. O turno segue
+   * com o resultado da tentativa, como seguiria com o do agente.
+   */
+  | { tipo: "parou" }
+  /** Nada saiu e nada foi tocado: a vez volta ao modelo do agente. */
   | { tipo: "subiu"; motivo: "pediu_subida" | "ferramenta_fora" | "envio_recusado" | "nao_respondeu" | "falhou" };
 
 /**
- * O desfecho da tentativa, a partir do que REALMENTE saiu (`enviosAceitos`, que
- * o próprio envio conta) e das passadas. A regra que não se negocia: se alguma
- * mensagem já saiu, NÃO há subida — o cliente nunca recebe duas respostas. A
- * subida pedida depois de um envio aceito fica registrada (`subidaTardia`).
+ * O desfecho da tentativa, a partir do que REALMENTE aconteceu. As regras que
+ * não se negociam:
+ *
+ *  - envio aceito ⇒ respondeu, e NUNCA há subida (a subida pedida depois fica
+ *    registrada como `subidaTardia`);
+ *  - sem envio aceito, mas com o turno tocado (`podeSubir` falso) ⇒ parou, sem
+ *    subida — `podeSubir` é lido do estado do turno (sequência do envio, erro do
+ *    canal, turno descartado, opt-out, teto, travas que calam), não da resposta
+ *    da ferramenta: `ok:false` não prova que nada saiu;
+ *  - só então a vez volta ao modelo do agente, com o motivo.
  */
 export function desfechoDaTentativa(
   enviosAceitos: number,
   passadas: readonly PassadaDoPadrao[],
   permitidas: ReadonlySet<string>,
   falhou: boolean,
+  podeSubir: boolean,
 ): DesfechoDaTentativa {
   const pediuSubida = passadas.some((p) => p.toolCalls.some((c) => c.toolName === FERRAMENTA_DE_SUBIDA));
   if (enviosAceitos > 0) return { tipo: "respondeu", subidaTardia: pediuSubida };
+  if (!podeSubir) return { tipo: "parou" };
   if (falhou) return { tipo: "subiu", motivo: "falhou" };
   if (pediuSubida) return { tipo: "subiu", motivo: "pediu_subida" };
   if (passadas.some((p) => p.toolCalls.some((c) => !permitidas.has(c.toolName)))) {
@@ -276,4 +293,27 @@ export function desfechoDaTentativa(
     return { tipo: "subiu", motivo: "envio_recusado" };
   }
   return { tipo: "subiu", motivo: "nao_respondeu" };
+}
+
+/**
+ * As mensagens do cliente que este turno responde: o trecho final de entradas
+ * depois da última saída. A rajada inteira, e não só a primeira mensagem do job
+ * — "oi" seguido de uma pergunta longa NÃO é o padrão "só oi", e áudio no meio
+ * da rajada é mídia, mesmo que a última seja texto.
+ */
+export function trechoDoCliente(
+  mensagens: ReadonlyArray<{ direction: "inbound" | "outbound"; body: string; type?: string }>,
+): { texto: string | null; temMidia: boolean } {
+  const trecho: Array<{ body: string; type?: string }> = [];
+  for (let i = mensagens.length - 1; i >= 0; i -= 1) {
+    const m = mensagens[i];
+    if (m === undefined) continue;
+    if (m.direction === "outbound") break;
+    trecho.unshift(m);
+  }
+  const corpos = trecho.map((m) => m.body.trim()).filter((b) => b !== "");
+  return {
+    texto: corpos.length === 0 ? null : corpos.join("\n"),
+    temMidia: trecho.some((m) => m.type !== undefined),
+  };
 }

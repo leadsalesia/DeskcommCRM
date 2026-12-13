@@ -52,6 +52,7 @@ import {
 import type { Logger } from '../obs/logger';
 import type { ProviderRegistry } from '../edge/llm/providers';
 import {
+  marcarSituacaoDoPadrao,
   runModelCall,
   tool,
   type LlmEdgeConfig,
@@ -130,7 +131,11 @@ export async function carregarPadroesDaEmpresa(
   return { modeloMenorEscolhido: rows[0]?.modelo_menor === true, padroes };
 }
 
-/** Alguém da equipe (pelo CRM ou pelo celular) falou nesta conversa nas últimas 24 h? */
+/**
+ * Alguém da equipe falou nesta conversa nas últimas 24 h? A mesma régua de
+ * "fala humana" do resto do produto (`get-lead-context`, registro da conversa,
+ * esperando a equipe): saída por `crm`, `user` ou `external_device`.
+ */
 export async function equipeFalouNaConversa(db: pg.Pool, tenantId: string, conversationId: string): Promise<boolean> {
   const { rows } = await db.query<{ falou: boolean }>(
     `select exists (
@@ -138,7 +143,7 @@ export async function equipeFalouNaConversa(db: pg.Pool, tenantId: string, conve
         where organization_id = $1
           and conversation_id = $2
           and direction = 'outbound'
-          and sent_via in ('user', 'external_device')
+          and sent_via in ('crm', 'user', 'external_device')
           and created_at > now() - make_interval(hours => $3)
      ) as falou`,
     [tenantId, conversationId, JANELA_DA_EQUIPE_HORAS],
@@ -149,6 +154,8 @@ export async function equipeFalouNaConversa(db: pg.Pool, tenantId: string, conve
 interface DepsDoPadrao {
   registry?: ProviderRegistry;
   log: Logger;
+  /** Testes: a chamada ao modelo, falsa (sem IA). Produção usa o seam. */
+  chamarModelo?: typeof runModelCall;
 }
 
 /**
@@ -219,14 +226,18 @@ const proximaVolta = (): Promise<void> => new Promise((resolve) => setImmediate(
 export type ResultadoDoTurno = Awaited<ReturnType<typeof runModelCall>>;
 
 /**
- * A tentativa pelo modelo menor. Devolve o desfecho e, quando ele respondeu, o
- * resultado da chamada (o turno segue com ele, como seguiria com o do agente).
+ * A tentativa pelo modelo menor. Devolve o desfecho e o resultado da chamada
+ * quando o turno segue com ele (respondeu, ou parou sem poder subir).
  *
  * O `send_message` é o DO AGENTE (mesma cadeia de travas), embrulhado para:
  *  - não enviar nada depois de o modelo pedir a subida na mesma passada;
- *  - contar os envios ACEITOS — é a contagem real, e não a leitura das
- *    passadas, que decide se ainda dá para subir sem o cliente receber duas
- *    respostas.
+ *  - contar os envios ACEITOS.
+ * As demais ferramentas do padrão também param de agir depois da subida — uma
+ * nota gravada por uma tentativa descartada não pode ficar no lead.
+ *
+ * `podeSubir` é lido do TURNO (quem chama), não da ferramenta: `ok:false` não
+ * prova que nada saiu (a 1ª bolha pode ter saído e a 2ª falhado). Só com o
+ * turno intocado a vez volta ao modelo do agente.
  */
 export async function tentarPeloPadrao(
   db: pg.Pool,
@@ -241,8 +252,10 @@ export async function tentarPeloPadrao(
     system: string;
     abertura: readonly ModelMessage[];
     ferramentasDoAgente: ToolSet;
+    podeSubir: () => boolean;
   },
 ): Promise<{ desfecho: DesfechoDaTentativa; turn: ResultadoDoTurno | null }> {
+  const chamarModelo = deps.chamarModelo ?? runModelCall;
   const envio = a.ferramentasDoAgente[FERRAMENTA_DE_RESPOSTA];
   if (envio?.execute === undefined) {
     return { desfecho: { tipo: 'subiu', motivo: 'nao_respondeu' }, turn: null };
@@ -253,17 +266,16 @@ export async function tentarPeloPadrao(
 
   let subidaPedida = false;
   let enviosAceitos = 0;
+  const recusaDepoisDaSubida = {
+    ok: false,
+    error: 'Nada feito: você devolveu esta conversa ao modelo principal.',
+  };
   const conjunto: ToolSet = {};
   conjunto[FERRAMENTA_DE_RESPOSTA] = {
     ...envio,
     execute: async (entrada: unknown, opcoes: Parameters<typeof executarEnvio>[1]) => {
       await proximaVolta();
-      if (subidaPedida) {
-        return {
-          ok: false,
-          error: 'Mensagem não enviada: você devolveu esta conversa ao modelo principal.',
-        };
-      }
+      if (subidaPedida) return recusaDepoisDaSubida;
       const saida: unknown = await executarEnvio(entrada as never, opcoes);
       if (saida !== null && typeof saida === 'object' && (saida as { ok?: unknown }).ok === true) {
         enviosAceitos += 1;
@@ -274,7 +286,16 @@ export async function tentarPeloPadrao(
   for (const nome of nomes) {
     if (nome === FERRAMENTA_DE_RESPOSTA || nome === FERRAMENTA_DE_SUBIDA) continue;
     const ferramenta = a.ferramentasDoAgente[nome];
-    if (ferramenta !== undefined) conjunto[nome] = ferramenta;
+    const executar = ferramenta?.execute;
+    if (ferramenta === undefined || executar === undefined) continue;
+    conjunto[nome] = {
+      ...ferramenta,
+      execute: async (entrada: unknown, opcoes: Parameters<typeof executar>[1]) => {
+        await proximaVolta();
+        if (subidaPedida) return recusaDepoisDaSubida;
+        return executar(entrada as never, opcoes);
+      },
+    } as ToolSet[string];
   }
   conjunto[FERRAMENTA_DE_SUBIDA] = tool({
     description:
@@ -286,10 +307,9 @@ export async function tentarPeloPadrao(
     },
   });
 
-  const situacao = `padrao:${a.padrao.codigo}`;
   let turn: ResultadoDoTurno;
   try {
-    turn = await runModelCall(
+    turn = await chamarModelo(
       db,
       llmCfg,
       {
@@ -298,7 +318,7 @@ export async function tentarPeloPadrao(
         jobId: a.jobId,
         agentId: a.agentId,
         purpose: 'agent_turn_padrao',
-        situacaoDoPadrao: situacao,
+        situacaoDoPadrao: `padrao:${a.padrao.codigo}`,
         system: a.system,
         messages: aberturaComOPadrao(a.abertura, blocoDoPadrao(a.padrao)),
         tools: conjunto,
@@ -308,28 +328,34 @@ export async function tentarPeloPadrao(
       { ...(deps.registry ? { registry: deps.registry } : {}), log: deps.log },
     );
   } catch (err) {
-    // Mensagem já saiu: subir agora seria a segunda resposta. A falha segue o
-    // caminho de qualquer falha do turno depois de enviar.
-    if (enviosAceitos > 0) throw err;
+    // Mensagem já saiu, ou o turno já foi tocado: subir agora arriscaria a
+    // segunda resposta. A falha segue o caminho de qualquer falha do turno.
+    if (enviosAceitos > 0 || !a.podeSubir()) throw err;
     deps.log.warn('padrão: o modelo menor falhou antes de responder — o modelo do agente responde', {
       padrao: a.padrao.codigo,
       error: (err instanceof Error ? err.message : String(err)).slice(0, 120),
     });
-    return { desfecho: desfechoDaTentativa(0, [], permitidas, true), turn: null };
+    return { desfecho: desfechoDaTentativa(0, [], permitidas, true, true), turn: null };
   }
 
-  const desfecho = desfechoDaTentativa(enviosAceitos, turn.result.steps, permitidas, false);
+  const desfecho = desfechoDaTentativa(enviosAceitos, turn.result.steps, permitidas, false, a.podeSubir());
   if (desfecho.tipo === 'respondeu' && desfecho.subidaTardia) {
     deps.log.warn('padrão: subida pedida depois de a resposta sair — ficou a resposta do modelo menor', {
       padrao: a.padrao.codigo,
     });
   }
-  return { desfecho, turn: desfecho.tipo === 'respondeu' ? turn : null };
+  // A linha da tentativa nasceu como `padrao:<código>`; se ela não respondeu,
+  // não conta como resposta do padrão.
+  if (desfecho.tipo !== 'respondeu') {
+    const marca = desfecho.tipo === 'subiu' ? 'tentativa_subiu' : 'tentativa_parou';
+    await marcarSituacaoDoPadrao(db, turn.callId, `${marca}:${a.padrao.codigo}`, deps.log);
+  }
+  return { desfecho, turn: desfecho.tipo === 'subiu' ? null : turn };
 }
 
 /** O que o turno decide antes da resposta, e por quê (vai para o log). */
 export type CaminhoDoTurno =
-  | { tipo: 'sem_padrao'; motivo: MotivoDeInelegibilidade | 'leitura_sem_padrao'; situacao: string | null }
+  | { tipo: 'sem_padrao'; motivo: MotivoDeInelegibilidade | 'leitura_sem_padrao' | 'erro_de_leitura'; situacao: string | null }
   | { tipo: 'amostra'; padrao: PadraoDoTurno; situacao: string }
   | { tipo: 'padrao'; padrao: PadraoDoTurno };
 
@@ -350,7 +376,9 @@ export async function caminhoDoTurno(
     agente: AgenteParaAux | null;
     conversationId: string;
     ehTeste: boolean;
+    /** O trecho de mensagens do cliente que o turno responde (`trechoDoCliente`). */
     textoDoCliente: string | null;
+    /** Alguma mensagem desse trecho tem mídia. */
     temMidia: boolean;
     ultimaDaIa: string | null;
   },
@@ -369,7 +397,7 @@ export async function caminhoDoTurno(
     deps.log.warn('padrão: padrões não lidos — o modelo do agente responde', {
       error: (err instanceof Error ? err.message : String(err)).slice(0, 120),
     });
-    return { tipo: 'sem_padrao', motivo: 'sem_padrao_liberado', situacao: null };
+    return { tipo: 'sem_padrao', motivo: 'erro_de_leitura', situacao: 'inelegivel:erro_de_leitura' };
   }
 
   const motivo = motivoDeInelegibilidade({
@@ -381,7 +409,7 @@ export async function caminhoDoTurno(
     temMidia: a.temMidia,
     equipeNaConversa: equipe,
   });
-  if (motivo !== null) return { tipo: 'sem_padrao', motivo, situacao: null };
+  if (motivo !== null) return { tipo: 'sem_padrao', motivo, situacao: `inelegivel:${motivo}` };
 
   const padrao = await lerSituacaoDoPadrao(db, llmCfg, deps, {
     tenantId: a.tenantId,

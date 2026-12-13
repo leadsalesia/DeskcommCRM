@@ -1475,8 +1475,10 @@ async function registrarFalha(
  * subiu a imagem nova sem reaplicar o baseline, a coluna não existe — e a
  * resposta ao cliente e o custo não podem morrer por uma marca de medição. Só
  * roda quando há marca (chave ligada); sem ela, nenhuma query a mais.
+ * Exportada para a tentativa do modelo menor remarcar a própria linha quando
+ * devolve a vez (`tentativa_subiu:<código>`), sem inflar a contagem do padrão.
  */
-async function marcarSituacaoDoPadrao(
+export async function marcarSituacaoDoPadrao(
   db: pg.Pool,
   id: string | null,
   situacao: string | null | undefined,

@@ -45,12 +45,12 @@ export async function PATCH(req: NextRequest, ctx: Ctx): Promise<Response> {
 
   const requestId = randomUUID();
   const { id } = await ctx.params;
-  if (!UUID_RX.test(id)) return fail("invalid_request", "id inválido.", 400, { requestId });
 
   const authz = await requireRole("admin", { requestId, resource: RECURSO, allowPlatformAdmin: true });
   if (!authz.ok) return authz.response;
   const { user, org } = authz;
   const t = (texto: string) => traduzir(texto, user.idioma);
+  if (!UUID_RX.test(id)) return fail("invalid_request", t("Padrão não encontrado nesta empresa."), 400, { requestId });
   if (!ehAdminDaInstalacao(user)) {
     return fail("forbidden", t("Só o administrador da instalação cria ou muda padrões de resposta."), 403, {
       requestId,
@@ -98,14 +98,20 @@ export async function PATCH(req: NextRequest, ctx: Ctx): Promise<Response> {
         );
       }
     }
+    // Só muda se o padrão ainda é o que foi lido: uma edição de texto no meio
+    // (que sobe a versão e o devolve a rascunho) faz esta troca não acontecer —
+    // senão "Liberar" liberaria um texto que não passou pela observação.
     const { data: gravado, error } = await admin
       .from(TABELA_DE_PADROES)
       .update({ estado: para })
       .eq("id", id)
       .eq("organization_id", org.orgId)
+      .eq("versao", atual.versao)
+      .eq("estado", atual.estado)
       .select(COLUNAS_DO_PADRAO)
-      .single();
-    if (error || !gravado) return fail("internal_error", error?.message ?? t("Não consegui salvar."), 500, { requestId });
+      .maybeSingle();
+    if (error) return fail("internal_error", error.message, 500, { requestId });
+    if (!gravado) return fail("conflict", t("O padrão mudou enquanto você mexia nele. Recarregue a página."), 409, { requestId });
     void audit({
       action: "ai.padrao_de_resposta_estado_alterado",
       actorUserId: user.id,
@@ -137,9 +143,11 @@ export async function PATCH(req: NextRequest, ctx: Ctx): Promise<Response> {
     })
     .eq("id", id)
     .eq("organization_id", org.orgId)
+    .eq("versao", atual.versao)
     .select(COLUNAS_DO_PADRAO)
-    .single();
-  if (error || !gravado) return fail("internal_error", error?.message ?? t("Não consegui salvar."), 500, { requestId });
+    .maybeSingle();
+  if (error) return fail("internal_error", error.message, 500, { requestId });
+  if (!gravado) return fail("conflict", t("O padrão mudou enquanto você mexia nele. Recarregue a página."), 409, { requestId });
   void audit({
     action: "ai.padrao_de_resposta_alterado",
     actorUserId: user.id,
