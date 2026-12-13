@@ -39,6 +39,7 @@ import { conversaFicaComQuemAtendeu } from "@/lib/schemas/routing";
 import { configAssinatura } from "@/lib/messaging/assinatura";
 import { configClienteQueVolta } from "@/lib/leads/cliente-que-volta-config";
 import { configAjustePelaConversa } from "@/lib/ai/ajustes-pela-conversa/config";
+import { configPadroesNoModeloMenor } from "@/lib/ai/padroes-de-resposta/config";
 
 /** Quem decide: o servidor inteiro, a empresa, cada agente, ou o arquivo do servidor. */
 export type NivelDoRecurso = "instalacao" | "organizacao" | "agente" | "servidor";
@@ -420,6 +421,18 @@ const DA_EMPRESA: RecursoOpcional[] = [
     quemDecide: "dono_do_servidor",
     href: "/app/settings/atendimento",
     ler: peloSettings((s) => configAjustePelaConversa(s).ligado),
+  },
+  {
+    id: "padroes_no_modelo_menor",
+    nome: "Responder padrões pelo modelo menor",
+    oQueFaz: "A mensagem do cliente que cai num padrão liberado (um oi, um sim, uma despedida) é respondida pelo modelo menor, com as instruções do agente e os exemplos aprovados. O resto segue no modelo do agente.",
+    nivel: "organizacao",
+    padrao: "desligado",
+    // Como o ajuste pela conversa: a chave mora na empresa, mas decide qual
+    // modelo fala com o cliente — quem liga é o dono da instalação.
+    quemDecide: "dono_do_servidor",
+    href: "/app/settings/atendimento",
+    ler: peloSettings((s) => configPadroesNoModeloMenor(s).ligado),
   },
   {
     id: "etapa_move_o_card",

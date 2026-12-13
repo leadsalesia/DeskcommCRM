@@ -64016,4 +64016,60 @@ create trigger trg_ai_ajustes_pela_conversa_touch
   before update on public.ai_ajustes_pela_conversa
   for each row execute function public.fn_touch_updated_at();
 
+
+-- ---- padrões de resposta no modelo menor (migration 9049) ----
+--
+-- PC-073. Não cria função, então pode ficar depois da VARREDURA anon. Desenho
+-- completo no cabeçalho de supabase/migrations/20261213170000_9049_padroes_de_resposta.sql.
+
+create table if not exists public.ai_padroes_de_resposta (
+  id               uuid primary key default gen_random_uuid(),
+  organization_id  uuid not null references public.organizations(id) on delete cascade,
+  -- Nulo = vale para TODOS os agentes da organização.
+  agent_id         uuid references public.ai_agents(id) on delete cascade,
+  codigo           text not null check (codigo ~ '^[A-Z][A-Z0-9_]{0,23}$'),
+  nome             text not null check (char_length(btrim(nome)) between 1 and 80),
+  quando_vale      text not null check (char_length(btrim(quando_vale)) between 1 and 600),
+  quando_nao_vale  text not null check (char_length(btrim(quando_nao_vale)) between 1 and 600),
+  exemplos         jsonb not null check (
+                     jsonb_typeof(exemplos) = 'array'
+                     and jsonb_array_length(exemplos) between 1 and 3
+                   ),
+  ferramentas      text[] not null default '{}'::text[]
+                     check (ferramentas <@ array['get_lead_note', 'save_lead_note']::text[]),
+  versao           integer not null default 1 check (versao > 0),
+  estado           text not null default 'rascunho'
+                     check (estado in ('rascunho', 'observacao', 'liberado', 'suspenso')),
+  created_by       uuid,
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz not null default now(),
+  constraint ai_padroes_de_resposta_codigo_unico unique (organization_id, codigo)
+);
+
+comment on table public.ai_padroes_de_resposta is
+  'PC-073 (migration 9049): situações de atendimento que se repetem, com o jeito de responder aprovado. Com a chave settings.padroes_no_modelo_menor ligada, a mensagem que cai num padrão liberado é respondida pelo modelo do ponto agent_turn_padrao. Texto escrito por quem aprova, sem dado de cliente. Só o servidor: RLS sem policy.';
+
+-- A leitura do turno: os liberados da organização.
+create index if not exists ai_padroes_de_resposta_do_turno
+  on public.ai_padroes_de_resposta (organization_id, estado, codigo);
+create index if not exists ai_padroes_de_resposta_do_agente
+  on public.ai_padroes_de_resposta (agent_id);
+
+alter table public.ai_padroes_de_resposta enable row level security;
+revoke all on public.ai_padroes_de_resposta from public, anon, authenticated;
+-- Sem DELETE de propósito: padrão se suspende, não se apaga (o histórico explica
+-- por que uma resposta antiga saiu do jeito que saiu).
+revoke all on public.ai_padroes_de_resposta from service_role;
+grant select, insert, update on public.ai_padroes_de_resposta to service_role;
+
+drop trigger if exists trg_ai_padroes_de_resposta_touch on public.ai_padroes_de_resposta;
+create trigger trg_ai_padroes_de_resposta_touch
+  before update on public.ai_padroes_de_resposta
+  for each row execute function public.fn_touch_updated_at();
+
+-- O caminho de cada chamada do turno (padrão, subida, amostra, fora do padrão).
+alter table public.llm_calls add column if not exists situacao_do_padrao text;
+comment on column public.llm_calls.situacao_do_padrao is
+  'PC-073: padrao:<código> (o modelo menor respondeu), subiu:<código> (devolveu a vez ao modelo do agente), amostra:<código> (conversa da amostra, modelo do agente sem exemplos) ou fora_do_padrao. Nulo = chave desligada ou mensagem que não chegou à leitura.';
+
 notify pgrst, 'reload schema';

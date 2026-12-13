@@ -1,0 +1,6 @@
+---
+impacto: capacidade_nova
+secao: adicionado
+titulo: Padrões de resposta — as mensagens que se repetem podem ser respondidas por um modelo menor (chave por empresa, desligada de fábrica)
+---
+Em Configurações › Atendimento, o administrador da instalação ganha os "Padrões de resposta": situações que se repetem no atendimento (o cliente só mandou oi, respondeu sim, se despediu), cada uma com quando vale, quando não vale e de 1 a 3 exemplos de resposta aprovados. Um padrão nasce em rascunho, passa pela observação e só então pode ser liberado; "Suspender" para na hora, e mudar o texto devolve o padrão a rascunho. Com a chave "Responder padrões pelo modelo menor" ligada e um modelo escolhido para "Responder situações de padrão" no painel de provedores, a mensagem do cliente que cai num padrão liberado é respondida por esse modelo, com as mesmas instruções do agente e as mesmas travas de envio; uma conversa a cada 15 fica inteira com o modelo do agente, para comparar. Mídia, mensagem longa, conversa em que a equipe falou nas últimas 24 horas e qualquer dúvida voltam ao modelo do agente, sem o cliente receber duas respostas. Cada chamada registra o caminho que percorreu, para medir custo e qualidade por padrão. Desligada, nada muda.

@@ -31,6 +31,8 @@ import { configClienteQueVolta } from "@/lib/leads/cliente-que-volta-config";
 import { AjustePelaConversaForm } from "./_ajuste-pela-conversa-form";
 import { configAjustePelaConversa } from "@/lib/ai/ajustes-pela-conversa/config";
 import { ehAdminDaInstalacao } from "@/lib/ai/ajustes-pela-conversa/permissao";
+import { PadroesDeRespostaForm, type AgenteDaTela } from "./_padroes-de-resposta-form";
+import { configPadroesNoModeloMenor } from "@/lib/ai/padroes-de-resposta/config";
 import { notaDeVozNoFormatoWhatsapp } from "@/lib/messaging/media/nota-de-voz-config";
 import { fraseDaFilaDaOrg } from "@/lib/escalacao/aviso-ao-lead";
 import { acaoDaIrritacao } from "@/lib/escalacao/irritacao";
@@ -86,6 +88,17 @@ export default async function AtendimentoSettingsPage() {
     .eq("is_archived", false)
     .order("position", { ascending: true });
   const funis = (funisData ?? []) as FunilDaTela[];
+  // PC-073: os agentes, para o "Vale para" de cada padrão de resposta. Só
+  // quando a tela dos padrões aparece (administrador da instalação).
+  const agentesDosPadroes: AgenteDaTela[] = ehAdminDaInstalacao(user)
+    ? (((
+        await supabase
+          .from("ai_agents")
+          .select("id, name")
+          .eq("organization_id", activeOrg.orgId)
+          .order("name", { ascending: true })
+      ).data ?? []) as AgenteDaTela[])
+    : [];
   const aviso = configDoAviso(settings);
   const alcance = alcanceDaOrg(settings);
   const ninguemRespondeuInicial = {
@@ -119,6 +132,10 @@ export default async function AtendimentoSettingsPage() {
       <ClienteQueVoltaForm inicial={configClienteQueVolta(settings)} />
       {/* PC-069: só o administrador da instalação liga; para os demais a chave nem aparece. */}
       {ehAdminDaInstalacao(user) ? <AjustePelaConversaForm inicial={configAjustePelaConversa(settings)} /> : null}
+      {/* PC-073: idem — os padrões de resposta no modelo menor. */}
+      {ehAdminDaInstalacao(user) ? (
+        <PadroesDeRespostaForm inicial={configPadroesNoModeloMenor(settings)} agentes={agentesDosPadroes} />
+      ) : null}
       <FraseSeguraForm inicial={fraseInicial} padrao={frasePadrao} />
       <HorarioDaEquipeForm inicial={horarioDaEquipeDaOrg(settings)} />
       <NinguemRespondeuForm inicial={ninguemRespondeuInicial} funis={funis} />

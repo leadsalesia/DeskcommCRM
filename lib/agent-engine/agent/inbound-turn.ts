@@ -173,6 +173,7 @@ import {
 } from './entrega-de-capacidade';
 import { composeSystemPrompt, loadOrgMemory, renderOrgMemory } from './org-memory';
 import { loadAjustesPelaConversa } from './ajustes-pela-conversa';
+import { caminhoDoTurno, tentarPeloPadrao, type ResultadoDoTurno as ResultadoDoTurnoPorPadrao } from './padroes-do-turno';
 import { renderAjustes, type AjusteNoPrompt } from '@/lib/ai/ajustes-pela-conversa/texto';
 import { matchesHandoffKeyword, type PublishedAgentConfig } from './agent-config';
 import { garantirPerguntaDoRoteiro, perguntaDoRoteiroPodeSair, prepararRoteiroDoTurno } from './roteiro-no-turno';
@@ -6063,7 +6064,71 @@ async function executarTurnoDoAgente(
     // este corpo inteiro. Escoltar aqui deixaria de fora as chamadas de modelo dos
     // auxiliares (`classifyStage`, `maybeCompact`), que rodam ANTES desta e por
     // isso são as que estouram primeiro.
-    const turn = await runModelCall(
+    // PC-073 — RESPOSTA POR PADRÃO NO MODELO MENOR. Só no inbound de verdade
+    // (nem Testar, nem rascunho, nem follow-up, nem resposta a caso) e só com a
+    // chave da empresa ligada: desligada, `caminhoDoTurno` devolve na hora, sem
+    // banco e sem modelo, e a chamada abaixo é a de sempre, byte a byte.
+    // Caiu num padrão liberado: o modelo do ponto `agent_turn_padrao` tenta
+    // responder com o MESMO prefixo e o envio do agente (mesma cadeia de travas).
+    // Devolveu a vez sem enviar nada: o modelo do agente responde no mesmo turno.
+    let situacaoDoPadrao: string | null = null;
+    let turnoPeloPadrao: ResultadoDoTurnoPorPadrao | null = null;
+    if (!preview && liveJob().kind === 'inbound_turn') {
+      const ultimaInbound = [...effectiveContext.messages].reverse().find((m) => m.direction === 'inbound');
+      const ultimaDaIa = [...effectiveContext.messages].reverse().find((m) => m.direction === 'outbound');
+      const caminho = await caminhoDoTurno(
+        pool,
+        deps.llmCfg,
+        { ...(deps.registry ? { registry: deps.registry } : {}), log: runLog },
+        {
+          settingsDaOrg,
+          tenantId,
+          leadId: leadId || null,
+          jobId: job?.id ?? null,
+          agentId: agentConfig?.agentId ?? null,
+          agente: agentConfig,
+          conversationId: input.conversationId,
+          ehTeste: false,
+          textoDoCliente: currentInboundText ?? (ultimaInbound?.body ?? null),
+          temMidia: ultimaInbound?.type !== undefined,
+          ultimaDaIa: ultimaDaIa?.body ?? null,
+        },
+      );
+      if (caminho.tipo === 'padrao') {
+        const tentativa = await tentarPeloPadrao(
+          pool,
+          deps.llmCfg,
+          { ...(deps.registry ? { registry: deps.registry } : {}), log: runLog },
+          {
+            tenantId,
+            leadId: leadId || null,
+            jobId: job?.id ?? null,
+            agentId: agentConfig?.agentId ?? null,
+            padrao: caminho.padrao,
+            system,
+            abertura: openingMessages,
+            ferramentasDoAgente: tools,
+          },
+        );
+        if (tentativa.desfecho.tipo === 'respondeu') {
+          turnoPeloPadrao = tentativa.turn;
+          runLog.info('padrão: o modelo menor respondeu', { padrao: caminho.padrao.codigo });
+        } else {
+          situacaoDoPadrao = `subiu:${caminho.padrao.codigo}`;
+          runLog.info('padrão: a vez voltou ao modelo do agente', {
+            padrao: caminho.padrao.codigo,
+            motivo: tentativa.desfecho.motivo,
+          });
+        }
+      } else {
+        situacaoDoPadrao = caminho.situacao;
+        if (caminho.tipo === 'amostra') {
+          runLog.info('padrão: conversa da amostra — o modelo do agente responde', { padrao: caminho.padrao.codigo });
+        }
+      }
+    }
+
+    const turn = turnoPeloPadrao ?? await runModelCall(
       pool,
       deps.llmCfg,
       {
@@ -6076,6 +6141,7 @@ async function executarTurnoDoAgente(
         // "Nenhuma execução ainda" com o agente respondendo no WhatsApp.
         agentId: agentConfig?.agentId ?? null,
         purpose: preview ? 'agent_preview' : 'agent_turn',
+        ...(situacaoDoPadrao !== null ? { situacaoDoPadrao } : {}),
         system,
         messages: openingMessages,
         tools,
