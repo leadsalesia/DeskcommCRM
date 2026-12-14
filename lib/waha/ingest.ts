@@ -42,7 +42,7 @@ import type { createAdminClient } from "@/lib/supabase/admin";
 import { ackToStatus } from "@/lib/types/messaging";
 import type { WahaEnvelope, WahaPayload } from "@/lib/waha/envelope";
 import { bareWaMessageId, chatIdFromWaMessageId, wahaEchoExternalIds } from "@/lib/waha/message-id";
-import { registrarMovimentoNoGrupo } from "@/lib/abordagem-de-grupo/entrada";
+import { registrarMovimentoNoGrupo } from "@/lib/channels/abordagem-de-grupo/entrada";
 import { logger } from "@/lib/logger";
 import { numeroJaAquecido } from "@/lib/ai/pacing-knobs";
 import { nomeDeArquivoLimpo } from "@/lib/messaging/media/nome-de-arquivo";

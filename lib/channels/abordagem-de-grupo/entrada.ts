@@ -20,6 +20,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { logger } from "@/lib/logger";
 
 import { hashDoTelefone, lerConfig, lerMovimento } from "./regras";
+import { segredoDoServidor } from "./segredo";
 
 export interface DesfechoDaEntrada {
   tipo: "entrou" | "saiu";
@@ -40,6 +41,7 @@ export async function registrarMovimentoNoGrupo(
   sessao: { id: string; organization_id: string },
   payload: unknown,
   agora: Date = new Date(),
+  segredo?: string,
 ): Promise<DesfechoDaEntrada | null> {
   const movimento = lerMovimento(payload);
   if (!movimento) return null;
@@ -58,7 +60,8 @@ export async function registrarMovimentoNoGrupo(
     const config = lerConfig(linhaConfig);
     if (!config.ligada || !config.grupos.includes(movimento.grupo)) return null;
 
-    const porHash = new Map(movimento.telefones.map((t) => [hashDoTelefone(t), t]));
+    const segredoDoHmac = segredo ?? segredoDoServidor();
+    const porHash = new Map(movimento.telefones.map((t) => [hashDoTelefone(t, segredoDoHmac), t]));
     const hashes = [...porHash.keys()];
     if (hashes.length === 0) {
       logger.info("abordagem-de-grupo: aviso sem telefone legível", {

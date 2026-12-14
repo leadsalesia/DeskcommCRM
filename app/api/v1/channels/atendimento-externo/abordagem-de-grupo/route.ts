@@ -14,11 +14,13 @@ import { randomUUID } from "node:crypto";
 
 import type { NextRequest, NextResponse } from "next/server";
 
-import { configSchema, ESTADOS, lerConfig } from "@/lib/abordagem-de-grupo/regras";
+import { configSchema, ESTADOS, lerConfig } from "@/lib/channels/abordagem-de-grupo/regras";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
-import { CHANNEL_PROVIDER_ATENDIMENTO_EXTERNO } from "@/lib/channels/capabilities";
+import { capabilitiesOf, CHANNEL_PROVIDER_ATENDIMENTO_EXTERNO } from "@/lib/channels/capabilities";
+import { normalizePhoneBR } from "@/lib/channels/phone-variants";
+import type { ChannelProvider } from "@/lib/channels/types";
 import { criarDepsDeGrupos, listarGruposDoNumero } from "@/lib/grupos/servico";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -56,7 +58,14 @@ export async function GET(): Promise<NextResponse> {
     // não derruba a tela: só não traz os grupos dele.
     const deps = criarDepsDeGrupos(admin);
     const grupos = new Map<string, GrupoVisto>();
-    const numerosDeQr = todas.filter((s) => s.provider === "waha");
+    // Os números que enxergam grupos (pergunta de CAPACIDADE, não de provider).
+    const numerosDeQr = todas.filter((s) => {
+      try {
+        return capabilitiesOf(s.provider as ChannelProvider).groups !== "none";
+      } catch {
+        return false;
+      }
+    });
     await Promise.all(
       numerosDeQr
         .filter((s) => s.status === "WORKING")
@@ -114,6 +123,14 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
     return fail("validation_failed", "Configuração inválida.", 400, { requestId, details: corpo.error.flatten() });
   }
   const c = corpo.data;
+  // Número da equipe sem o DDI (31…) viraria outro país no hash e a pessoa
+  // receberia o modelo: normaliza como o resto do CRM (BR com o nono dígito).
+  const ignorados: string[] = [];
+  for (const n of c.numeros_ignorados) {
+    const normal = normalizePhoneBR(n.length <= 11 ? n : `+${n}`);
+    if (!normal) return fail("validation_failed", "Há um número ignorado que não é um telefone válido.", 400, { requestId });
+    ignorados.push(normal.replace(/\D/g, ""));
+  }
   if (c.janela_fim <= c.janela_inicio) {
     return fail("validation_failed", "O fim do horário precisa ser depois do início.", 400, { requestId });
   }
@@ -154,11 +171,26 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
       dias: unicos(c.dias).sort((a, b) => a - b),
       intervalo_envios_s: c.intervalo_envios_s,
       intervalo_toques_h: c.intervalo_toques_h,
-      numeros_ignorados: unicos(c.numeros_ignorados),
+      numeros_ignorados: unicos(ignorados),
     },
     { onConflict: "organization_id" },
   );
   if (error) return fail("internal_error", "Não foi possível salvar a abordagem de grupo.", 500, { requestId });
+
+  // Desligou: ninguém da fila recebe mais nada, e o número de quem estava nela
+  // não fica guardado esperando a chave voltar (o cron faria o mesmo na rodada
+  // seguinte; aqui é na hora).
+  let descartadas = 0;
+  if (!c.ligada) {
+    const { data, error: erroFila } = await admin
+      .from("abordagens_de_grupo")
+      .update({ estado: "descartada", motivo: "sem_configuracao", telefone: null, proximo_toque_em: null })
+      .eq("organization_id", org)
+      .in("estado", ["pendente", "em_sequencia"])
+      .select("id");
+    if (erroFila) return fail("internal_error", "Salvou, mas não consegui esvaziar a fila.", 500, { requestId });
+    descartadas = data?.length ?? 0;
+  }
 
   void audit({
     action: "channel.abordagem_de_grupo_salva",
@@ -176,7 +208,8 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
       dias: unicos(c.dias).sort((a, b) => a - b).join(","),
       intervalo_envios_s: c.intervalo_envios_s,
       intervalo_toques_h: c.intervalo_toques_h,
-      numeros_ignorados: unicos(c.numeros_ignorados).length,
+      numeros_ignorados: unicos(ignorados).length,
+      fila_descartada: descartadas,
     },
   });
   return ok({ salvo: true }, { requestId });

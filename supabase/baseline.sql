@@ -64042,7 +64042,7 @@ create table if not exists public.abordagem_grupo_config (
   dias                   smallint[] not null default '{1,2,3,4,5,6}'
                          check (cardinality(dias) between 1 and 7 and dias <@ array[0,1,2,3,4,5,6]::smallint[]),
   -- Espaço mínimo entre dois envios da organização, e entre dois toques da mesma pessoa.
-  intervalo_envios_s     integer not null default 120 check (intervalo_envios_s between 60 and 3600),
+  intervalo_envios_s     integer not null default 120 check (intervalo_envios_s between 120 and 3600),
   intervalo_toques_h     integer not null default 24  check (intervalo_toques_h between 12 and 168),
   -- Números que nunca são abordados (equipe, administradores do grupo), só dígitos.
   numeros_ignorados      text[] not null default '{}'
@@ -64058,7 +64058,9 @@ comment on table public.abordagem_grupo_config is
 create table if not exists public.abordagens_de_grupo (
   id                  uuid primary key default gen_random_uuid(),
   organization_id     uuid not null references public.organizations(id) on delete cascade,
-  -- sha-256 (hex) da forma canônica do telefone: impede a segunda abordagem.
+  -- HMAC-SHA-256 (hex) da forma canônica do telefone, com chave do servidor:
+  -- impede a segunda abordagem. É dado pseudonimizado (não reversível sem a
+  -- chave), não anônimo.
   telefone_hash       text not null check (telefone_hash ~ '^[0-9a-f]{64}$'),
   -- Só enquanto a sequência anda; apagado quando ela termina.
   telefone            text check (telefone is null or telefone ~ '^[0-9]{10,15}$'),
@@ -64068,7 +64070,7 @@ create table if not exists public.abordagens_de_grupo (
                       check (estado in ('pendente', 'enviando', 'em_sequencia', 'respondeu', 'concluida', 'descartada', 'falhou')),
   motivo              text check (motivo is null or motivo in (
                         'ja_e_contato', 'numero_ignorado', 'saiu_do_grupo', 'grupo_fora_da_lista',
-                        'sem_configuracao', 'sem_credencial')),
+                        'sem_configuracao', 'sem_credencial', 'bloqueado', 'expirou')),
   toques              smallint not null default 0 check (toques between 0 and 5),
   proximo_toque_em    timestamptz,
   primeiro_toque_em   timestamptz,

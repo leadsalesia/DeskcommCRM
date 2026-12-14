@@ -18282,7 +18282,7 @@ export const DICIONARIO: Traducoes = {
   "Toque seguinte (opcional)": { es: "Toque siguiente (opcional)" },
   "Um dos ids não tem o formato do diálogo da plataforma (24 letras de a a f e números).": { es: "Uno de los ids no tiene el formato del diálogo de la plataforma (24 letras de la a a la f y números)." },
   "Um número da empresa conectado por QR só observa os grupos marcados abaixo. Quem entra recebe, pela conexão oficial, os diálogos da plataforma na ordem (cada diálogo manda um modelo aprovado da Meta), um por toque, até responder. Quem responde segue com a IA. Nada sai pelo número de QR.": { es: "Un número de la empresa conectado por QR solo observa los grupos marcados abajo. Quien entra recibe, por la conexión oficial, los diálogos de la plataforma en orden (cada diálogo envía una plantilla aprobada por Meta), uno por toque, hasta responder. Quien responde sigue con la IA. Nada sale por el número de QR." },
-  "Um por linha, com DDI e DDD (ex.: 5531999990000)": { es: "Uno por línea, con código de país y de área (ej.: 5531999990000)" },
+  "Um por linha, com DDD (ex.: 31999990000)": { es: "Uno por línea, con código de área (ej.: 31999990000)" },
   "até as (hora)": { es: "hasta las (hora)" },
 };
 

@@ -19,6 +19,7 @@ const D = ["0123456789abcdef01234567", "0123456789abcdef01234568", "0123456789ab
 const SEGUNDA_10H = new Date("2026-12-14T13:00:00Z"); // 10h em São Paulo
 const TEL = "553187654321";
 const OFICIAL = "00000000-0000-4000-8000-0000000000a2";
+const S = "segredo-do-servidor";
 
 function config(org = ORG, extra: Record<string, unknown> = {}) {
   return {
@@ -77,8 +78,8 @@ const credenciais = (async () => ({
 describe("a entrada (aviso do WhatsApp)", () => {
   it("⭐ com a chave e o grupo na lista: uma linha pendente; o mesmo de novo não cria outra", async () => {
     const b = cenario();
-    const r1 = await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), SEGUNDA_10H);
-    const r2 = await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join", "5531987654321@c.us"), SEGUNDA_10H);
+    const r1 = await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), SEGUNDA_10H, S);
+    const r2 = await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join", "5531987654321@c.us"), SEGUNDA_10H, S);
     expect(r1?.novas).toBe(1);
     expect(r2?.novas).toBe(0); // o mesmo número com o nono dígito
     expect(b.tabelas.abordagens_de_grupo).toHaveLength(1);
@@ -87,26 +88,26 @@ describe("a entrada (aviso do WhatsApp)", () => {
 
   it("⭐ aviso do número de OUTRA organização nunca alcança esta configuração", async () => {
     const b = cenario();
-    expect(await registrarMovimentoNoGrupo(b.admin, { id: "qr-x", organization_id: OUTRA }, aviso("join"))).toBeNull();
+    expect(await registrarMovimentoNoGrupo(b.admin, { id: "qr-x", organization_id: OUTRA }, aviso("join"), SEGUNDA_10H, S)).toBeNull();
     expect(b.tabelas.abordagens_de_grupo).toHaveLength(0);
   });
 
   it("chave desligada ou grupo fora da lista: nada é escrito", async () => {
     const desligada = cenario({ abordagem_grupo_config: [config(ORG, { ligada: false })] });
-    expect(await registrarMovimentoNoGrupo(desligada.admin, { id: "qr-1", organization_id: ORG }, aviso("join"))).toBeNull();
+    expect(await registrarMovimentoNoGrupo(desligada.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), SEGUNDA_10H, S)).toBeNull();
     const outroGrupo = cenario({ abordagem_grupo_config: [config(ORG, { grupos: ["120363000000000099@g.us"] })] });
-    expect(await registrarMovimentoNoGrupo(outroGrupo.admin, { id: "qr-1", organization_id: ORG }, aviso("join"))).toBeNull();
+    expect(await registrarMovimentoNoGrupo(outroGrupo.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), SEGUNDA_10H, S)).toBeNull();
     expect(desligada.tabelas.abordagens_de_grupo).toHaveLength(0);
     expect(outroGrupo.tabelas.abordagens_de_grupo).toHaveLength(0);
   });
 
   it("saiu do grupo antes do toque: para e apaga o número; voltou: de volta à fila", async () => {
     const b = cenario();
-    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), SEGUNDA_10H);
-    const saiu = await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("leave"), SEGUNDA_10H);
+    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), SEGUNDA_10H, S);
+    const saiu = await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("leave"), SEGUNDA_10H, S);
     expect(saiu?.encerradas).toBe(1);
     expect(b.tabelas.abordagens_de_grupo![0]).toMatchObject({ estado: "descartada", motivo: "saiu_do_grupo", telefone: null });
-    const voltou = await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), SEGUNDA_10H);
+    const voltou = await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), SEGUNDA_10H, S);
     expect(voltou?.novas).toBe(1);
     expect(b.tabelas.abordagens_de_grupo![0]).toMatchObject({ estado: "pendente", motivo: null, telefone: TEL });
   });
@@ -114,7 +115,7 @@ describe("a entrada (aviso do WhatsApp)", () => {
 
 describe("o envio (cron)", () => {
   async function comFila(b: ReturnType<typeof cenario>) {
-    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), SEGUNDA_10H);
+    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), SEGUNDA_10H, S);
   }
 
   it("⭐ 1º toque: chat_add pela conexão oficial, com o diálogo do 1º toque e o número como o WhatsApp mandou", async () => {
@@ -237,5 +238,75 @@ describe("o envio (cron)", () => {
     const p = plataforma();
     await rodadaDaAbordagem(b.admin, { fetch: p.fetch, agora: () => SEGUNDA_10H, credenciais });
     expect(p.chamadas).toHaveLength(0);
+  });
+});
+
+describe("a arrumação (o número não fica guardado sem uso)", () => {
+  async function comFila(b: ReturnType<typeof cenario>) {
+    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), SEGUNDA_10H, S);
+  }
+
+  it("⭐ linha presa em `enviando` há mais de 10 min vira `falhou`, sem reenvio e sem o número", async () => {
+    const b = cenario();
+    await comFila(b);
+    Object.assign(b.tabelas.abordagens_de_grupo![0]!, { estado: "enviando", updated_at: new Date(SEGUNDA_10H.getTime() - 11 * 60_000).toISOString() });
+    const p = plataforma();
+    const r = await rodadaDaAbordagem(b.admin, { fetch: p.fetch, agora: () => SEGUNDA_10H, credenciais });
+    expect(p.chamadas).toHaveLength(0);
+    expect(r.arrumados.interrompido).toBe(1);
+    expect(b.tabelas.abordagens_de_grupo![0]).toMatchObject({ estado: "falhou", telefone: null });
+  });
+
+  it("⭐ com um envio em andamento (outra rodada), a organização espera: o espaço entre envios não fura", async () => {
+    const b = cenario();
+    await comFila(b);
+    b.tabelas.abordagens_de_grupo!.push({
+      id: "em-envio",
+      organization_id: ORG,
+      telefone_hash: "e".repeat(64),
+      telefone: "5531911112222",
+      group_chat_id: GRUPO,
+      estado: "enviando",
+      toques: 0,
+      updated_at: SEGUNDA_10H.toISOString(),
+    });
+    const p = plataforma();
+    const r = await rodadaDaAbordagem(b.admin, { fetch: p.fetch, agora: () => SEGUNDA_10H, credenciais });
+    expect(p.chamadas).toHaveLength(0);
+    expect(r.pulados.outra_rodada).toBe(1);
+  });
+
+  it("⭐ chave desligada: a fila é descartada e o número apagado", async () => {
+    const b = cenario();
+    await comFila(b);
+    b.tabelas.abordagem_grupo_config![0]!.ligada = false;
+    const p = plataforma();
+    const r = await rodadaDaAbordagem(b.admin, { fetch: p.fetch, agora: () => SEGUNDA_10H, credenciais });
+    expect(p.chamadas).toHaveLength(0);
+    expect(r.arrumados.sem_configuracao).toBe(1);
+    expect(b.tabelas.abordagens_de_grupo![0]).toMatchObject({ estado: "descartada", motivo: "sem_configuracao", telefone: null });
+  });
+
+  it("⭐ esperou mais de 72 h (organização parada, fila que não anda): expira e apaga o número", async () => {
+    const b = cenario();
+    await comFila(b);
+    b.tabelas.organizations![0]!.status = "suspended";
+    Object.assign(b.tabelas.abordagens_de_grupo![0]!, { created_at: new Date(SEGUNDA_10H.getTime() - 73 * 3_600_000).toISOString() });
+    const p = plataforma();
+    const r = await rodadaDaAbordagem(b.admin, { fetch: p.fetch, agora: () => SEGUNDA_10H, credenciais });
+    expect(p.chamadas).toHaveLength(0);
+    expect(r.arrumados.expirou).toBe(1);
+    expect(b.tabelas.abordagens_de_grupo![0]).toMatchObject({ estado: "descartada", motivo: "expirou", telefone: null });
+  });
+
+  it("⭐ bloqueado depois do 1º toque: o 2º não sai", async () => {
+    const b = cenario();
+    await comFila(b);
+    await rodadaDaAbordagem(b.admin, { fetch: plataforma().fetch, agora: () => SEGUNDA_10H, credenciais });
+    b.tabelas.contacts!.push({ id: "c7", organization_id: ORG, phone_number: "+5531987654321", is_merged_into: null, is_blocked: true });
+    const p = plataforma();
+    const r = await rodadaDaAbordagem(b.admin, { fetch: p.fetch, agora: () => new Date(SEGUNDA_10H.getTime() + 24 * 3_600_000), credenciais });
+    expect(p.chamadas).toHaveLength(0);
+    expect(r.parados.bloqueado).toBe(1);
   });
 });

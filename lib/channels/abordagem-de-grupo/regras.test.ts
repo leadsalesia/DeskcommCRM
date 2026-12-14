@@ -60,12 +60,17 @@ describe("o aviso do WhatsApp (group.v2.participants)", () => {
 });
 
 describe("a chave que impede a segunda abordagem", () => {
-  it("o mesmo celular com e sem o nono dígito dá o mesmo hash", () => {
-    expect(hashDoTelefone("553187654321")).toBe(hashDoTelefone("5531987654321"));
-    expect(hashDoTelefone("553187654321")).toMatch(/^[0-9a-f]{64}$/);
+  const S = "segredo-do-servidor";
+  it("o mesmo celular com e sem o nono dígito dá o mesmo valor", () => {
+    expect(hashDoTelefone("553187654321", S)).toBe(hashDoTelefone("5531987654321", S));
+    expect(hashDoTelefone("553187654321", S)).toMatch(/^[0-9a-f]{64}$/);
   });
-  it("números diferentes dão hashes diferentes", () => {
-    expect(hashDoTelefone("5531987654321")).not.toBe(hashDoTelefone("5531987654322"));
+  it("números diferentes dão valores diferentes", () => {
+    expect(hashDoTelefone("5531987654321", S)).not.toBe(hashDoTelefone("5531987654322", S));
+  });
+  it("⭐ depende do segredo do servidor (sem ele, não se reverte por força bruta) e sem segredo não calcula", () => {
+    expect(hashDoTelefone("5531987654321", S)).not.toBe(hashDoTelefone("5531987654321", "outro"));
+    expect(() => hashDoTelefone("5531987654321", "")).toThrow(/abordagem_sem_segredo/);
   });
   it("a lista de ignorados considera o nono dígito", () => {
     expect(numeroIgnorado("553187654321", ["5531987654321"])).toBe(true);
@@ -110,7 +115,7 @@ describe("a configuração", () => {
 
 describe("a próxima linha da fila", () => {
   const linha = { toques: 0, telefone: "553187654321", group_chat_id: GRUPO };
-  const base = { config: CONFIG, jaEContato: false, respondeu: false };
+  const base = { config: CONFIG, jaEContato: false, respondeu: false, bloqueado: false };
 
   it("1º toque: cadastra o chat já com o 1º diálogo", () => {
     expect(decidir(linha, base)).toEqual({ faz: "enviar", acao: "chat_add", dialogo: D1, toque: 1 });
@@ -121,6 +126,10 @@ describe("a próxima linha da fila", () => {
   });
   it("⭐ respondeu depois do 1º toque: para, a IA já está na conversa", () => {
     expect(decidir({ ...linha, toques: 1 }, { ...base, respondeu: true })).toEqual({ faz: "parar", estado: "respondeu", motivo: null });
+  });
+  it("⭐ contato bloqueado (ou que pediu para parar) não recebe em toque nenhum", () => {
+    expect(decidir({ ...linha, toques: 1 }, { ...base, bloqueado: true })).toEqual({ faz: "parar", estado: "descartada", motivo: "bloqueado" });
+    expect(decidir(linha, { ...base, bloqueado: true, jaEContato: true }).faz).toBe("parar");
   });
   it("⭐ quem já é contato nunca recebe o 1º toque", () => {
     expect(decidir(linha, { ...base, jaEContato: true })).toEqual({ faz: "parar", estado: "descartada", motivo: "ja_e_contato" });

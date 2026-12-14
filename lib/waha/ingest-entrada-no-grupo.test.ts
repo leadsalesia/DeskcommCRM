@@ -15,7 +15,7 @@ import { dispatchWahaEvent } from "@/lib/waha/ingest";
  * nunca chegaria ao arquivo; (2) sem a chave da abordagem de grupo (PC-076,
  * desligada de fábrica), o roteador do ingest não escreve NADA por causa dele.
  * Ninguém vira contato, lead ou conversa por ter entrado num grupo; com a
- * chave, o aviso vira uma linha da fila da abordagem (lib/abordagem-de-grupo).
+ * chave, o aviso vira uma linha da fila da abordagem (lib/channels/abordagem-de-grupo).
  */
 
 const CORPO = {

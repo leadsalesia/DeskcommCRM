@@ -1,15 +1,23 @@
 /**
  * O ENVIO DA ABORDAGEM (PC-076): uma rodada do cron `abordagem-de-grupo`.
  *
- * Por organização com a chave ligada e a configuração pronta:
- *   1. só dentro da janela dela (fuso da organização) e com o espaço mínimo
- *      desde o último envio cumprido — uma pessoa por rodada;
+ * Por organização que tem configuração (ligada ou não):
+ *   0. ARRUMAÇÃO, sempre: linha `enviando` interrompida há mais de
+ *      `ENVIANDO_PRESO_MIN` vira `falhou` (sem reenvio); quem espera há mais de
+ *      `IDADE_MAXIMA_NA_FILA_H` sai da fila (`expirou`); com a configuração
+ *      desligada ou incompleta, a fila é descartada (`sem_configuracao`). Em
+ *      todos os casos o telefone é apagado: o número de quem entrou num grupo
+ *      não fica guardado sem uso.
+ * Depois, só para a organização ativa, ligada e com a configuração pronta:
+ *   1. só dentro da janela dela (fuso da organização), com o espaço mínimo
+ *      desde o último envio cumprido e sem outra rodada no meio de um envio —
+ *      uma pessoa por rodada;
  *   2. a próxima linha cuja hora chegou é REIVINDICADA (`enviando`) antes de
  *      qualquer chamada: duas rodadas sobrepostas nunca mandam a mesma
  *      mensagem duas vezes (envio em dobro é pior que não envio);
- *   3. antes do 1º toque, quem já é contato não recebe nada; antes dos
- *      seguintes, quem escreveu depois do 1º toque sai da sequência
- *      (`respondeu`) — a IA já está na conversa;
+ *   3. em todo toque, contato bloqueado (ou que pediu para parar) não recebe;
+ *      antes do 1º, quem já é contato não recebe; antes dos seguintes, quem
+ *      escreveu depois do 1º toque sai da sequência (`respondeu`);
  *   4. o toque sai pela conexão OFICIAL da plataforma de atendimento: o 1º
  *      cadastra o chat já executando o diálogo (`chat_add`), os outros
  *      executam o diálogo do toque no chat (`dialog_execute`). O diálogo é quem
@@ -17,25 +25,27 @@
  *
  * Falha da plataforma é final para aquela pessoa (`falhou`, sem reenvio).
  * Conexão sem credencial devolve a linha à fila e pula a organização.
- * O telefone é apagado quando a sequência termina. Nenhum telefone vai para log
- * nem para a auditoria.
+ * Nenhum telefone vai para log nem para a auditoria.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { audit as auditReal } from "@/lib/audit";
-import { chamarApi, semDigitosLongos } from "@/lib/channels/atendimento-externo/api";
-import { resolverCredenciais } from "@/lib/channels/atendimento-externo/credenciais";
-import { CHANNEL_PROVIDER_ATENDIMENTO_EXTERNO } from "@/lib/channels/capabilities";
-import { encontrarContatoPorTelefone, idsDoContatoEGemeos } from "@/lib/channels/contato-por-telefone";
 import { logger } from "@/lib/logger";
 import { idsDeOrgsParadas } from "@/lib/organizacao/operante";
+
+import { chamarApi, semDigitosLongos } from "../atendimento-externo/api";
+import { resolverCredenciais } from "../atendimento-externo/credenciais";
+import { CHANNEL_PROVIDER_ATENDIMENTO_EXTERNO } from "../capabilities";
+import { encontrarContatoPorTelefoneComBloqueio, idsDoContatoEGemeos } from "../contato-por-telefone";
 
 import {
   configPronta,
   decidir,
   dentroDaJanela,
   depoisDoToque,
+  ENVIANDO_PRESO_MIN,
   espacoCumprido,
+  IDADE_MAXIMA_NA_FILA_H,
   lerConfig,
   type ConfigDaAbordagem,
 } from "./regras";
@@ -43,9 +53,10 @@ import {
 /** Fuso de quem não declarou o seu — o mesmo padrão do resto do produto. */
 const FUSO_PADRAO = "America/Sao_Paulo";
 /** Organizações por rodada (o cron roda a cada minuto). */
-const TETO_DE_ORGANIZACOES = 200;
+const TETO_DE_ORGANIZACOES = 500;
 /** O nome do chat novo na plataforma: o escritório renomeia quando quiser. */
 const NOME_DO_CHAT_NOVO = "Contato do grupo";
+const TABELA = "abordagens_de_grupo";
 
 export interface DepsDoEnvio {
   fetch?: typeof fetch;
@@ -61,6 +72,7 @@ export interface ResumoDaRodada {
   falhas: number;
   parados: Record<string, number>;
   pulados: Record<string, number>;
+  arrumados: Record<string, number>;
 }
 
 interface LinhaDaAbordagem {
@@ -72,11 +84,70 @@ interface LinhaDaAbordagem {
   primeiro_toque_em: string | null;
 }
 
+function somar(mapa: Record<string, number>, chave: string, n = 1): void {
+  if (n > 0) mapa[chave] = (mapa[chave] ?? 0) + n;
+}
+
+/**
+ * A arrumação da organização (passo 0). Todo update filtra a organização e o
+ * estado de origem: nunca alcança linha de outra organização nem desfaz um
+ * envio que acabou de terminar.
+ */
+async function arrumar(
+  admin: SupabaseClient,
+  org: string,
+  agora: Date,
+  descartarFila: boolean,
+  resumo: ResumoDaRodada,
+): Promise<void> {
+  const presoDesde = new Date(agora.getTime() - ENVIANDO_PRESO_MIN * 60_000).toISOString();
+  const { data: presos } = await admin
+    .from(TABELA)
+    .update({
+      estado: "falhou",
+      telefone: null,
+      proximo_toque_em: null,
+      ultimo_erro: "interrompido no meio do envio; não reenviado",
+    })
+    .eq("organization_id", org)
+    .eq("estado", "enviando")
+    .lte("updated_at", presoDesde)
+    .select("id");
+  somar(resumo.arrumados, "interrompido", presos?.length ?? 0);
+
+  if (descartarFila) {
+    const { data: descartadas } = await admin
+      .from(TABELA)
+      .update({ estado: "descartada", motivo: "sem_configuracao", telefone: null, proximo_toque_em: null })
+      .eq("organization_id", org)
+      .in("estado", ["pendente", "em_sequencia"])
+      .select("id");
+    somar(resumo.arrumados, "sem_configuracao", descartadas?.length ?? 0);
+    return;
+  }
+
+  const limite = new Date(agora.getTime() - IDADE_MAXIMA_NA_FILA_H * 3_600_000).toISOString();
+  const expirar = { estado: "descartada", motivo: "expirou", telefone: null, proximo_toque_em: null };
+  const { data: velhasPendentes } = await admin
+    .from(TABELA)
+    .update(expirar)
+    .eq("organization_id", org)
+    .eq("estado", "pendente")
+    .lte("created_at", limite)
+    .select("id");
+  const { data: velhasEmSequencia } = await admin
+    .from(TABELA)
+    .update(expirar)
+    .eq("organization_id", org)
+    .eq("estado", "em_sequencia")
+    .lte("proximo_toque_em", limite)
+    .select("id");
+  somar(resumo.arrumados, "expirou", (velhasPendentes?.length ?? 0) + (velhasEmSequencia?.length ?? 0));
+}
+
 /** A pessoa escreveu para a organização depois do 1º toque? Considera o nono dígito. */
-async function respondeuDesde(admin: SupabaseClient, org: string, telefone: string, desde: string | null): Promise<boolean> {
-  const contato = await encontrarContatoPorTelefone(admin, org, `+${telefone}`);
-  if (!contato) return false;
-  const ids = await idsDoContatoEGemeos(admin, org, contato.id);
+async function respondeuDesde(admin: SupabaseClient, org: string, contatoId: string, desde: string | null): Promise<boolean> {
+  const ids = await idsDoContatoEGemeos(admin, org, contatoId);
   let q = admin
     .from("messages")
     .select("id")
@@ -92,15 +163,10 @@ async function respondeuDesde(admin: SupabaseClient, org: string, telefone: stri
 }
 
 async function devolverAFila(admin: SupabaseClient, org: string, linha: LinhaDaAbordagem): Promise<void> {
-  await admin
-    .from("abordagens_de_grupo")
-    .update({ estado: linha.estado })
-    .eq("organization_id", org)
-    .eq("id", linha.id)
-    .eq("estado", "enviando");
+  await admin.from(TABELA).update({ estado: linha.estado }).eq("organization_id", org).eq("id", linha.id).eq("estado", "enviando");
 }
 
-/** Uma organização: no máximo UM envio por rodada. */
+/** Uma organização ligada e pronta: no máximo UM envio por rodada. */
 async function rodadaDaOrganizacao(
   admin: SupabaseClient,
   org: string,
@@ -110,13 +176,15 @@ async function rodadaDaOrganizacao(
   deps: DepsDoEnvio,
   resumo: ResumoDaRodada,
 ): Promise<void> {
-  const pular = (m: string) => {
-    resumo.pulados[m] = (resumo.pulados[m] ?? 0) + 1;
-  };
-  if (!dentroDaJanela(agora, fuso, config)) return pular("fora_da_janela");
+  if (!dentroDaJanela(agora, fuso, config)) return somar(resumo.pulados, "fora_da_janela");
+
+  // Outra rodada no meio de um envio desta organização: espera. É o que segura
+  // o espaço entre envios quando duas rodadas se sobrepõem.
+  const { data: emEnvio } = await admin.from(TABELA).select("id").eq("organization_id", org).eq("estado", "enviando").limit(1);
+  if ((emEnvio ?? []).length > 0) return somar(resumo.pulados, "outra_rodada");
 
   const { data: ultimo } = await admin
-    .from("abordagens_de_grupo")
+    .from(TABELA)
     .select("ultimo_toque_em")
     .eq("organization_id", org)
     .not("ultimo_toque_em", "is", null)
@@ -124,10 +192,10 @@ async function rodadaDaOrganizacao(
     .limit(1)
     .maybeSingle();
   const ultimoEnvio = ultimo?.ultimo_toque_em ? new Date(ultimo.ultimo_toque_em as string) : null;
-  if (!espacoCumprido(agora, ultimoEnvio, config.intervalo_envios_s)) return pular("espacamento");
+  if (!espacoCumprido(agora, ultimoEnvio, config.intervalo_envios_s)) return somar(resumo.pulados, "espacamento");
 
   const { data: candidata, error: erroFila } = await admin
-    .from("abordagens_de_grupo")
+    .from(TABELA)
     .select("id, estado, toques, telefone, group_chat_id, primeiro_toque_em")
     .eq("organization_id", org)
     .in("estado", ["pendente", "em_sequencia"])
@@ -135,47 +203,47 @@ async function rodadaDaOrganizacao(
     .order("proximo_toque_em", { ascending: true })
     .limit(1)
     .maybeSingle();
-  if (erroFila) return pular("leitura_falhou");
+  if (erroFila) return somar(resumo.pulados, "leitura_falhou");
   if (!candidata) return;
   const linha = candidata as LinhaDaAbordagem;
 
   // A reivindicação: só quem trocar o estado desta linha segue.
-  const { data: reivindicada } = await admin
-    .from("abordagens_de_grupo")
+  const { data: reivindicada, error: erroReivindicar } = await admin
+    .from(TABELA)
     .update({ estado: "enviando" })
     .eq("organization_id", org)
     .eq("id", linha.id)
     .eq("estado", linha.estado)
     .select("id");
-  if (!reivindicada || reivindicada.length === 0) return pular("outra_rodada");
+  if (erroReivindicar || !reivindicada || reivindicada.length === 0) return somar(resumo.pulados, "outra_rodada");
 
   let decisao;
   try {
-    const jaEContato = linha.toques === 0 && linha.telefone
-      ? (await encontrarContatoPorTelefone(admin, org, `+${linha.telefone}`)) !== null
-      : false;
-    const respondeu = linha.toques > 0 && linha.telefone
-      ? await respondeuDesde(admin, org, linha.telefone, linha.primeiro_toque_em)
-      : false;
-    decisao = decidir(linha, { config, jaEContato, respondeu });
+    const contato = linha.telefone ? await encontrarContatoPorTelefoneComBloqueio(admin, org, `+${linha.telefone}`) : null;
+    const respondeu = linha.toques > 0 && contato ? await respondeuDesde(admin, org, contato.id, linha.primeiro_toque_em) : false;
+    decisao = decidir(linha, { config, jaEContato: contato !== null, respondeu, bloqueado: contato?.is_blocked === true });
   } catch (err) {
     await devolverAFila(admin, org, linha);
     logger.warn("abordagem-de-grupo: não consegui decidir", {
       organization_id: org,
       error: err instanceof Error ? err.message : String(err),
     });
-    return pular("leitura_falhou");
+    return somar(resumo.pulados, "leitura_falhou");
   }
 
   if (decisao.faz === "parar") {
-    await admin
-      .from("abordagens_de_grupo")
+    const { error } = await admin
+      .from(TABELA)
       .update({ estado: decisao.estado, motivo: decisao.motivo, telefone: null, proximo_toque_em: null })
       .eq("organization_id", org)
       .eq("id", linha.id)
       .eq("estado", "enviando");
-    const chave = decisao.motivo ?? decisao.estado;
-    resumo.parados[chave] = (resumo.parados[chave] ?? 0) + 1;
+    if (error) {
+      // Fica `enviando`; a arrumação da próxima rodada a leva a `falhou` sem reenviar.
+      logger.warn("abordagem-de-grupo: não gravei a parada", { organization_id: org, error: error.message });
+      return somar(resumo.pulados, "gravacao_falhou");
+    }
+    somar(resumo.parados, decisao.motivo ?? decisao.estado);
     return;
   }
 
@@ -196,7 +264,7 @@ async function rodadaDaOrganizacao(
   if (!creds) {
     await devolverAFila(admin, org, linha);
     logger.warn("abordagem-de-grupo: conexão oficial sem credencial", { organization_id: org });
-    return pular("sem_credencial");
+    return somar(resumo.pulados, "sem_credencial");
   }
 
   const telefone = linha.telefone!;
@@ -215,17 +283,18 @@ async function rodadaDaOrganizacao(
     }
   } catch (err) {
     const motivo = semDigitosLongos(err instanceof Error ? err.message : String(err)).slice(0, 300);
-    await admin
-      .from("abordagens_de_grupo")
+    const { error } = await admin
+      .from(TABELA)
       .update({ estado: "falhou", ultimo_erro: motivo, telefone: null, proximo_toque_em: null, ultimo_toque_em: agora.toISOString() })
       .eq("organization_id", org)
       .eq("id", linha.id)
       .eq("estado", "enviando");
+    if (error) logger.warn("abordagem-de-grupo: não gravei a falha", { organization_id: org, error: error.message });
     resumo.falhas += 1;
     void audit({
       action: "grupo.abordagem_falhou",
       organizationId: org,
-      resourceType: "abordagens_de_grupo",
+      resourceType: TABELA,
       resourceId: linha.id,
       metadata: { toque: decisao.toque, acao: decisao.acao, motivo },
     });
@@ -234,8 +303,8 @@ async function rodadaDaOrganizacao(
 
   const depois = depoisDoToque(decisao.toque, agora, config);
   const quando = agora.toISOString();
-  await admin
-    .from("abordagens_de_grupo")
+  const { error: erroGravar } = await admin
+    .from(TABELA)
     .update({
       estado: depois.estado,
       toques: decisao.toque,
@@ -248,50 +317,53 @@ async function rodadaDaOrganizacao(
     .eq("organization_id", org)
     .eq("id", linha.id)
     .eq("estado", "enviando");
+  // O toque SAIU mesmo se a gravação falhar: conta, audita e deixa a linha
+  // `enviando` — a arrumação a leva a `falhou` sem reenviar, e enquanto isso a
+  // organização não manda mais ninguém (o espaço entre envios não fura).
+  if (erroGravar) logger.warn("abordagem-de-grupo: toque saiu, mas não gravei", { organization_id: org, error: erroGravar.message });
   resumo.enviados += 1;
   void audit({
     action: "grupo.abordagem_enviada",
     organizationId: org,
-    resourceType: "abordagens_de_grupo",
+    resourceType: TABELA,
     resourceId: linha.id,
     // Só a forma: nada do número de quem recebeu.
     metadata: { toque: decisao.toque, acao: decisao.acao, de: config.dialogos.length },
   });
 }
 
-/** Uma rodada inteira (todas as organizações com a chave ligada). Não lança por organização. */
+/** Uma rodada inteira. Não lança por organização. */
 export async function rodadaDaAbordagem(admin: SupabaseClient, deps: DepsDoEnvio = {}): Promise<ResumoDaRodada> {
   const agora = deps.agora?.() ?? new Date();
-  const resumo: ResumoDaRodada = { organizacoes: 0, enviados: 0, falhas: 0, parados: {}, pulados: {} };
+  const resumo: ResumoDaRodada = { organizacoes: 0, enviados: 0, falhas: 0, parados: {}, pulados: {}, arrumados: {} };
 
-  const { data: configs, error } = await admin
-    .from("abordagem_grupo_config")
-    .select("*")
-    .eq("ligada", true)
-    .limit(TETO_DE_ORGANIZACOES);
+  const { data: configs, error } = await admin.from("abordagem_grupo_config").select("*").limit(TETO_DE_ORGANIZACOES);
   if (error) throw new Error(`abordagem_config_leitura: ${error.message}`);
   if (!configs || configs.length === 0) return resumo;
 
   const paradas = new Set(await idsDeOrgsParadas(admin));
-  const orgs = configs.map((c) => c.organization_id as string).filter((o) => !paradas.has(o));
-  if (orgs.length === 0) return resumo;
+  const orgs = configs.map((c) => c.organization_id as string);
   const { data: organizacoes } = await admin.from("organizations").select("id, timezone").in("id", orgs);
-  const fusoDe = new Map(((organizacoes ?? []) as Array<{ id: string; timezone: string | null }>).map((o) => [o.id, o.timezone ?? FUSO_PADRAO]));
+  const fusoDe = new Map(
+    ((organizacoes ?? []) as Array<{ id: string; timezone: string | null }>).map((o) => [o.id, o.timezone ?? FUSO_PADRAO]),
+  );
 
   for (const linha of configs) {
     const org = linha.organization_id as string;
-    if (paradas.has(org)) continue;
     const config = lerConfig(linha);
-    if (!configPronta(config)) continue;
-    resumo.organizacoes += 1;
+    const pronta = configPronta(config);
     try {
+      // Organização parada: só a arrumação por idade (a fila volta a andar se ela voltar logo).
+      await arrumar(admin, org, agora, !pronta, resumo);
+      if (!pronta || paradas.has(org)) continue;
+      resumo.organizacoes += 1;
       await rodadaDaOrganizacao(admin, org, fusoDe.get(org) ?? FUSO_PADRAO, config, agora, deps, resumo);
     } catch (err) {
       logger.warn("abordagem-de-grupo: rodada da organização falhou", {
         organization_id: org,
         error: err instanceof Error ? err.message : String(err),
       });
-      resumo.pulados.erro = (resumo.pulados.erro ?? 0) + 1;
+      somar(resumo.pulados, "erro");
     }
   }
   return resumo;

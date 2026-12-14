@@ -235,7 +235,7 @@ export function AbordagemDoGrupo() {
           <Input
             id="abordagem-espaco"
             type="number"
-            min={60}
+            min={120}
             max={3600}
             value={c.intervalo_envios_s}
             onChange={(e) => mudar({ intervalo_envios_s: Number(e.target.value) })}
@@ -259,7 +259,7 @@ export function AbordagemDoGrupo() {
         <textarea
           id="abordagem-ignorados"
           className="min-h-20 w-full rounded-md border bg-background px-2 py-1 text-sm"
-          placeholder={t("Um por linha, com DDI e DDD (ex.: 5531999990000)")}
+          placeholder={t("Um por linha, com DDD (ex.: 31999990000)")}
           value={ignoradosTexto}
           onChange={(e) => setIgnoradosTexto(e.target.value)}
         />

@@ -2,8 +2,8 @@
  * GET/POST /api/v1/cron/abordagem-de-grupo — a abordagem de quem entrou num
  * grupo observado (PC-076), a cada minuto (`docker/scheduler/entrypoint.sh`).
  *
- * A regra mora em `lib/abordagem-de-grupo/regras.ts` e a parte com banco e rede
- * em `lib/abordagem-de-grupo/envio.ts`. Esta rota só autoriza e chama:
+ * A regra mora em `lib/channels/abordagem-de-grupo/regras.ts` e a parte com banco e rede
+ * em `lib/channels/abordagem-de-grupo/envio.ts`. Esta rota só autoriza e chama:
  *
  *  - só organização ATIVA com a chave ligada e a configuração pronta entra;
  *  - no máximo UMA pessoa por organização por rodada, dentro da janela dela e
@@ -16,7 +16,7 @@ import { randomUUID } from "node:crypto";
 
 import type { NextRequest } from "next/server";
 
-import { rodadaDaAbordagem } from "@/lib/abordagem-de-grupo/envio";
+import { rodadaDaAbordagem } from "@/lib/channels/abordagem-de-grupo/envio";
 import { fail, ok } from "@/lib/api/wrappers";
 import { autorizaCron } from "@/lib/auth/cron-auth";
 import { logger } from "@/lib/logger";

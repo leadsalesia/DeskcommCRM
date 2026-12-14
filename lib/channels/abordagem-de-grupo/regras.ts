@@ -16,7 +16,7 @@
  *
  * Quem chama (`entrada.ts`, `envio.ts`) faz o banco e a rede.
  */
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 
 import { z } from "zod";
 
@@ -46,11 +46,22 @@ export const MOTIVOS = [
   "grupo_fora_da_lista",
   "sem_configuracao",
   "sem_credencial",
+  "bloqueado",
+  "expirou",
 ] as const;
 export type MotivoDaParada = (typeof MOTIVOS)[number];
 
 /** Estados em que a sequência ainda anda (e o telefone ainda é guardado). */
 export const ESTADOS_EM_ANDAMENTO: readonly EstadoDaAbordagem[] = ["pendente", "enviando", "em_sequencia"];
+
+/**
+ * Quanto tempo uma pessoa pode esperar o próximo toque antes de sair da fila
+ * (`expirou`). Cobre a organização suspensa, a chave esquecida e a fila que não
+ * anda: o número de quem entrou num grupo não fica guardado sem uso.
+ */
+export const IDADE_MAXIMA_NA_FILA_H = 72;
+/** Linha `enviando` mais velha que isto foi interrompida no meio: vira `falhou`, sem reenvio. */
+export const ENVIANDO_PRESO_MIN = 10;
 
 export const configSchema = z.strictObject({
   ligada: z.boolean(),
@@ -60,7 +71,7 @@ export const configSchema = z.strictObject({
   janela_inicio: z.number().int().min(0).max(23),
   janela_fim: z.number().int().min(1).max(24),
   dias: z.array(z.number().int().min(0).max(6)).min(1).max(7),
-  intervalo_envios_s: z.number().int().min(60).max(3600),
+  intervalo_envios_s: z.number().int().min(120).max(3600),
   intervalo_toques_h: z.number().int().min(12).max(168),
   numeros_ignorados: z.array(z.string().trim().regex(SO_DIGITOS)).max(MAX_IGNORADOS),
 });
@@ -158,19 +169,29 @@ export function lerMovimento(payload: unknown): MovimentoNoGrupo | null {
   return { tipo, grupo, telefones: [...telefones], semTelefone };
 }
 
+/** Forma canônica, só dígitos: celular BR com o nono dígito; o resto como veio. */
+export function telefoneCanonico(digitos: string): string {
+  return canonicalPhoneBR(`+${digitos.replace(/\D/g, "")}`).replace(/\D/g, "");
+}
+
 /**
- * A chave que impede a segunda abordagem: sha-256 da forma canônica (celular
- * BR com o nono dígito). O mesmo número com ou sem o 9 dá o mesmo hash.
+ * A chave que impede a segunda abordagem: HMAC-SHA-256 da forma canônica
+ * (celular BR com o nono dígito), com uma chave derivada do segredo do
+ * servidor. O mesmo número com ou sem o 9 dá o mesmo valor. SHA-256 puro seria
+ * revertido por força bruta (o espaço de celulares é pequeno); com a chave do
+ * servidor, quem lê o banco sem o servidor não volta ao número. Ainda assim é
+ * dado PSEUDONIMIZADO, não anônimo.
  */
-export function hashDoTelefone(digitos: string): string {
-  const canonico = canonicalPhoneBR(`+${digitos.replace(/\D/g, "")}`).replace(/\D/g, "");
-  return createHash("sha256").update(canonico).digest("hex");
+export function hashDoTelefone(digitos: string, segredo: string): string {
+  if (!segredo) throw new Error("abordagem_sem_segredo");
+  const chave = createHash("sha256").update(`abordagem-de-grupo:v1:${segredo}`).digest();
+  return createHmac("sha256", chave).update(telefoneCanonico(digitos)).digest("hex");
 }
 
 /** O número está na lista de ignorados (equipe, administradores)? Considera o nono dígito. */
 export function numeroIgnorado(digitos: string, ignorados: readonly string[]): boolean {
-  const alvo = hashDoTelefone(digitos);
-  return ignorados.some((n) => hashDoTelefone(n) === alvo);
+  const alvo = telefoneCanonico(digitos);
+  return ignorados.some((n) => telefoneCanonico(n) === alvo);
 }
 
 // ─── A janela ───────────────────────────────────────────────────────────────
@@ -209,6 +230,8 @@ export interface ContextoDaLinha {
   jaEContato: boolean;
   /** A pessoa escreveu depois do 1º toque. */
   respondeu: boolean;
+  /** O contato está bloqueado ou pediu para parar (vale em todo toque). */
+  bloqueado: boolean;
 }
 
 export type Decisao =
@@ -217,12 +240,14 @@ export type Decisao =
 
 /**
  * O que fazer com a linha que chegou a vez. A ordem das perguntas importa:
- * respondeu vence tudo (a IA já está na conversa); antes do 1º toque, quem já
- * é contato ou está na lista de ignorados nunca recebe nada.
+ * respondeu vence tudo (a IA já está na conversa); bloqueado (ou pediu para
+ * parar) não recebe mais nada em toque nenhum; antes do 1º toque, quem já é
+ * contato ou está na lista de ignorados nunca recebe nada.
  */
 export function decidir(linha: LinhaDaFila, ctx: ContextoDaLinha): Decisao {
   const { config } = ctx;
   if (linha.toques > 0 && ctx.respondeu) return { faz: "parar", estado: "respondeu", motivo: null };
+  if (ctx.bloqueado) return { faz: "parar", estado: "descartada", motivo: "bloqueado" };
   // Linha em andamento sempre tem o número (CHECK da 9049); sem ele não há a quem mandar.
   if (!linha.telefone || !SO_DIGITOS.test(linha.telefone)) {
     return { faz: "parar", estado: "descartada", motivo: null };

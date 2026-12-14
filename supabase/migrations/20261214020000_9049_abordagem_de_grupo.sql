@@ -1,4 +1,4 @@
--- manifest: PC-076 — quem entra num grupo observado recebe, pelo número oficial da plataforma de atendimento, uma sequência de até 5 diálogos (um por toque, espaçados), que para quando a pessoa responde: `abordagem_grupo_config` (chave por organização, desligada; conexão oficial, diálogos, grupos observados, janela, espaçamento, números ignorados) e `abordagens_de_grupo` (uma linha por pessoa e organização; o telefone some quando a sequência termina e fica só o hash para nunca abordar duas vezes). As duas só do servidor (RLS sem policy, sem grant a anon/authenticated)
+-- manifest: PC-076 — quem entra num grupo observado recebe, pelo número oficial da plataforma de atendimento, uma sequência de até 5 diálogos (um por toque, espaçados), que para quando a pessoa responde: `abordagem_grupo_config` (chave por organização, desligada; conexão oficial, diálogos, grupos observados, janela, espaçamento, números ignorados) e `abordagens_de_grupo` (uma linha por pessoa e organização; o telefone some quando a sequência termina e fica só o HMAC dele (pseudônimo, chave do servidor) para nunca abordar duas vezes). As duas só do servidor (RLS sem policy, sem grant a anon/authenticated)
 -- 9049: abordagem de quem entra no grupo (PC-076).
 --
 -- ─── O caminho ──────────────────────────────────────────────────────────────
@@ -16,8 +16,8 @@
 --   * `abordagem_grupo_config`: a chave (desligada) e o resto da configuração.
 --     Os grupos são REFERÊNCIA (o chat id do WhatsApp); o nome vem do número na
 --     hora de mostrar.
---   * `abordagens_de_grupo`: o estado de cada pessoa. `telefone_hash` (sha-256
---     da forma canônica) é o que impede a segunda abordagem; `telefone` existe
+--   * `abordagens_de_grupo`: o estado de cada pessoa. `telefone_hash` (HMAC-SHA-256
+--     da forma canônica, com chave do servidor) é o que impede a segunda abordagem; `telefone` existe
 --     só enquanto a sequência anda e é apagado quando ela termina (LGPD: o
 --     número de quem entrou num grupo não fica guardado sem uso).
 --
@@ -44,7 +44,7 @@ create table if not exists public.abordagem_grupo_config (
   dias                   smallint[] not null default '{1,2,3,4,5,6}'
                          check (cardinality(dias) between 1 and 7 and dias <@ array[0,1,2,3,4,5,6]::smallint[]),
   -- Espaço mínimo entre dois envios da organização, e entre dois toques da mesma pessoa.
-  intervalo_envios_s     integer not null default 120 check (intervalo_envios_s between 60 and 3600),
+  intervalo_envios_s     integer not null default 120 check (intervalo_envios_s between 120 and 3600),
   intervalo_toques_h     integer not null default 24  check (intervalo_toques_h between 12 and 168),
   -- Números que nunca são abordados (equipe, administradores do grupo), só dígitos.
   numeros_ignorados      text[] not null default '{}'
@@ -60,7 +60,9 @@ comment on table public.abordagem_grupo_config is
 create table if not exists public.abordagens_de_grupo (
   id                  uuid primary key default gen_random_uuid(),
   organization_id     uuid not null references public.organizations(id) on delete cascade,
-  -- sha-256 (hex) da forma canônica do telefone: impede a segunda abordagem.
+  -- HMAC-SHA-256 (hex) da forma canônica do telefone, com chave do servidor:
+  -- impede a segunda abordagem. É dado pseudonimizado (não reversível sem a
+  -- chave), não anônimo.
   telefone_hash       text not null check (telefone_hash ~ '^[0-9a-f]{64}$'),
   -- Só enquanto a sequência anda; apagado quando ela termina.
   telefone            text check (telefone is null or telefone ~ '^[0-9]{10,15}$'),
@@ -70,7 +72,7 @@ create table if not exists public.abordagens_de_grupo (
                       check (estado in ('pendente', 'enviando', 'em_sequencia', 'respondeu', 'concluida', 'descartada', 'falhou')),
   motivo              text check (motivo is null or motivo in (
                         'ja_e_contato', 'numero_ignorado', 'saiu_do_grupo', 'grupo_fora_da_lista',
-                        'sem_configuracao', 'sem_credencial')),
+                        'sem_configuracao', 'sem_credencial', 'bloqueado', 'expirou')),
   toques              smallint not null default 0 check (toques between 0 and 5),
   proximo_toque_em    timestamptz,
   primeiro_toque_em   timestamptz,
