@@ -6077,7 +6077,9 @@ async function executarTurnoDoAgente(
     // subida — o cliente nunca recebe duas respostas.
     let situacaoDoPadrao: string | null = null;
     let turnoPeloPadrao: ResultadoDoTurnoPorPadrao | null = null;
-    if (!preview && liveJob().kind === 'inbound_turn') {
+    // O turno da passagem entre agentes também é `inbound_turn`, mas não é
+    // mensagem nova do cliente: fica sempre com o modelo do agente.
+    if (!preview && liveJob().kind === 'inbound_turn' && input.turnoDaPassagem !== true) {
       // A rajada inteira (o trecho de entradas depois da última saída), não só a
       // 1ª mensagem do job: "oi" + pergunta longa não é "só oi", e áudio no meio
       // da rajada é mídia.

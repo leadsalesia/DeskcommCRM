@@ -73,3 +73,18 @@ describe("a subida do padrão devolve os contadores do turno", () => {
     expect(FONTE).toContain("    const turn = turnoPeloPadrao ?? await runModelCall(");
   });
 });
+
+describe("a tentativa do padrão usa o mesmo teto de tempo do agente", () => {
+  it("o disjuntor da tentativa recebe umaTentativa com ferramentaTempoMaximoMs", () => {
+    const bloco = blocoEntre("ferramentasDoAgente: wrapToolsWithBreaker(", "podeSubir:");
+    expect(bloco).toMatch(/umaTentativa:/);
+    expect(bloco).toMatch(/tempoMaximoMs: deps\.knobs\.ferramentaTempoMaximoMs/);
+  });
+
+  it("o turno da passagem entre agentes nunca entra em padrão", () => {
+    expect(FONTE).toMatch(
+      /if \(!preview && liveJob\(\)\.kind === 'inbound_turn' && input\.turnoDaPassagem !== true\) \{\n\s*\/\/ A rajada inteira/,
+    );
+  });
+});
+
