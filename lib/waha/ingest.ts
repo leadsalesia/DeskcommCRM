@@ -42,6 +42,7 @@ import type { createAdminClient } from "@/lib/supabase/admin";
 import { ackToStatus } from "@/lib/types/messaging";
 import type { WahaEnvelope, WahaPayload } from "@/lib/waha/envelope";
 import { bareWaMessageId, chatIdFromWaMessageId, wahaEchoExternalIds } from "@/lib/waha/message-id";
+import { registrarMovimentoNoGrupo } from "@/lib/abordagem-de-grupo/entrada";
 import { logger } from "@/lib/logger";
 import { numeroJaAquecido } from "@/lib/ai/pacing-knobs";
 import { nomeDeArquivoLimpo } from "@/lib/messaging/media/nome-de-arquivo";
@@ -1975,5 +1976,10 @@ export async function dispatchWahaEvent(
     await handleReaction(admin, session, payload);
   } else if (eventType === "session.status" || eventType === "state.change") {
     await handleSessionStatus(admin, session, payload);
+  } else if (eventType === "group.v2.participants") {
+    // PC-076: entrada/saída de grupo. Só escreve com a chave da abordagem
+    // ligada E o grupo na lista da organização desta sessão; fora disso o
+    // aviso fica só no arquivo de webhooks. Nunca lança.
+    await registrarMovimentoNoGrupo(admin, session, payload);
   }
 }

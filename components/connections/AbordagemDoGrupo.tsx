@@ -1,0 +1,302 @@
+"use client";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+
+import { showApiError } from "@/components/feedback/ApiErrorToast";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useT } from "@/hooks/i18n/useT";
+import { apiClient } from "@/lib/api/client";
+
+/**
+ * PC-076 — Abordar quem entra nos grupos, no canal de atendimento externo.
+ *
+ * Um número da empresa conectado por QR só OBSERVA os grupos escolhidos aqui.
+ * Quem entra recebe, pela conexão OFICIAL, os diálogos da plataforma na ordem
+ * (cada um manda um modelo aprovado da Meta), um por toque, até responder. Quem
+ * responde segue com a IA pela entrada normal do canal. Desligada de fábrica.
+ * A tela mostra só configuração e contagens: nenhum número de quem entrou.
+ */
+const ROTA = "/api/v1/channels/atendimento-externo/abordagem-de-grupo";
+
+interface Config {
+  ligada: boolean;
+  conexao_oficial_id: string | null;
+  dialogos: string[];
+  grupos: string[];
+  janela_inicio: number;
+  janela_fim: number;
+  dias: number[];
+  intervalo_envios_s: number;
+  intervalo_toques_h: number;
+  numeros_ignorados: string[];
+}
+interface Estado {
+  config: Config;
+  conexoes_oficiais: { id: string; nome: string | null }[];
+  numeros_de_qr: { id: string; nome: string | null; status: string | null }[];
+  grupos_vistos: { chat_id: string; nome: string | null; numero: string | null }[];
+  contagens: Record<string, number>;
+}
+
+const ID_DE_DIALOGO = /^[0-9a-f]{24}$/;
+
+export function AbordagemDoGrupo() {
+  const t = useT();
+  const [estado, setEstado] = useState<Estado | null>(null);
+  const [leituraFalhou, setLeituraFalhou] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  // Os campos de texto ficam como o usuário digitou até salvar.
+  const [dialogosTexto, setDialogosTexto] = useState<string[]>(["", "", ""]);
+  const [ignoradosTexto, setIgnoradosTexto] = useState("");
+
+  useEffect(() => {
+    let vivo = true;
+    apiClient
+      .get<{ data: Estado }>(ROTA)
+      .then(({ data }) => {
+        if (!vivo) return;
+        setEstado(data);
+        const d = [...data.config.dialogos];
+        while (d.length < 3) d.push("");
+        setDialogosTexto(d);
+        setIgnoradosTexto(data.config.numeros_ignorados.join("\n"));
+      })
+      .catch(() => {
+        if (vivo) setLeituraFalhou(true);
+      });
+    return () => {
+      vivo = false;
+    };
+  }, []);
+
+  if (leituraFalhou) {
+    return (
+      <Card className="p-4 text-sm text-muted-foreground" data-testid="abordagem-do-grupo">
+        {t("Não foi possível ler a abordagem de quem entra nos grupos. Recarregue a tela.")}
+      </Card>
+    );
+  }
+  if (!estado) return null;
+  const c = estado.config;
+  const mudar = (parte: Partial<Config>) => setEstado({ ...estado, config: { ...c, ...parte } });
+
+  const dialogos = dialogosTexto.map((d) => d.trim()).filter((d) => d !== "");
+  const dialogoInvalido = dialogos.some((d) => !ID_DE_DIALOGO.test(d));
+  const ignorados = ignoradosTexto
+    .split(/[\s,;]+/)
+    .map((n) => n.replace(/\D/g, ""))
+    .filter((n) => n !== "");
+
+  // Grupo escolhido que o número não mostra agora continua na lista (e pode sair).
+  const gruposNaTela = [
+    ...estado.grupos_vistos,
+    ...c.grupos
+      .filter((g) => !estado.grupos_vistos.some((v) => v.chat_id === g))
+      .map((g) => ({ chat_id: g, nome: null, numero: null })),
+  ];
+
+  const DIAS = [t("Dom"), t("Seg"), t("Ter"), t("Qua"), t("Qui"), t("Sex"), t("Sáb")];
+
+  async function salvar() {
+    setSalvando(true);
+    try {
+      await apiClient.put(ROTA, { ...c, dialogos, numeros_ignorados: ignorados });
+      toast.success(t("Abordagem de grupo salva."));
+    } catch (e) {
+      showApiError(e);
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  const n = estado.contagens;
+  const qrConectado = estado.numeros_de_qr.some((q) => q.status === "WORKING");
+
+  return (
+    <Card className="flex flex-col gap-4 p-4" data-testid="abordagem-do-grupo">
+      <div>
+        <h3 className="text-sm font-semibold">{t("Abordar quem entra nos grupos")}</h3>
+        <p className="text-xs text-muted-foreground">
+          {t("Um número da empresa conectado por QR só observa os grupos marcados abaixo. Quem entra recebe, pela conexão oficial, os diálogos da plataforma na ordem (cada diálogo manda um modelo aprovado da Meta), um por toque, até responder. Quem responde segue com a IA. Nada sai pelo número de QR.")}
+        </p>
+      </div>
+
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={c.ligada} onChange={(e) => mudar({ ligada: e.target.checked })} />
+        {t("Ligar a abordagem de quem entra nos grupos")}
+      </label>
+
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="abordagem-conexao">{t("Conexão oficial por onde a mensagem sai")}</Label>
+        <select
+          id="abordagem-conexao"
+          className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+          value={c.conexao_oficial_id ?? ""}
+          onChange={(e) => mudar({ conexao_oficial_id: e.target.value === "" ? null : e.target.value })}
+        >
+          <option value="">{t("Escolha a conexão")}</option>
+          {estado.conexoes_oficiais.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.nome ?? x.id}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <Label>{t("Diálogos da plataforma, na ordem dos toques")}</Label>
+        {dialogosTexto.map((d, i) => (
+          <Input
+            key={i}
+            aria-label={t("Id do diálogo do toque")}
+            placeholder={i === 0 ? t("1º toque: id do diálogo (24 letras e números)") : t("Toque seguinte (opcional)")}
+            value={d}
+            onChange={(e) => setDialogosTexto(dialogosTexto.map((x, j) => (j === i ? e.target.value : x)))}
+          />
+        ))}
+        {dialogosTexto.length < 5 && (
+          <div>
+            <Button variant="outline" size="sm" onClick={() => setDialogosTexto([...dialogosTexto, ""])}>
+              {t("Adicionar toque")}
+            </Button>
+          </div>
+        )}
+        <p className="text-xs text-muted-foreground">
+          {dialogoInvalido
+            ? t("Um dos ids não tem o formato do diálogo da plataforma (24 letras de a a f e números).")
+            : t("O id aparece no endereço da tela do diálogo na plataforma. Cada diálogo manda o modelo do toque e deixa o chat pronto para a resposta ir à IA.")}
+        </p>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <Label>{t("Grupos observados")}</Label>
+        {!qrConectado && (
+          <p className="text-xs text-muted-foreground" role="status">
+            {t("Nenhum número de QR desta empresa está conectado: conecte um número que esteja nos grupos para vê-los aqui.")}
+          </p>
+        )}
+        {gruposNaTela.map((g) => (
+          <label key={g.chat_id} className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={c.grupos.includes(g.chat_id)}
+              onChange={(e) =>
+                mudar({ grupos: e.target.checked ? [...c.grupos, g.chat_id] : c.grupos.filter((x) => x !== g.chat_id) })
+              }
+            />
+            <span>{g.nome ?? t("Grupo que o número não mostra agora")}</span>
+          </label>
+        ))}
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="abordagem-inicio">{t("Horário: das (hora)")}</Label>
+          <Input
+            id="abordagem-inicio"
+            type="number"
+            min={0}
+            max={23}
+            value={c.janela_inicio}
+            onChange={(e) => mudar({ janela_inicio: Number(e.target.value) })}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="abordagem-fim">{t("até as (hora)")}</Label>
+          <Input
+            id="abordagem-fim"
+            type="number"
+            min={1}
+            max={24}
+            value={c.janela_fim}
+            onChange={(e) => mudar({ janela_fim: Number(e.target.value) })}
+          />
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-3">
+        {DIAS.map((rotulo, dia) => (
+          <label key={dia} className="flex items-center gap-1 text-xs">
+            <input
+              type="checkbox"
+              checked={c.dias.includes(dia)}
+              onChange={(e) => mudar({ dias: e.target.checked ? [...c.dias, dia] : c.dias.filter((x) => x !== dia) })}
+            />
+            {rotulo}
+          </label>
+        ))}
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="abordagem-espaco">{t("Espaço entre dois envios (segundos)")}</Label>
+          <Input
+            id="abordagem-espaco"
+            type="number"
+            min={60}
+            max={3600}
+            value={c.intervalo_envios_s}
+            onChange={(e) => mudar({ intervalo_envios_s: Number(e.target.value) })}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="abordagem-toques">{t("Espaço entre um toque e o seguinte (horas)")}</Label>
+          <Input
+            id="abordagem-toques"
+            type="number"
+            min={12}
+            max={168}
+            value={c.intervalo_toques_h}
+            onChange={(e) => mudar({ intervalo_toques_h: Number(e.target.value) })}
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="abordagem-ignorados">{t("Números que nunca recebem (equipe e administradores do grupo)")}</Label>
+        <textarea
+          id="abordagem-ignorados"
+          className="min-h-20 w-full rounded-md border bg-background px-2 py-1 text-sm"
+          placeholder={t("Um por linha, com DDI e DDD (ex.: 5531999990000)")}
+          value={ignoradosTexto}
+          onChange={(e) => setIgnoradosTexto(e.target.value)}
+        />
+      </div>
+
+      <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4" data-testid="abordagem-contagens">
+        <div>
+          <dt className="text-muted-foreground">{t("Na fila")}</dt>
+          <dd className="font-semibold">{(n.pendente ?? 0) + (n.enviando ?? 0)}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">{t("Em sequência")}</dt>
+          <dd className="font-semibold">{n.em_sequencia ?? 0}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">{t("Responderam")}</dt>
+          <dd className="font-semibold">{n.respondeu ?? 0}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">{t("Sequência completa")}</dt>
+          <dd className="font-semibold">{n.concluida ?? 0}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">{t("Não abordados")}</dt>
+          <dd className="font-semibold">{n.descartada ?? 0}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">{t("Falharam")}</dt>
+          <dd className="font-semibold">{n.falhou ?? 0}</dd>
+        </div>
+      </dl>
+
+      <div>
+        <Button onClick={salvar} disabled={salvando || dialogoInvalido}>
+          {salvando ? t("Salvando…") : t("Salvar abordagem")}
+        </Button>
+      </div>
+    </Card>
+  );
+}

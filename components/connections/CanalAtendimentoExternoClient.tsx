@@ -13,6 +13,7 @@ import { copyToClipboard } from "@/lib/clipboard";
 import { nomeDoCanal } from "@/lib/channels/estado";
 import { useT } from "@/hooks/i18n/useT";
 import { ChannelAiAccess } from "./ChannelAiAccess";
+import { AbordagemDoGrupo } from "./AbordagemDoGrupo";
 import { EnquetesDoGrupo } from "./EnquetesDoGrupo";
 import { FunilDoNumero } from "./FunilDoNumero";
 import { RenomearConexao } from "./RenomearConexao";
@@ -168,6 +169,9 @@ export function CanalAtendimentoExternoClient() {
 
       {/* PC-050: enquetes do grupo (desligadas de fábrica). Uma por empresa. */}
       {conexoes.length > 0 && <EnquetesDoGrupo />}
+
+      {/* PC-076: abordar quem entra nos grupos (desligada de fábrica). Uma por empresa. */}
+      {conexoes.length > 0 && <AbordagemDoGrupo />}
     </div>
   );
 }

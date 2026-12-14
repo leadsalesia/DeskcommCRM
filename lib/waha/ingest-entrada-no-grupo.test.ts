@@ -12,9 +12,10 @@ import { dispatchWahaEvent } from "@/lib/waha/ingest";
  *
  * O que este arquivo garante: (1) o corpo, no formato documentado pelo WAHA,
  * passa pelos dois estágios do contrato — recusá-lo devolveria 400 e o evento
- * nunca chegaria ao arquivo; (2) o roteador do ingest não escreve NADA por
- * causa dele. Ninguém vira contato, lead ou conversa por ter entrado num grupo
- * enquanto não houver decisão de produto sobre isso.
+ * nunca chegaria ao arquivo; (2) sem a chave da abordagem de grupo (PC-076,
+ * desligada de fábrica), o roteador do ingest não escreve NADA por causa dele.
+ * Ninguém vira contato, lead ou conversa por ter entrado num grupo; com a
+ * chave, o aviso vira uma linha da fila da abordagem (lib/abordagem-de-grupo).
  */
 
 const CORPO = {
@@ -66,7 +67,7 @@ describe("aviso de entrada no grupo (group.v2.participants)", () => {
     expect(conferido.ok).toBe(true);
   });
 
-  it("o roteador do ingest não toca no banco", async () => {
+  it("sem a chave da abordagem (PC-076), o roteador só LÊ a configuração e não escreve nada", async () => {
     const lido = lerRoteamentoWaha(JSON.stringify(CORPO));
     if (!lido.ok) throw new Error("estágio 1 recusou");
     const conferido = conferirContratoWaha(lido.envelope);
@@ -78,6 +79,8 @@ describe("aviso de entrada no grupo (group.v2.participants)", () => {
       conferido.envelope,
       "req-1",
     );
-    expect(b.toques).toEqual([]);
+    // A única leitura é a configuração da organização DESTA sessão.
+    expect(b.toques.filter((t) => t.startsWith("from:"))).toEqual(["from:abordagem_grupo_config"]);
+    expect(b.toques.some((t) => ["insert", "update", "upsert", "delete"].includes(t) || t.startsWith("rpc:"))).toBe(false);
   });
 });
