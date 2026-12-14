@@ -195,6 +195,8 @@ export type ResultadoDaConsulta =
        * recorte e a organização tem a leitura curta ligada. Ausente = sem recorte.
        */
       fimDaJanelaLida?: Date;
+      /** O último dia civil lido (YYYY-MM-DD, no fuso da ORGANIZAÇÃO, o mesmo da janela). */
+      ultimoDiaLido?: string;
     }
   | {
       ok: false;
@@ -496,24 +498,16 @@ async function horariosDoDono(
       }));
     } catch { /* leitura incerta não afirma cobertura */ }
   }
-  // PC-079 — a IA só recebe o que a leitura curta cobriu. A chave é lida aqui,
-  // e erro ao ler vale como desligada (o comportamento de sempre).
+  // PC-079 — a IA só recebe o que a leitura curta cobriu de fato.
   let fimDaJanelaLida: Date | undefined;
+  let ultimoDiaLido: string | undefined;
   let slotsEntregues = slots;
   if (params.recortarNaJanelaLida) {
-    const { data: orgDaJanela, error: erroDaJanela } = await supabase
-      .from("organizations")
-      .select("settings, timezone")
-      .eq("id", organizationId)
-      .maybeSingle();
-    const dias = erroDaJanela ? null : diasUteisDaJanela(orgDaJanela?.settings);
-    if (dias !== null) {
-      fimDaJanelaLida = fimDaJanelaDeDiasUteis(
-        params.agora,
-        dias,
-        fusoUtilizavel(orgDaJanela?.timezone as string | null | undefined),
-      );
-      const limite = fimDaJanelaLida.getTime();
+    const janela = await janelaLidaParaAIa(supabase, organizationId, params.agora);
+    if (janela) {
+      fimDaJanelaLida = janela.fim;
+      ultimoDiaLido = janela.ultimoDia;
+      const limite = janela.fim.getTime();
       slotsEntregues = slots.filter((s) => s.fim.getTime() <= limite);
     }
   }
@@ -522,7 +516,7 @@ async function horariosDoDono(
     donoId,
     googleCoberturaParcial,
     slots: slotsEntregues,
-    ...(fimDaJanelaLida ? { fimDaJanelaLida } : {}),
+    ...(fimDaJanelaLida && ultimoDiaLido ? { fimDaJanelaLida, ultimoDiaLido } : {}),
     ...(revezamento ? { revezamento } : {}),
     fusoDaRegra: leitura.jornada.timezone,
     publicouHorarios: leitura.publicouHorarios,
@@ -1449,4 +1443,68 @@ export async function listaTiposDeAtendimento(
           : Number(t.default_price_cents),
     })),
   };
+}
+
+
+/**
+ * PC-079 — até onde a IA pode oferecer, marcar e remarcar quando a organização
+ * tem a leitura curta da agenda do Google ligada. `null` = chave desligada (ou
+ * ilegível): nada é recortado, o comportamento de sempre.
+ *
+ * O fim é o MENOR entre:
+ *   - a conta dos dias úteis (o que a leitura DEVERIA cobrir hoje), e
+ *   - o fim da cobertura que cada agenda do Google que conta para conflito
+ *     REALMENTE concluiu (`sync_coverage.window_end`).
+ * Sem o segundo, na virada do dia ou com a releitura falhando a IA ofereceria
+ * um dia que o Google nunca leu — e o cache depois da janela é apagado, então
+ * esse dia pareceria livre. Agenda que conta e nunca concluiu leitura = nada
+ * a oferecer (fim = agora). Organização sem Google: vale a conta.
+ *
+ * Erro de leitura da cobertura vale como "nada lido" (fim = agora): é a borda
+ * segura, e a IA passa para a equipe em vez de marcar no escuro.
+ */
+export async function janelaLidaParaAIa(
+  supabase: SupabaseClient,
+  organizationId: string,
+  agora: Date,
+): Promise<{ fim: Date; ultimoDia: string } | null> {
+  const { data: org, error: erroDaOrg } = await supabase
+    .from("organizations")
+    .select("settings, timezone")
+    .eq("id", organizationId)
+    .maybeSingle();
+  if (erroDaOrg) return null;
+  const dias = diasUteisDaJanela(org?.settings);
+  if (dias === null) return null;
+  const fuso = fusoUtilizavel(org?.timezone as string | null | undefined);
+  let fim = fimDaJanelaDeDiasUteis(agora, dias, fuso).getTime();
+
+  const { data: conexoes, error: erroConexoes } = await supabase
+    .from("calendar_connections")
+    .select("id")
+    .eq("organization_id", organizationId)
+    .eq("status", "healthy");
+  const ids = (conexoes ?? []).map((c) => String((c as { id: unknown }).id));
+  if (erroConexoes) {
+    fim = agora.getTime();
+  } else if (ids.length > 0) {
+    const { data: agendas, error: erroAgendas } = await supabase
+      .from("calendar_connection_calendars")
+      .select("sync_coverage")
+      .eq("organization_id", organizationId)
+      .eq("counts_for_conflicts", true)
+      .eq("available", true)
+      .in("connection_id", ids);
+    if (erroAgendas) {
+      fim = agora.getTime();
+    } else {
+      for (const agenda of agendas ?? []) {
+        const cobertura = (agenda as { sync_coverage?: { window_end?: unknown } | null }).sync_coverage;
+        const fimLido = typeof cobertura?.window_end === "string" ? Date.parse(cobertura.window_end) : NaN;
+        fim = Math.min(fim, Number.isFinite(fimLido) ? fimLido : agora.getTime());
+      }
+    }
+  }
+  const fimDate = new Date(Math.max(fim, agora.getTime()));
+  return { fim: fimDate, ultimoDia: diaLocalISO(new Date(fimDate.getTime() - 60_000), fuso) };
 }

@@ -36,7 +36,14 @@ vi.mock("@/app/api/v1/agenda/agendamentos/_handler", () => ({
 
 vi.mock("@/lib/agenda/consulta", async (original) => {
   const real = await original<typeof AgendaConsulta>();
-  return { ...real, horariosLivresDaOrg: vi.fn(), listaAgendamentos: vi.fn(), idDoTipoPorSlug: vi.fn() };
+  return {
+    ...real,
+    horariosLivresDaOrg: vi.fn(),
+    listaAgendamentos: vi.fn(),
+    idDoTipoPorSlug: vi.fn(),
+    // PC-079: leitura curta desligada (o comportamento de sempre) salvo onde o caso liga.
+    janelaLidaParaAIa: vi.fn(async () => null),
+  };
 });
 
 const { horariosLivresDaOrg, idDoTipoPorSlug } = await import("@/lib/agenda/consulta");

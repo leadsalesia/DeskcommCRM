@@ -22,6 +22,7 @@ import { z } from "zod";
 import {
   horariosLivresDaOrg,
   idDoTipoPorSlug,
+  janelaLidaParaAIa,
   listaAgendamentos,
   listaTiposDeAtendimento,
   MAXIMO_DE_DIAS,
@@ -301,15 +302,31 @@ function payloadDeHorarios(
      * regra). Ausente = sem recorte. Depois dele não há horário nesta lista
      * porque ninguém leu a agenda ali — não porque está cheia.
      */
-    ...(consulta.fimDaJanelaLida
-      ? { agenda_lida_ate: ultimoDiaLido(consulta.fimDaJanelaLida, consulta.fusoDaRegra) }
-      : {}),
+    ...(consulta.ultimoDiaLido ? { agenda_lida_ate: consulta.ultimoDiaLido } : {}),
   };
 }
 
-/** O último dia civil coberto: o fim da janela é a meia-noite que FECHA esse dia. */
-function ultimoDiaLido(fim: Date, fuso: string): string {
-  return diaLocalISO(new Date(fim.getTime() - 60_000), fuso);
+/**
+ * PC-079 — recusa de NEGÓCIO para marcar ou remarcar depois do que a agenda do
+ * Google leu. `null` = pode seguir (chave desligada ou horário dentro).
+ */
+async function recusaForaDaAgendaLida(
+  ctx: McpContext,
+  inicio: string,
+  chaveDoEfeito: "marcado" | "remarcado",
+): Promise<Record<string, unknown> | null> {
+  const instante = Date.parse(inicio);
+  if (!Number.isFinite(instante)) return null; // o handler recusa a forma
+  const janela = await janelaLidaParaAIa(ctx.supabase, ctx.organizationId, new Date());
+  if (!janela || instante < janela.fim.getTime()) return null;
+  return {
+    [chaveDoEfeito]: false,
+    motivo: "fora_da_agenda_lida",
+    agenda_lida_ate: janela.ultimoDia,
+    mensagem:
+      `A agenda só foi conferida até ${janela.ultimoDia}, e NADA foi alterado. Ofereça um dia até ` +
+      "essa data ou diga ao cliente que alguém da equipe confirma o horário.",
+  };
 }
 
 /** A ressalva de agenda nunca sincronizada, ACRESCENTADA à mensagem da marcação. */
@@ -837,6 +854,9 @@ export const crmBookAppointment: McpToolDefinition<typeof marcarShape> = {
   requiresScope: "mcp:write",
   handler: async (input, ctx) =>
     semDerrubarOTurno("marcado", async () => {
+      // PC-079: depois do que a agenda do Google leu, a IA não marca.
+      const foraDaJanela = await recusaForaDaAgendaLida(ctx, input.starts_at, "marcado");
+      if (foraDaJanela) return foraDaJanela;
       const tipo = await idDoTipoPorSlug(ctx.supabase, ctx.organizationId, input.event_type_slug);
       if (!tipo) {
         return {
@@ -1059,8 +1079,8 @@ export const crmFindAndBookAppointment: McpToolDefinition<typeof consultarEMarca
     // PC-079: dia depois do que a agenda do Google leu. Nada é marcado, e a
     // resposta diz POR QUÊ — "não está livre" faria o agente oferecer outro dia
     // igualmente não lido.
-    if (consulta.fimDaJanelaLida) {
-      const ultimo = ultimoDiaLido(consulta.fimDaJanelaLida, consulta.fusoDaRegra);
+    if (consulta.ultimoDiaLido) {
+      const ultimo = consulta.ultimoDiaLido;
       if (input.dia > ultimo) {
         return {
           marcado: false,
@@ -1210,6 +1230,9 @@ export const crmRescheduleAppointment: McpToolDefinition<typeof remarcarShape> =
   requiresScope: "mcp:write",
   handler: async (input, ctx) => {
     const r = await semDerrubarOTurno("remarcado", async () => {
+      // PC-079: depois do que a agenda do Google leu, a IA não remarca.
+      const foraDaJanela = await recusaForaDaAgendaLida(ctx, input.new_starts_at, "remarcado");
+      if (foraDaJanela) return foraDaJanela;
       const r = await alterarAgendamentoHandler(
         ctx.supabase,
         { organization_id: ctx.organizationId, actor: ctx.actor, requestId: ctx.requestId },

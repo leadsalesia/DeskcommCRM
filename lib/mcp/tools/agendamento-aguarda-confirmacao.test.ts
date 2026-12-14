@@ -23,6 +23,12 @@ vi.mock("@/app/api/v1/agenda/agendamentos/_handler", () => ({
   cancelarAgendamentoHandler: vi.fn(),
 }));
 
+// PC-079: leitura curta desligada (o comportamento de sempre).
+vi.mock("@/lib/agenda/consulta", async (original) => ({
+  ...(await original<typeof import("@/lib/agenda/consulta")>()),
+  janelaLidaParaAIa: vi.fn(async () => null),
+}));
+
 import { crmBookAppointment } from "./agendamento";
 
 const CTX = {

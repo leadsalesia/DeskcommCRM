@@ -42,7 +42,9 @@ begin
    -- util e a leitura e refeita sempre que esse fim muda (uma vez por dia).
    fim_curto:=public.fn_agenda_google_fim_da_janela(p_org,now());
    rebuild_full:=c.sync_token is null or c.sync_coverage is null or (c.sync_coverage->>'completed_at')::timestamptz<now()-interval '24 hours'
-    or (fim_curto is not null and (c.sync_coverage->>'window_end')::timestamptz is distinct from fim_curto);
+    or (fim_curto is not null and (c.sync_coverage->>'window_end')::timestamptz is distinct from fim_curto)
+    -- chave desligada depois de ligada: volta aos 90 dias na hora, sem esperar 24 h
+    or (fim_curto is null and (c.sync_coverage->>'window_end')::timestamptz<now()+interval '85 days');
    cur:=jsonb_build_object('generation',gen_random_uuid(),'mode',case when rebuild_full then 'full' else 'incremental' end,
     'base_sync_token',case when rebuild_full then null else c.sync_token end,'page_token',null,
     'window_start',case when rebuild_full then now()-interval '1 day' else (c.sync_coverage->>'window_start')::timestamptz end,

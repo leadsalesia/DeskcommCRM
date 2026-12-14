@@ -156,7 +156,7 @@ describe("leitura paginada sob claim original", () => {
     expect(batches).toHaveLength(0);
   });
   it("PC-079: com a leitura curta ligada, evento do CRM sem vínculo OCUPA o horário e a leitura conclui", async () => {
-    // O caso da Samantha: a equipe moveu no Google um evento do CRM de uma
+    // O caso real de 12/2026: a equipe moveu no Google um evento do CRM de uma
     // agenda para outra. Sem a chave, a agenda inteira parava de ser lida.
     orgSettings = { agenda_google_janela_dias_uteis: 5 };
     transport.mockResolvedValue(

@@ -135,7 +135,7 @@ export async function syncCalendar(
       // a equipe move o evento de agenda no Google, ou quando a mesma agenda é
       // lida por uma segunda conexão. Sem a leitura curta, a regra antiga:
       // desistir — e a agenda inteira para de ser lida até alguém mexer à mão
-      // (medido na Samantha: 13 dias sem leitura por UM evento movido).
+      // (medido num escritório em 12/2026: 13 dias sem leitura por UM evento movido).
       // Com ela (PC-079), o evento é o que o Google diz que é: um horário
       // ocupado naquela agenda, lido como qualquer outro.
       if (ehEventoNosso(event.id) && !leituraCurta)

@@ -31,10 +31,17 @@ vi.mock("@/app/api/v1/agenda/agendamentos/_handler", () => ({
 
 vi.mock("@/lib/agenda/consulta", async (original) => {
   const real = await original<typeof AgendaConsulta>();
-  return { ...real, horariosLivresDaOrg: vi.fn(), listaAgendamentos: vi.fn(), idDoTipoPorSlug: vi.fn() };
+  return {
+    ...real,
+    horariosLivresDaOrg: vi.fn(),
+    listaAgendamentos: vi.fn(),
+    idDoTipoPorSlug: vi.fn(),
+    // PC-079: leitura curta desligada (o comportamento de sempre) salvo onde o caso liga.
+    janelaLidaParaAIa: vi.fn(async () => null),
+  };
 });
 
-const { horariosLivresDaOrg, listaAgendamentos, idDoTipoPorSlug } = await import("@/lib/agenda/consulta");
+const { horariosLivresDaOrg, listaAgendamentos, idDoTipoPorSlug, janelaLidaParaAIa } = await import("@/lib/agenda/consulta");
 const {
   crmFindFreeSlots,
   crmListAppointments,
@@ -730,5 +737,40 @@ describe("idempotência da marcação", () => {
       idempotencyKey: "00000000-0000-4000-8000-0000000000cc",
       sourceJobId: "00000000-0000-4000-8000-0000000000bb",
     });
+  });
+});
+
+describe("PC-079 — a IA não marca nem remarca depois do que a agenda do Google leu", () => {
+  beforeEach(() => vi.clearAllMocks());
+  const JANELA = { fim: new Date("2030-01-08T03:00:00Z"), ultimoDia: "2030-01-07" };
+
+  it("marcar depois da janela: recusa de negócio, o handler nem é chamado", async () => {
+    vi.mocked(janelaLidaParaAIa).mockResolvedValueOnce(JANELA);
+    const r = (await crmBookAppointment.handler(
+      { event_type_slug: "consulta", starts_at: "2030-01-09T12:00:00Z", contact_id: "11111111-1111-4111-8111-111111111111" },
+      ctx,
+    )) as Record<string, unknown>;
+    expect(r).toMatchObject({ marcado: false, motivo: "fora_da_agenda_lida", agenda_lida_ate: "2030-01-07" });
+    expect(handlers.marcarAgendamentoHandler).not.toHaveBeenCalled();
+  });
+
+  it("remarcar depois da janela: recusa de negócio, o handler nem é chamado", async () => {
+    vi.mocked(janelaLidaParaAIa).mockResolvedValueOnce(JANELA);
+    const r = (await crmRescheduleAppointment.handler(
+      { appointment_id: "11111111-1111-4111-8111-111111111111", new_starts_at: "2030-01-08T03:00:00Z" },
+      ctx,
+    )) as Record<string, unknown>;
+    expect(r).toMatchObject({ remarcado: false, motivo: "fora_da_agenda_lida" });
+    expect(handlers.alterarAgendamentoHandler).not.toHaveBeenCalled();
+  });
+
+  it("dentro da janela segue para o handler", async () => {
+    vi.mocked(janelaLidaParaAIa).mockResolvedValueOnce(JANELA);
+    vi.mocked(handlers.alterarAgendamentoHandler).mockResolvedValue({ id: "a-1" } as never);
+    await crmRescheduleAppointment.handler(
+      { appointment_id: "11111111-1111-4111-8111-111111111111", new_starts_at: "2030-01-07T12:00:00Z" },
+      ctx,
+    );
+    expect(handlers.alterarAgendamentoHandler).toHaveBeenCalled();
   });
 });
