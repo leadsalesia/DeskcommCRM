@@ -108,10 +108,36 @@ describe("abordagem de quem entra no grupo (9049)", () => {
     await expect(
       pool.query(`update abordagem_grupo_config set janela_inicio = 20, janela_fim = 9 where organization_id = $1`, [ORG]),
     ).rejects.toThrow(/abordagem_grupo_config_janela/);
+    // No máximo um envio em andamento por organização (o índice parcial).
+    await pool.query(
+      `insert into abordagens_de_grupo (organization_id, telefone_hash, telefone, group_chat_id, estado)
+       values ($1, $2, '5531911112222', $3, 'enviando')`,
+      [ORG, "c".repeat(64), GRUPO],
+    );
+    await expect(
+      pool.query(
+        `insert into abordagens_de_grupo (organization_id, telefone_hash, telefone, group_chat_id, estado)
+         values ($1, $2, '5531933334444', $3, 'enviando')`,
+        [ORG, "d".repeat(64), GRUPO],
+      ),
+    ).rejects.toThrow(/abordagens_de_grupo_um_envio_por_organizacao/);
     // Terminar a sequência apagando o número é aceito.
     await pool.query(
       `update abordagens_de_grupo set estado = 'concluida', telefone = null where organization_id = $1 and telefone_hash = $2`,
       [ORG, HASH],
     );
+  });
+
+  it("⭐ todo update renova `updated_at` (a arrumação de linha presa depende disso)", async () => {
+    // Mesmo pedindo uma data velha, o gatilho grava a hora do update: uma linha
+    // que acabou de ser reivindicada nunca parece "presa".
+    const { rows } = await pool.query<{ atrasada: boolean }>(
+      `update abordagens_de_grupo set updated_at = now() - interval '1 hour'
+        where organization_id = $1 and telefone_hash = $2
+       returning updated_at < now() - interval '1 minute' as atrasada`,
+      [ORG, "c".repeat(64)],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.atrasada).toBe(false);
   });
 });

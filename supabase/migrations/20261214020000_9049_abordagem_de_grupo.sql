@@ -93,6 +93,11 @@ comment on table public.abordagens_de_grupo is
 -- A leitura do cron: a próxima da organização que já pode sair.
 create index if not exists abordagens_de_grupo_da_fila
   on public.abordagens_de_grupo (organization_id, estado, proximo_toque_em);
+-- No máximo UM envio em andamento por organização: duas rodadas do cron que
+-- passem juntas pela fila não reivindicam duas pessoas (a segunda recebe 23505
+-- e espera). É o que segura o espaço entre envios.
+create unique index if not exists abordagens_de_grupo_um_envio_por_organizacao
+  on public.abordagens_de_grupo (organization_id) where estado = 'enviando';
 -- O espaçamento entre envios: o último toque da organização.
 create index if not exists abordagens_de_grupo_ultimo_toque
   on public.abordagens_de_grupo (organization_id, ultimo_toque_em desc);

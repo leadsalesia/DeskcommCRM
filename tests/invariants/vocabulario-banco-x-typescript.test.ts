@@ -476,6 +476,14 @@ const PARES: Array<{
     simbolo: "ESTADOS",
   },
   {
+    tabela: "abordagens_de_grupo",
+    coluna: "motivo",
+    // O mesmo arquivo → MOTIVOS. Coluna anulável (`motivo is null or …`): o
+    // conjunto é o de quando a sequência parou sem terminar.
+    arquivo: "lib/channels/abordagem-de-grupo/regras.ts",
+    simbolo: "MOTIVOS",
+  },
+  {
     tabela: "cobranca_planos",
     coluna: "intervalo",
     // lib/cobranca/vocabulario.ts. Os sete pares da cobrança nascem no MESMO

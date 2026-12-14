@@ -291,12 +291,41 @@ describe("a arrumação (o número não fica guardado sem uso)", () => {
     const b = cenario();
     await comFila(b);
     b.tabelas.organizations![0]!.status = "suspended";
-    Object.assign(b.tabelas.abordagens_de_grupo![0]!, { created_at: new Date(SEGUNDA_10H.getTime() - 73 * 3_600_000).toISOString() });
+    Object.assign(b.tabelas.abordagens_de_grupo![0]!, { proximo_toque_em: new Date(SEGUNDA_10H.getTime() - 73 * 3_600_000).toISOString() });
     const p = plataforma();
     const r = await rodadaDaAbordagem(b.admin, { fetch: p.fetch, agora: () => SEGUNDA_10H, credenciais });
     expect(p.chamadas).toHaveLength(0);
     expect(r.arrumados.expirou).toBe(1);
     expect(b.tabelas.abordagens_de_grupo![0]).toMatchObject({ estado: "descartada", motivo: "expirou", telefone: null });
+  });
+
+  it("⭐ a arrumação deixa rastro agregado na organização (só contagens), e a rodada vazia não", async () => {
+    const vazia = cenario();
+    const auditVazia = vi.fn(async () => {});
+    await rodadaDaAbordagem(vazia.admin, { fetch: plataforma().fetch, agora: () => SEGUNDA_10H, credenciais, audit: auditVazia });
+    expect(auditVazia).not.toHaveBeenCalled();
+
+    const b = cenario();
+    await comFila(b);
+    b.tabelas.abordagem_grupo_config![0]!.ligada = false;
+    const audit = vi.fn(async () => {});
+    await rodadaDaAbordagem(b.admin, { fetch: plataforma().fetch, agora: () => SEGUNDA_10H, credenciais, audit });
+    expect(audit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "grupo.abordagem_arrumada", organizationId: ORG, metadata: { sem_configuracao: 1 } }),
+    );
+    expect(JSON.stringify(audit.mock.calls)).not.toContain(TEL);
+  });
+
+  it("quem saiu e voltou ao grupo depois de 72 h da 1ª entrada volta à fila e NÃO expira", async () => {
+    const b = cenario();
+    const antes = new Date(SEGUNDA_10H.getTime() - 100 * 3_600_000);
+    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), antes, S);
+    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("leave"), antes, S);
+    Object.assign(b.tabelas.abordagens_de_grupo![0]!, { created_at: antes.toISOString() });
+    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), SEGUNDA_10H, S);
+    const p = plataforma();
+    await rodadaDaAbordagem(b.admin, { fetch: p.fetch, agora: () => SEGUNDA_10H, credenciais });
+    expect(p.chamadas).toHaveLength(1);
   });
 
   it("⭐ bloqueado depois do 1º toque: o 2º não sai", async () => {

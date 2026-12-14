@@ -1351,6 +1351,9 @@ export const AUDIT_ACTIONS = [
   "channel.abordagem_de_grupo_salva",
   "grupo.abordagem_enviada",
   "grupo.abordagem_falhou",
+  // A arrumação da fila na rodada do cron (presas, expiradas, descartadas por
+  // configuração) — uma linha agregada por organização, só contagens.
+  "grupo.abordagem_arrumada",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

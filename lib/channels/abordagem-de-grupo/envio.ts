@@ -2,8 +2,9 @@
  * O ENVIO DA ABORDAGEM (PC-076): uma rodada do cron `abordagem-de-grupo`.
  *
  * Por organização que tem configuração (ligada ou não):
- *   0. ARRUMAÇÃO, sempre: linha `enviando` interrompida há mais de
- *      `ENVIANDO_PRESO_MIN` vira `falhou` (sem reenvio); quem espera há mais de
+ *   0. ARRUMAÇÃO, sempre (auditada, agregada, quando muda alguma linha):
+ *      linha `enviando` interrompida há mais de `ENVIANDO_PRESO_MIN` vira
+ *      `falhou` (sem reenvio); quem espera o próximo toque há mais de
  *      `IDADE_MAXIMA_NA_FILA_H` sai da fila (`expirou`); com a configuração
  *      desligada ou incompleta, a fila é descartada (`sem_configuracao`). Em
  *      todos os casos o telefone é apagado: o número de quem entrou num grupo
@@ -99,7 +100,12 @@ async function arrumar(
   agora: Date,
   descartarFila: boolean,
   resumo: ResumoDaRodada,
-): Promise<void> {
+): Promise<Record<string, number>> {
+  const daOrganizacao: Record<string, number> = {};
+  const contar = (chave: string, n: number) => {
+    somar(daOrganizacao, chave, n);
+    somar(resumo.arrumados, chave, n);
+  };
   const presoDesde = new Date(agora.getTime() - ENVIANDO_PRESO_MIN * 60_000).toISOString();
   const { data: presos } = await admin
     .from(TABELA)
@@ -113,7 +119,7 @@ async function arrumar(
     .eq("estado", "enviando")
     .lte("updated_at", presoDesde)
     .select("id");
-  somar(resumo.arrumados, "interrompido", presos?.length ?? 0);
+  contar("interrompido", presos?.length ?? 0);
 
   if (descartarFila) {
     const { data: descartadas } = await admin
@@ -122,27 +128,23 @@ async function arrumar(
       .eq("organization_id", org)
       .in("estado", ["pendente", "em_sequencia"])
       .select("id");
-    somar(resumo.arrumados, "sem_configuracao", descartadas?.length ?? 0);
-    return;
+    contar("sem_configuracao", descartadas?.length ?? 0);
+    return daOrganizacao;
   }
 
   const limite = new Date(agora.getTime() - IDADE_MAXIMA_NA_FILA_H * 3_600_000).toISOString();
   const expirar = { estado: "descartada", motivo: "expirou", telefone: null, proximo_toque_em: null };
-  const { data: velhasPendentes } = await admin
+  // `proximo_toque_em` e não `created_at`: quem saiu e voltou ao grupo tem a
+  // hora da VOLTA ali (a entrada a regrava), e não pode expirar pela 1ª entrada.
+  const { data: velhas } = await admin
     .from(TABELA)
     .update(expirar)
     .eq("organization_id", org)
-    .eq("estado", "pendente")
-    .lte("created_at", limite)
-    .select("id");
-  const { data: velhasEmSequencia } = await admin
-    .from(TABELA)
-    .update(expirar)
-    .eq("organization_id", org)
-    .eq("estado", "em_sequencia")
+    .in("estado", ["pendente", "em_sequencia"])
     .lte("proximo_toque_em", limite)
     .select("id");
-  somar(resumo.arrumados, "expirou", (velhasPendentes?.length ?? 0) + (velhasEmSequencia?.length ?? 0));
+  contar("expirou", velhas?.length ?? 0);
+  return daOrganizacao;
 }
 
 /** A pessoa escreveu para a organização depois do 1º toque? Considera o nono dígito. */
@@ -215,6 +217,7 @@ async function rodadaDaOrganizacao(
     .eq("id", linha.id)
     .eq("estado", linha.estado)
     .select("id");
+  // 23505 = o índice único de "um envio por organização": outra rodada chegou antes.
   if (erroReivindicar || !reivindicada || reivindicada.length === 0) return somar(resumo.pulados, "outra_rodada");
 
   let decisao;
@@ -354,7 +357,16 @@ export async function rodadaDaAbordagem(admin: SupabaseClient, deps: DepsDoEnvio
     const pronta = configPronta(config);
     try {
       // Organização parada: só a arrumação por idade (a fila volta a andar se ela voltar logo).
-      await arrumar(admin, org, agora, !pronta, resumo);
+      const arrumados = await arrumar(admin, org, agora, !pronta, resumo);
+      // A arrumação mudou linhas: rastro agregado na organização, só com contagens.
+      if (Object.keys(arrumados).length > 0) {
+        void (deps.audit ?? auditReal)({
+          action: "grupo.abordagem_arrumada",
+          organizationId: org,
+          resourceType: TABELA,
+          metadata: { ...arrumados },
+        });
+      }
       if (!pronta || paradas.has(org)) continue;
       resumo.organizacoes += 1;
       await rodadaDaOrganizacao(admin, org, fusoDe.get(org) ?? FUSO_PADRAO, config, agora, deps, resumo);
