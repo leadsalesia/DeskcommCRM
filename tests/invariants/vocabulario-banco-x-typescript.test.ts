@@ -466,6 +466,24 @@ const PARES: Array<{
     simbolo: "TIPOS_DE_SUSPENSAO",
   },
   {
+    tabela: "abordagens_de_grupo",
+    coluna: "estado",
+    // lib/channels/abordagem-de-grupo/regras.ts → ESTADOS (tupla `as const`).
+    // Nasce no MESMO commit da migration 9049 (fork, PC-076). A tela conta por
+    // estado e o cron decide por ele; um estado só no CHECK sumiria das
+    // contagens, e só no TypeScript viraria `23514` no meio de um envio.
+    arquivo: "lib/channels/abordagem-de-grupo/regras.ts",
+    simbolo: "ESTADOS",
+  },
+  {
+    tabela: "abordagens_de_grupo",
+    coluna: "motivo",
+    // O mesmo arquivo → MOTIVOS. Coluna anulável (`motivo is null or …`): o
+    // conjunto é o de quando a sequência parou sem terminar.
+    arquivo: "lib/channels/abordagem-de-grupo/regras.ts",
+    simbolo: "MOTIVOS",
+  },
+  {
     tabela: "cobranca_planos",
     coluna: "intervalo",
     // lib/cobranca/vocabulario.ts. Os sete pares da cobrança nascem no MESMO

@@ -94,6 +94,24 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "organização da sessão. Migration 9041 (fork, PC-050).",
   },
   {
+    tabela: "abordagem_grupo_config",
+    razao:
+      "tests/invariants/abordagem-de-grupo.test.ts (\"⭐ só o service_role\") — só do servidor, sem " +
+      "policy e sem grant a anon/authenticated: com as linhas da própria organização existindo " +
+      "(controle positivo), o admin dessa organização por JWT e o anon recebem `permission " +
+      "denied` em SELECT, INSERT, UPDATE e DELETE. A tela lê e grava pela rota, com a " +
+      "organização da sessão. Migration 9049 (fork, PC-076).",
+  },
+  {
+    tabela: "abordagens_de_grupo",
+    razao:
+      "tests/invariants/abordagem-de-grupo.test.ts (\"⭐ só o service_role\") — só do servidor, sem " +
+      "policy e sem grant a anon/authenticated: com as linhas da própria organização existindo " +
+      "(controle positivo), o admin dessa organização por JWT e o anon recebem `permission " +
+      "denied` em SELECT, INSERT, UPDATE e DELETE; nem o service_role apaga. Escrita só pelo " +
+      "aviso do WAHA (organização da sessão) e pelo cron. Migration 9049 (fork, PC-076).",
+  },
+  {
     tabela: "ai_ajustes_pela_conversa",
     razao:
       "tests/invariants/ajustes-da-ia-pela-conversa.test.ts (\"⭐ só o service_role\") — só do " +

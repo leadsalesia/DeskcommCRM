@@ -1354,6 +1354,15 @@ export const AUDIT_ACTIONS = [
   // PC-075: o áudio de voz que o passo do fluxo manda (sobe para o storage e
   // devolve um link assinado). Grava o caminho e o tamanho, nunca o conteúdo.
   "followup_media.uploaded",
+  // PC-076: abordagem de quem entra no grupo — a configuração salva pela tela
+  // (metadata só com a forma) e cada toque que saiu ou falhou pela conexão
+  // oficial (o toque e a ação, nunca o número de quem recebeu).
+  "channel.abordagem_de_grupo_salva",
+  "grupo.abordagem_enviada",
+  "grupo.abordagem_falhou",
+  // A arrumação da fila na rodada do cron (presas, expiradas, descartadas por
+  // configuração) — uma linha agregada por organização, só contagens.
+  "grupo.abordagem_arrumada",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */
