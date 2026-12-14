@@ -287,6 +287,9 @@ export const PONTOS_DE_TIER_ECONOMICO: ReadonlySet<string> = new Set([
   // PC-026 (fork): o resumo das respostas no card — linhas curtas, uma chamada
   // por momento; o pedido é "o modelo mais barato".
   "resumo_do_card",
+  // PC-073 (fork): a leitura da situação de padrão devolve um código só, em
+  // toda mensagem elegível — o pedido é "modelo barato".
+  "leitura_do_padrao",
 ]);
 
 /**
