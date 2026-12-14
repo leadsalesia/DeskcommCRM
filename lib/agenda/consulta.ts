@@ -1,3 +1,5 @@
+import { diasUteisDaJanela, fimDaJanelaDeDiasUteis } from "@/lib/agenda/google/janela-dias-uteis";
+import { fusoUtilizavel } from "@/lib/tempo/fusos";
 import { googleRpc } from "./google/sync-store";
 import { lerCorposDoLembrete } from "./lembretes";
 /**
@@ -138,6 +140,16 @@ export interface ParametrosDaConsulta {
    * (rota, ferramenta MCP) não passa nada, e a grade segue contando tudo.
    */
   ignorarAgendamentoId?: string;
+  /**
+   * PC-079 — recortar na janela que a leitura curta do Google cobriu.
+   *
+   * Só a IA pede: com `organizations.settings.agenda_google_janela_dias_uteis`
+   * ligada, a agenda do Google só é lida até o fim do N-ésimo dia útil, e um
+   * horário depois disso pode estar em cima de compromisso que ninguém leu. A
+   * tela da equipe NÃO pede: quem marca à mão vê o aviso de cobertura parcial e
+   * decide. Chave desligada = nada muda, com ou sem este campo.
+   */
+  recortarNaJanelaLida?: boolean;
 }
 
 export type ResultadoDaConsulta =
@@ -178,6 +190,11 @@ export type ResultadoDaConsulta =
       agendaExternaNuncaLida: boolean;
       /** Cobertura incompleta para o trecho futuro consultado; o passado não oferece horários. */
       googleCoberturaParcial: boolean;
+      /**
+       * PC-079 — até quando a agenda foi lida, quando a consulta pediu o
+       * recorte e a organização tem a leitura curta ligada. Ausente = sem recorte.
+       */
+      fimDaJanelaLida?: Date;
     }
   | {
       ok: false;
@@ -479,11 +496,33 @@ async function horariosDoDono(
       }));
     } catch { /* leitura incerta não afirma cobertura */ }
   }
+  // PC-079 — a IA só recebe o que a leitura curta cobriu. A chave é lida aqui,
+  // e erro ao ler vale como desligada (o comportamento de sempre).
+  let fimDaJanelaLida: Date | undefined;
+  let slotsEntregues = slots;
+  if (params.recortarNaJanelaLida) {
+    const { data: orgDaJanela, error: erroDaJanela } = await supabase
+      .from("organizations")
+      .select("settings, timezone")
+      .eq("id", organizationId)
+      .maybeSingle();
+    const dias = erroDaJanela ? null : diasUteisDaJanela(orgDaJanela?.settings);
+    if (dias !== null) {
+      fimDaJanelaLida = fimDaJanelaDeDiasUteis(
+        params.agora,
+        dias,
+        fusoUtilizavel(orgDaJanela?.timezone as string | null | undefined),
+      );
+      const limite = fimDaJanelaLida.getTime();
+      slotsEntregues = slots.filter((s) => s.fim.getTime() <= limite);
+    }
+  }
   return {
     ok: true,
     donoId,
     googleCoberturaParcial,
-    slots,
+    slots: slotsEntregues,
+    ...(fimDaJanelaLida ? { fimDaJanelaLida } : {}),
     ...(revezamento ? { revezamento } : {}),
     fusoDaRegra: leitura.jornada.timezone,
     publicouHorarios: leitura.publicouHorarios,

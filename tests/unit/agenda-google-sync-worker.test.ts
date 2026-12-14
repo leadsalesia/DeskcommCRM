@@ -34,6 +34,7 @@ let snapshot: Record<string, unknown>,
   batches: Array<Record<string, unknown>>,
   consultasDeVinculo: number[],
   linked: { id: string; google_event_id: string } | null,
+  orgSettings: Record<string, unknown>,
   transport: ReturnType<typeof vi.fn<typeof fetch>>;
 function db() {
   return {
@@ -69,7 +70,7 @@ function db() {
         },
         maybeSingle: async () => ({ data: linked, error: null }),
         single: async () => ({
-          data: table === "organizations" ? { timezone: "America/Manaus" } : null,
+          data: table === "organizations" ? { timezone: "America/Manaus", settings: orgSettings } : null,
           error: null,
         }),
       };
@@ -92,6 +93,7 @@ beforeEach(() => {
   batches = [];
   consultasDeVinculo = [];
   linked = null;
+  orgSettings = {};
   transport = vi
     .fn()
     .mockResolvedValue(new Response(JSON.stringify({ items: [event], nextSyncToken: "new" })));
@@ -151,6 +153,34 @@ describe("leitura paginada sob claim original", () => {
     );
     expect(await syncCalendar(db(), org, id, transport)).toBe("failed");
     expect(actions.some((a) => a.action === "error")).toBe(true);
+    expect(batches).toHaveLength(0);
+  });
+  it("PC-079: com a leitura curta ligada, evento do CRM sem vínculo OCUPA o horário e a leitura conclui", async () => {
+    // O caso da Samantha: a equipe moveu no Google um evento do CRM de uma
+    // agenda para outra. Sem a chave, a agenda inteira parava de ser lida.
+    orgSettings = { agenda_google_janela_dias_uteis: 5 };
+    transport.mockResolvedValue(
+      new Response(
+        JSON.stringify({ items: [{ ...event, id: idDeEventoDoGoogle(id) }], nextSyncToken: "new" }),
+      ),
+    );
+    expect(await syncCalendar(db(), org, id, transport)).toBe("complete");
+    expect(item()).toMatchObject({
+      external_event_id: idDeEventoDoGoogle(id),
+      starts_at: "2026-09-02T17:00:00.000Z",
+      transparency: "opaque",
+      title: null,
+    });
+    expect(actions.some((a) => a.action === "error")).toBe(false);
+  });
+  it("PC-079: chave torta vale como desligada — a regra estrita continua", async () => {
+    orgSettings = { agenda_google_janela_dias_uteis: "5" };
+    transport.mockResolvedValue(
+      new Response(
+        JSON.stringify({ items: [{ ...event, id: idDeEventoDoGoogle(id) }], nextSyncToken: "new" }),
+      ),
+    );
+    expect(await syncCalendar(db(), org, id, transport)).toBe("failed");
     expect(batches).toHaveLength(0);
   });
   it("cancelamento de terceiro preserva lápide sem horários", async () => {

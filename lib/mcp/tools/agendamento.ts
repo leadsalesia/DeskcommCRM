@@ -296,7 +296,20 @@ function payloadDeHorarios(
      * segunda decisão do modelo: virou escrita na mesma chamada.
      */
     agenda_externa_nunca_lida: consulta.agendaExternaNuncaLida,
+    /**
+     * PC-079 — o último dia que a agenda do Google leu (YYYY-MM-DD, no fuso da
+     * regra). Ausente = sem recorte. Depois dele não há horário nesta lista
+     * porque ninguém leu a agenda ali — não porque está cheia.
+     */
+    ...(consulta.fimDaJanelaLida
+      ? { agenda_lida_ate: ultimoDiaLido(consulta.fimDaJanelaLida, consulta.fusoDaRegra) }
+      : {}),
   };
+}
+
+/** O último dia civil coberto: o fim da janela é a meia-noite que FECHA esse dia. */
+function ultimoDiaLido(fim: Date, fuso: string): string {
+  return diaLocalISO(new Date(fim.getTime() - 60_000), fuso);
 }
 
 /** A ressalva de agenda nunca sincronizada, ACRESCENTADA à mensagem da marcação. */
@@ -350,7 +363,9 @@ export const crmFindFreeSlots: McpToolDefinition<typeof horariosLivresShape> = {
     "não diga que está lotado; avise que alguém da equipe confirma. " +
     "Se `fuso_suposto` for true, o fuso da agenda não foi escolhido por ninguém, veio do padrão: " +
     "ofereça o horário pedindo confirmação em vez de afirmar. " +
-    "Para REMARCAR, passe `appointment_id`: os horários voltam da mesma agenda do compromisso.",
+    "Para REMARCAR, passe `appointment_id`: os horários voltam da mesma agenda do compromisso. " +
+    "Se vier `agenda_lida_ate`, a agenda só foi conferida até esse dia: para data depois dele, " +
+    "não ofereça horário — diga que alguém da equipe confirma.",
   inputSchema: horariosLivresShape,
   category: "read",
   requiresRole: "agent",
@@ -407,6 +422,8 @@ export const crmFindFreeSlots: McpToolDefinition<typeof horariosLivresShape> = {
       ate,
       agora,
       ...(remarcando ? { ignorarAgendamentoId: remarcando.id } : {}),
+      // PC-079: a IA só recebe horário dentro do que a agenda do Google leu.
+      recortarNaJanelaLida: true,
     });
 
     // Recusa de NEGÓCIO volta como RESPOSTA, nunca exceção: exceção mata o turno
@@ -1022,6 +1039,8 @@ export const crmFindAndBookAppointment: McpToolDefinition<typeof consultarEMarca
       de,
       ate,
       agora,
+      // PC-079: a IA só marca dentro do que a agenda do Google leu.
+      recortarNaJanelaLida: true,
     });
 
     // A recusa de NEGÓCIO da própria consulta (tipo desconhecido, atendente sem
@@ -1035,6 +1054,24 @@ export const crmFindAndBookAppointment: McpToolDefinition<typeof consultarEMarca
         // A face do CLIENTE, nunca a do operador (DECISÃO 20).
         mensagem: consulta.motivoParaCliente,
       };
+    }
+
+    // PC-079: dia depois do que a agenda do Google leu. Nada é marcado, e a
+    // resposta diz POR QUÊ — "não está livre" faria o agente oferecer outro dia
+    // igualmente não lido.
+    if (consulta.fimDaJanelaLida) {
+      const ultimo = ultimoDiaLido(consulta.fimDaJanelaLida, consulta.fusoDaRegra);
+      if (input.dia > ultimo) {
+        return {
+          marcado: false,
+          horarios: [],
+          motivo: "fora_da_agenda_lida",
+          agenda_lida_ate: ultimo,
+          mensagem:
+            `A agenda só foi conferida até ${ultimo}, e NADA foi marcado. Ofereça um dia até essa ` +
+            "data ou diga ao cliente que alguém da equipe confirma o horário.",
+        };
+      }
     }
 
     const slotsDoDia = consulta.slots.filter(
