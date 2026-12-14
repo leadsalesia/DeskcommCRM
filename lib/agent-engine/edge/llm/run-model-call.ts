@@ -250,7 +250,7 @@ export interface RunModelCallInput {
   /**
    * PC-073: o caminho da resposta por padrão que esta chamada percorreu —
    * `padrao:<código>`, `subiu:<código>`, `amostra:<código>` ou `fora_do_padrao`.
-   * Vai para `llm_calls.situacao_do_padrao` (migration 9049), na linha de
+   * Vai para `llm_calls.situacao_do_padrao` (migration 9050), na linha de
    * sucesso e na de erro. Ausente = chave desligada ou mensagem fora da leitura.
    */
   situacaoDoPadrao?: string | null;
@@ -1488,7 +1488,7 @@ export async function marcarSituacaoDoPadrao(
   try {
     await db.query('update llm_calls set situacao_do_padrao = $2 where id = $1', [id, situacao]);
   } catch (erro) {
-    log?.warn('llm: situação do padrão não gravada (migration 9049 não aplicada?)', {
+    log?.warn('llm: situação do padrão não gravada (migration 9050 não aplicada?)', {
       codigo: (erro as { code?: string } | null)?.code ?? null,
     });
   }

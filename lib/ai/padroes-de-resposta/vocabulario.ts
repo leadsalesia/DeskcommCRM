@@ -8,11 +8,11 @@
  * com as mesmas instruções do agente e os exemplos do padrão. Tudo o que não é
  * padrão continua no modelo do agente, como sempre.
  *
- * Arquivo puro: a migration 9049, as rotas, a tela e o turno leem daqui.
+ * Arquivo puro: a migration 9050, as rotas, a tela e o turno leem daqui.
  */
 
 /**
- * Espelha `ai_padroes_de_resposta_estado_check` (9049). Par cobrado por
+ * Espelha `ai_padroes_de_resposta_estado_check` (9050). Par cobrado por
  * `tests/invariants/vocabulario-banco-x-typescript.test.ts`.
  *
  *   rascunho     escrito, ainda não vale para nada

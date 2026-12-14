@@ -560,7 +560,7 @@ const PARES: Array<{
     simbolo: "ESTADOS_DO_AJUSTE",
   },
   {
-    // PC-073 (migration 9049): o estado de um padrão de resposta.
+    // PC-073 (migration 9050): o estado de um padrão de resposta.
     tabela: "ai_padroes_de_resposta",
     coluna: "estado",
     arquivo: "lib/ai/padroes-de-resposta/vocabulario.ts",

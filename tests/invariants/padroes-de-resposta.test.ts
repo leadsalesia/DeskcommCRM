@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import pg from "pg";
 
 /**
- * PADRÕES DE RESPOSTA NO POSTGRES DE VERDADE (PC-073, migration 9049).
+ * PADRÕES DE RESPOSTA NO POSTGRES DE VERDADE (PC-073, migration 9050).
  *
  *   1. A tabela é só do servidor: anon e o admin da própria organização (JWT)
  *      recebem `permission denied` em SELECT, INSERT, UPDATE e DELETE — com as
@@ -24,7 +24,7 @@ if (!container) {
 const PORT = Number(process.env.TEST_DB_PORT ?? 54329);
 const pool = new pg.Pool({ connectionString: `postgresql://postgres:postgres@127.0.0.1:${PORT}/postgres`, max: 3 });
 
-const P = "90490000-0000-4000-8000";
+const P = "90500000-0000-4000-8000";
 const ORG = `${P}-0000000000a1`;
 const VIZINHA = `${P}-0000000000a2`;
 const ADMIN_DA_ORG = `${P}-0000000000e5`;
@@ -111,7 +111,7 @@ afterAll(async () => {
   await pool.end();
 });
 
-describe("padrões de resposta (9049)", () => {
+describe("padrões de resposta (9050)", () => {
   it("⭐ só o service_role: anon e o admin da organização não leem nem escrevem", async () => {
     const { rows } = await pool.query<{ n: number }>(
       `select count(*)::int as n from ai_padroes_de_resposta where organization_id = $1`,

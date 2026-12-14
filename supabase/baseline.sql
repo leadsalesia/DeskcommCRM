@@ -64017,10 +64017,10 @@ create trigger trg_ai_ajustes_pela_conversa_touch
   for each row execute function public.fn_touch_updated_at();
 
 
--- ---- padrões de resposta no modelo menor (migration 9049) ----
+-- ---- padrões de resposta no modelo menor (migration 9050) ----
 --
 -- PC-073. Não cria função, então pode ficar depois da VARREDURA anon. Desenho
--- completo no cabeçalho de supabase/migrations/20261213170000_9049_padroes_de_resposta.sql.
+-- completo no cabeçalho de supabase/migrations/20261214030000_9050_padroes_de_resposta.sql.
 
 create table if not exists public.ai_padroes_de_resposta (
   id               uuid primary key default gen_random_uuid(),
@@ -64047,7 +64047,7 @@ create table if not exists public.ai_padroes_de_resposta (
 );
 
 comment on table public.ai_padroes_de_resposta is
-  'PC-073 (migration 9049): situações de atendimento que se repetem, com o jeito de responder aprovado. Com a chave settings.padroes_no_modelo_menor ligada, a mensagem que cai num padrão liberado é respondida pelo modelo do ponto agent_turn_padrao. Texto escrito por quem aprova, sem dado de cliente. Só o servidor: RLS sem policy.';
+  'PC-073 (migration 9050): situações de atendimento que se repetem, com o jeito de responder aprovado. Com a chave settings.padroes_no_modelo_menor ligada, a mensagem que cai num padrão liberado é respondida pelo modelo do ponto agent_turn_padrao. Texto escrito por quem aprova, sem dado de cliente. Só o servidor: RLS sem policy.';
 
 -- A leitura do turno: os liberados da organização.
 create index if not exists ai_padroes_de_resposta_do_turno

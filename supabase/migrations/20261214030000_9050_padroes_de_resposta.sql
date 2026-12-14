@@ -1,5 +1,5 @@
 -- manifest: PC-073 — resposta por padrão no modelo menor: `ai_padroes_de_resposta` guarda, por organização, as situações de atendimento que se repetem com o jeito de responder aprovado (código, quando vale, quando não vale, 1 a 3 exemplos sem dado de cliente, ferramentas permitidas, versão e estado rascunho/observação/liberado/suspenso); `llm_calls.situacao_do_padrao` registra o caminho de cada chamada. Só do servidor (RLS sem policy, sem grant a anon/authenticated, sem DELETE nem para o service_role)
--- 9049: padrões de resposta no modelo menor (PC-073, parte 1).
+-- 9050: padrões de resposta no modelo menor (PC-073, parte 1).
 --
 -- ─── O caminho ──────────────────────────────────────────────────────────────
 --
@@ -35,7 +35,7 @@
 -- Só do servidor: RLS ligada sem policy, sem grant a anon/authenticated (molde
 -- de `ai_ajustes_pela_conversa`, 9048). A tela lê e grava pela rota, com a
 -- organização da sessão. Sem DELETE nem para o service_role: padrão se suspende,
--- não se apaga. Sem dado migrado. Número 9049, faixa do fork. Idempotente;
+-- não se apaga. Sem dado migrado. Número 9050, faixa do fork. Idempotente;
 -- apêndice igual no fim do `baseline.sql` (tabela, coluna, índices e gatilho;
 -- nenhuma função).
 
@@ -64,7 +64,7 @@ create table if not exists public.ai_padroes_de_resposta (
 );
 
 comment on table public.ai_padroes_de_resposta is
-  'PC-073 (migration 9049): situações de atendimento que se repetem, com o jeito de responder aprovado. Com a chave settings.padroes_no_modelo_menor ligada, a mensagem que cai num padrão liberado é respondida pelo modelo do ponto agent_turn_padrao. Texto escrito por quem aprova, sem dado de cliente. Só o servidor: RLS sem policy.';
+  'PC-073 (migration 9050): situações de atendimento que se repetem, com o jeito de responder aprovado. Com a chave settings.padroes_no_modelo_menor ligada, a mensagem que cai num padrão liberado é respondida pelo modelo do ponto agent_turn_padrao. Texto escrito por quem aprova, sem dado de cliente. Só o servidor: RLS sem policy.';
 
 -- A leitura do turno: os liberados da organização.
 create index if not exists ai_padroes_de_resposta_do_turno

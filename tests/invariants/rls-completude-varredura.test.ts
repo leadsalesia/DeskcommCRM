@@ -111,7 +111,7 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "(controle positivo), o admin dessa organização por JWT e o anon recebem `permission denied` " +
       "em SELECT, INSERT, UPDATE e DELETE; e a consulta do turno (\"⭐ a consulta do turno\") só " +
       "devolve os liberados do agente e os de todos, nunca de outro agente nem de outra " +
-      "organização. A tela lê e grava pela rota, com a organização da sessão. Migration 9049 " +
+      "organização. A tela lê e grava pela rota, com a organização da sessão. Migration 9050 " +
       "(fork, PC-073).",
   },
   {
