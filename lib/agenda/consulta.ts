@@ -1483,7 +1483,10 @@ export async function janelaLidaParaAIa(
     .from("calendar_connections")
     .select("id")
     .eq("organization_id", organizationId)
-    .eq("status", "healthy");
+    // Toda conexão que não foi DESCONECTADA entra no mínimo, a mesma régua de
+    // `ocupados.ts`: token vencido ou erro não pode tirar a agenda da conta,
+    // senão a IA ganha um dia útil por dia que ninguém leu.
+    .neq("status", "disconnected");
   const ids = (conexoes ?? []).map((c) => String((c as { id: unknown }).id));
   if (erroConexoes) {
     fim = agora.getTime();

@@ -6,6 +6,8 @@ const ORG = "aaaaaaaa-0000-4000-8000-000000000001";
 const AGORA = new Date("2026-12-14T18:00:00Z"); // seg 15h em SP
 const CONTA = "2026-12-22T03:00:00.000Z"; // fim do 5º dia útil
 
+let filtroNeq: string | null = null;
+
 function db(opcoes: {
   settings: unknown;
   conexoes?: Array<{ id: string }>;
@@ -17,6 +19,10 @@ function db(opcoes: {
       const c = {
         select: () => c,
         eq: () => c,
+        neq: (_coluna: string, valor: string) => {
+          filtroNeq = valor;
+          return c;
+        },
         in: async () =>
           opcoes.erroAgendas ? { data: null, error: { message: "x" } } : { data: opcoes.agendas ?? [], error: null },
         maybeSingle: async () => ({ data: { settings: opcoes.settings, timezone: "America/Sao_Paulo" }, error: null }),
@@ -67,5 +73,19 @@ describe("janelaLidaParaAIa — PC-079", () => {
       AGORA,
     );
     expect(j?.fim.getTime()).toBe(AGORA.getTime());
+  });
+  it("conexão com token vencido continua na conta: só a DESCONECTADA sai", async () => {
+    filtroNeq = null;
+    const j = await janelaLidaParaAIa(
+      db({
+        settings: { agenda_google_janela_dias_uteis: 5 },
+        conexoes: [{ id: "token-vencido" }],
+        agendas: [{ sync_coverage: { window_end: "2026-12-18T03:00:00.000Z" } }],
+      }),
+      ORG,
+      AGORA,
+    );
+    expect(filtroNeq).toBe("disconnected");
+    expect(j?.ultimoDia).toBe("2026-12-17");
   });
 });
