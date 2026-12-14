@@ -16,6 +16,21 @@ export function mensagemDaRecusaDeLeitura(erro: unknown): string {
   return "A leitura não terminou. Tente sincronizar novamente nas configurações.";
 }
 
+/**
+ * PC-079 — a chave da leitura curta, lida à parte do fuso. Qualquer falha
+ * (erro do banco, cliente que não sabe responder) vale como DESLIGADA: a
+ * leitura segue exatamente como antes da chave existir.
+ */
+async function leituraCurtaLigada(db: SupabaseClient, org: string): Promise<boolean> {
+  try {
+    const { data, error } = await db.from("organizations").select("settings").eq("id", org).single();
+    if (error) return false;
+    return diasUteisDaJanela((data as { settings?: unknown } | null)?.settings) !== null;
+  } catch {
+    return false;
+  }
+}
+
 /** Ids por consulta de vínculo: mantém a URL do `.in` bem abaixo de 8 KB. */
 const IDS_POR_CONSULTA = 50;
 
@@ -65,19 +80,17 @@ export async function syncCalendar(
     });
   try {
     const token = await tokenForConnection(db, org, c.connection_id);
-    // Uma leitura só para o fuso e a chave da leitura curta (PC-079). Erro ao
-    // ler a chave vale como DESLIGADA — o comportamento de sempre.
-    const { data: organization, error: erroDaOrg } = await db
-      .from("organizations")
-      .select("timezone, settings")
-      .eq("id", org)
-      .single();
     let timeZone = c.time_zone;
     if (!timeZone) {
-      if (erroDaOrg || !organization?.timezone) throw new Error("Fuso da organização indisponível.");
+      const { data: organization, error } = await db
+        .from("organizations")
+        .select("timezone")
+        .eq("id", org)
+        .single();
+      if (error || !organization?.timezone) throw new Error("Fuso da organização indisponível.");
       timeZone = organization.timezone;
     }
-    const leituraCurta = !erroDaOrg && diasUteisDaJanela(organization?.settings) !== null;
+    const leituraCurta = await leituraCurtaLigada(db, org);
     const page = await googleTransport(token, transport).page(
       c.external_calendar_id,
       c.sync_cursor,
