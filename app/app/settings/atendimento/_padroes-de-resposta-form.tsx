@@ -80,9 +80,10 @@ export function PadroesDeRespostaForm({
   useEffect(() => {
     let vivo = true;
     apiClient
-      .get<PadraoDaTela[]>("/api/v1/ai/padroes")
-      .then((lista) => {
-        if (vivo) setPadroes(lista);
+      .get<{ data: PadraoDaTela[] }>("/api/v1/ai/padroes")
+      .then((res) => {
+        // A rota responde o envelope `{ data }` (`ok()`); o apiClient não desembrulha.
+        if (vivo) setPadroes(Array.isArray(res?.data) ? res.data : []);
       })
       .catch(() => {
         if (vivo) setPadroes([]);
@@ -126,7 +127,7 @@ export function PadroesDeRespostaForm({
   function trocarEstado(p: PadraoDaTela, estado: EstadoDoPadrao) {
     startTransition(async () => {
       try {
-        const novo = await apiClient.patch<PadraoDaTela>(`/api/v1/ai/padroes/${p.id}`, { estado });
+        const { data: novo } = await apiClient.patch<{ data: PadraoDaTela }>(`/api/v1/ai/padroes/${p.id}`, { estado });
         setPadroes((lista) => (lista ?? []).map((x) => (x.id === novo.id ? novo : x)));
         toast.success(t("Estado do padrão salvo."));
       } catch {
@@ -148,10 +149,10 @@ export function PadroesDeRespostaForm({
     };
     startTransition(async () => {
       try {
-        const novo =
+        const { data: novo } =
           r.id === null
-            ? await apiClient.post<PadraoDaTela>("/api/v1/ai/padroes", { ...texto, codigo: r.codigo })
-            : await apiClient.patch<PadraoDaTela>(`/api/v1/ai/padroes/${r.id}`, { texto });
+            ? await apiClient.post<{ data: PadraoDaTela }>("/api/v1/ai/padroes", { ...texto, codigo: r.codigo })
+            : await apiClient.patch<{ data: PadraoDaTela }>(`/api/v1/ai/padroes/${r.id}`, { texto });
         setPadroes((lista) => {
           const atual = lista ?? [];
           return atual.some((x) => x.id === novo.id)
