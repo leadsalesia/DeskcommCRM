@@ -6,6 +6,7 @@ import { googleTransport, GoogleHttpError, type GoogleFetch } from "./transport"
 import { calendarSnapshotSchema, googleRpc, type CalendarFence } from "./sync-store";
 import { reconcileAppointment, tokenForConnection } from "./sync-executor";
 import { aplicarDesfechoDoEvento } from "./desfecho-do-evento";
+import { diasUteisDaJanela } from "./janela-dias-uteis";
 
 /** A frase persistida quando a leitura incremental do Google falha. */
 export function mensagemDaRecusaDeLeitura(erro: unknown): string {
@@ -13,6 +14,21 @@ export function mensagemDaRecusaDeLeitura(erro: unknown): string {
     return classificarErroDoGoogle(erro, "sincronizar").mensagem;
   }
   return "A leitura não terminou. Tente sincronizar novamente nas configurações.";
+}
+
+/**
+ * PC-079 — a chave da leitura curta, lida à parte do fuso. Qualquer falha
+ * (erro do banco, cliente que não sabe responder) vale como DESLIGADA: a
+ * leitura segue exatamente como antes da chave existir.
+ */
+async function leituraCurtaLigada(db: SupabaseClient, org: string): Promise<boolean> {
+  try {
+    const { data, error } = await db.from("organizations").select("settings").eq("id", org).single();
+    if (error) return false;
+    return diasUteisDaJanela((data as { settings?: unknown } | null)?.settings) !== null;
+  } catch {
+    return false;
+  }
 }
 
 /** Ids por consulta de vínculo: mantém a URL do `.in` bem abaixo de 8 KB. */
@@ -74,6 +90,7 @@ export async function syncCalendar(
       if (error || !organization?.timezone) throw new Error("Fuso da organização indisponível.");
       timeZone = organization.timezone;
     }
+    const leituraCurta = await leituraCurtaLigada(db, org);
     const page = await googleTransport(token, transport).page(
       c.external_calendar_id,
       c.sync_cursor,
@@ -127,7 +144,14 @@ export async function syncCalendar(
         pruneIds.add(eventId);
         continue;
       }
-      if (ehEventoNosso(event.id))
+      // Evento do CRM sem vínculo NESTA agenda e NESTA conexão. Acontece quando
+      // a equipe move o evento de agenda no Google, ou quando a mesma agenda é
+      // lida por uma segunda conexão. Sem a leitura curta, a regra antiga:
+      // desistir — e a agenda inteira para de ser lida até alguém mexer à mão
+      // (medido num escritório em 12/2026: 13 dias sem leitura por UM evento movido).
+      // Com ela (PC-079), o evento é o que o Google diz que é: um horário
+      // ocupado naquela agenda, lido como qualquer outro.
+      if (ehEventoNosso(event.id) && !leituraCurta)
         throw new Error("Evento do produto sem vínculo. Revise a publicação antiga.");
       const read = doEventoDoGoogle(event, { fusoDoCalendario: timeZone! });
       if (read.tipo === "recusado")

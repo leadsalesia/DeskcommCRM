@@ -1,3 +1,5 @@
+import { diasUteisDaJanela, fimDaJanelaDeDiasUteis } from "@/lib/agenda/google/janela-dias-uteis";
+import { fusoUtilizavel } from "@/lib/tempo/fusos";
 import { googleRpc } from "./google/sync-store";
 import { lerCorposDoLembrete } from "./lembretes";
 /**
@@ -138,6 +140,16 @@ export interface ParametrosDaConsulta {
    * (rota, ferramenta MCP) não passa nada, e a grade segue contando tudo.
    */
   ignorarAgendamentoId?: string;
+  /**
+   * PC-079 — recortar na janela que a leitura curta do Google cobriu.
+   *
+   * Só a IA pede: com `organizations.settings.agenda_google_janela_dias_uteis`
+   * ligada, a agenda do Google só é lida até o fim do N-ésimo dia útil, e um
+   * horário depois disso pode estar em cima de compromisso que ninguém leu. A
+   * tela da equipe NÃO pede: quem marca à mão vê o aviso de cobertura parcial e
+   * decide. Chave desligada = nada muda, com ou sem este campo.
+   */
+  recortarNaJanelaLida?: boolean;
 }
 
 export type ResultadoDaConsulta =
@@ -178,6 +190,13 @@ export type ResultadoDaConsulta =
       agendaExternaNuncaLida: boolean;
       /** Cobertura incompleta para o trecho futuro consultado; o passado não oferece horários. */
       googleCoberturaParcial: boolean;
+      /**
+       * PC-079 — até quando a agenda foi lida, quando a consulta pediu o
+       * recorte e a organização tem a leitura curta ligada. Ausente = sem recorte.
+       */
+      fimDaJanelaLida?: Date;
+      /** O último dia civil lido (YYYY-MM-DD, no fuso da ORGANIZAÇÃO, o mesmo da janela). */
+      ultimoDiaLido?: string;
     }
   | {
       ok: false;
@@ -479,11 +498,25 @@ async function horariosDoDono(
       }));
     } catch { /* leitura incerta não afirma cobertura */ }
   }
+  // PC-079 — a IA só recebe o que a leitura curta cobriu de fato.
+  let fimDaJanelaLida: Date | undefined;
+  let ultimoDiaLido: string | undefined;
+  let slotsEntregues = slots;
+  if (params.recortarNaJanelaLida) {
+    const janela = await janelaLidaParaAIa(supabase, organizationId, params.agora);
+    if (janela) {
+      fimDaJanelaLida = janela.fim;
+      ultimoDiaLido = janela.ultimoDia;
+      const limite = janela.fim.getTime();
+      slotsEntregues = slots.filter((s) => s.fim.getTime() <= limite);
+    }
+  }
   return {
     ok: true,
     donoId,
     googleCoberturaParcial,
-    slots,
+    slots: slotsEntregues,
+    ...(fimDaJanelaLida && ultimoDiaLido ? { fimDaJanelaLida, ultimoDiaLido } : {}),
     ...(revezamento ? { revezamento } : {}),
     fusoDaRegra: leitura.jornada.timezone,
     publicouHorarios: leitura.publicouHorarios,
@@ -1410,4 +1443,71 @@ export async function listaTiposDeAtendimento(
           : Number(t.default_price_cents),
     })),
   };
+}
+
+
+/**
+ * PC-079 — até onde a IA pode oferecer, marcar e remarcar quando a organização
+ * tem a leitura curta da agenda do Google ligada. `null` = chave desligada (ou
+ * ilegível): nada é recortado, o comportamento de sempre.
+ *
+ * O fim é o MENOR entre:
+ *   - a conta dos dias úteis (o que a leitura DEVERIA cobrir hoje), e
+ *   - o fim da cobertura que cada agenda do Google que conta para conflito
+ *     REALMENTE concluiu (`sync_coverage.window_end`).
+ * Sem o segundo, na virada do dia ou com a releitura falhando a IA ofereceria
+ * um dia que o Google nunca leu — e o cache depois da janela é apagado, então
+ * esse dia pareceria livre. Agenda que conta e nunca concluiu leitura = nada
+ * a oferecer (fim = agora). Organização sem Google: vale a conta.
+ *
+ * Erro de leitura da cobertura vale como "nada lido" (fim = agora): é a borda
+ * segura, e a IA passa para a equipe em vez de marcar no escuro.
+ */
+export async function janelaLidaParaAIa(
+  supabase: SupabaseClient,
+  organizationId: string,
+  agora: Date,
+): Promise<{ fim: Date; ultimoDia: string } | null> {
+  const { data: org, error: erroDaOrg } = await supabase
+    .from("organizations")
+    .select("settings, timezone")
+    .eq("id", organizationId)
+    .maybeSingle();
+  if (erroDaOrg) return null;
+  const dias = diasUteisDaJanela(org?.settings);
+  if (dias === null) return null;
+  const fuso = fusoUtilizavel(org?.timezone as string | null | undefined);
+  let fim = fimDaJanelaDeDiasUteis(agora, dias, fuso).getTime();
+
+  const { data: conexoes, error: erroConexoes } = await supabase
+    .from("calendar_connections")
+    .select("id")
+    .eq("organization_id", organizationId)
+    // Toda conexão que não foi DESCONECTADA entra no mínimo, a mesma régua de
+    // `ocupados.ts`: token vencido ou erro não pode tirar a agenda da conta,
+    // senão a IA ganha um dia útil por dia que ninguém leu.
+    .neq("status", "disconnected");
+  const ids = (conexoes ?? []).map((c) => String((c as { id: unknown }).id));
+  if (erroConexoes) {
+    fim = agora.getTime();
+  } else if (ids.length > 0) {
+    const { data: agendas, error: erroAgendas } = await supabase
+      .from("calendar_connection_calendars")
+      .select("sync_coverage")
+      .eq("organization_id", organizationId)
+      .eq("counts_for_conflicts", true)
+      .eq("available", true)
+      .in("connection_id", ids);
+    if (erroAgendas) {
+      fim = agora.getTime();
+    } else {
+      for (const agenda of agendas ?? []) {
+        const cobertura = (agenda as { sync_coverage?: { window_end?: unknown } | null }).sync_coverage;
+        const fimLido = typeof cobertura?.window_end === "string" ? Date.parse(cobertura.window_end) : NaN;
+        fim = Math.min(fim, Number.isFinite(fimLido) ? fimLido : agora.getTime());
+      }
+    }
+  }
+  const fimDate = new Date(Math.max(fim, agora.getTime()));
+  return { fim: fimDate, ultimoDia: diaLocalISO(new Date(fimDate.getTime() - 60_000), fuso) };
 }

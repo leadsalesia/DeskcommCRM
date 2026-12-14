@@ -9,6 +9,8 @@ vi.mock("@/app/api/v1/agenda/agendamentos/_handler", () => ({
 vi.mock("@/lib/agenda/consulta", async (original) => ({
   ...(await original<typeof import("@/lib/agenda/consulta")>()),
   idDoTipoPorSlug: vi.fn(),
+  // PC-079: leitura curta desligada (o comportamento de sempre).
+  janelaLidaParaAIa: vi.fn(async () => null),
 }));
 const h = await import("@/app/api/v1/agenda/agendamentos/_handler");
 const consulta = await import("@/lib/agenda/consulta");
