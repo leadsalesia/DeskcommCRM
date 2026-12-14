@@ -126,7 +126,15 @@ describe("fiação — o \"digitando…\" cobre o turno inteiro até a 1ª bolha
     // Medido numa VPS real: 67s entre a mensagem do lead e a resposta. O sinal
     // único, aceso só na chamada ao modelo, deixava os auxiliares sem indicador
     // e apagava no meio do caminho (o WhatsApp o segura ~25s).
-    const modelo = FONTE_INBOUND.indexOf("    const turn = await runModelCall(");
+    // PC-073: a resposta pode sair do modelo menor (padrão liberado) antes da
+    // chamada de sempre — a leitura da situação e a tentativa vêm ANTES dela, e
+    // o "digitando…" tem de estar aceso já ali. A âncora é a PRIMEIRA chamada.
+    const modeloDeSempre = FONTE_INBOUND.indexOf("    const turn = turnoPeloPadrao ?? await runModelCall(");
+    const leituraDoPadrao = FONTE_INBOUND.indexOf("      const caminho = await caminhoDoTurno(");
+    expect(modeloDeSempre).toBeGreaterThan(-1);
+    expect(leituraDoPadrao).toBeGreaterThan(-1);
+    expect(leituraDoPadrao).toBeLessThan(modeloDeSempre);
+    const modelo = leituraDoPadrao;
     const auxiliares = FONTE_INBOUND.indexOf("await Promise.all([", FONTE_INBOUND.indexOf("    let jailbreakLevel: JailbreakLevel = 'none';"));
     const inicio = FONTE_INBOUND.indexOf("  let mcpCleanup: (() => Promise<void>) | null = null;\n  try {");
     expect(modelo).toBeGreaterThan(-1);

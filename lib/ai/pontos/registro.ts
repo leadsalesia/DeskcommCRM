@@ -214,6 +214,21 @@ export const PONTOS_DE_IA: readonly PontoDeIa[] = [
     registraEm: "llm_calls",
   },
   {
+    // PC-073: a resposta das situações que se repetem (padrões liberados), pelo
+    // modelo menor. Sem escolha LIGADA aqui no painel, o turno nem tenta: tudo
+    // segue no modelo do agente.
+    id: "agent_turn_padrao",
+    rotulo: "Responder situações de padrão",
+    oQueFaz:
+      "Responde as mensagens que caem num padrão liberado (um oi, um sim, uma despedida), com as instruções do agente e os exemplos aprovados. Tudo o que não é padrão continua com o modelo do agente.",
+    papel: "atender",
+    exige: { tools: true },
+    emissor: "lib/agent-engine/agent/padroes-do-turno.ts",
+    sintomaDeFalha:
+      "A mensagem de padrão volta para o modelo do agente, que responde como sempre — custa mais, mas o cliente não fica sem resposta.",
+    registraEm: "llm_calls",
+  },
+  {
     id: "operator_turn",
     rotulo: "Trabalhar o funil",
     oQueFaz:
@@ -327,6 +342,19 @@ export const PONTOS_DE_IA: readonly PontoDeIa[] = [
       oQueOJevFaz:
         "Lê a última mensagem do cliente, sozinha, e escolhe entre as intenções do seu roteador qual agente deve atender.",
     },
+  },
+  {
+    // PC-073: a leitura curta que decide se a mensagem cai num padrão liberado.
+    id: "leitura_do_padrao",
+    rotulo: "Reconhecer situação de padrão",
+    oQueFaz:
+      "Lê a mensagem do cliente e diz se ela é uma das situações de padrão liberadas, para o modelo menor responder.",
+    papel: "entender",
+    exige: {},
+    emissor: "lib/agent-engine/agent/padroes-do-turno.ts",
+    sintomaDeFalha:
+      "Nenhuma mensagem é reconhecida como padrão e o modelo do agente responde tudo, como antes — o atendimento segue, sem a economia.",
+    registraEm: "llm_calls",
   },
   {
     id: "stage_classifier",

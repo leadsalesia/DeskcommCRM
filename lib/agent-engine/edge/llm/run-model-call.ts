@@ -247,6 +247,13 @@ export interface RunModelCallInput {
   agentId?: string | null;
   /** atribuição de custo: 'agent_turn' (default) | 'classifier' | 'compaction' | 'connection_test' */
   purpose?: string;
+  /**
+   * PC-073: o caminho da resposta por padrão que esta chamada percorreu —
+   * `padrao:<código>`, `subiu:<código>`, `amostra:<código>` ou `fora_do_padrao`.
+   * Vai para `llm_calls.situacao_do_padrao` (migration 9050), na linha de
+   * sucesso e na de erro. Ausente = chave desligada ou mensagem fora da leitura.
+   */
+  situacaoDoPadrao?: string | null;
   system?: string;
   messages: ModelMessage[];
   tools?: ToolSet;
@@ -340,7 +347,7 @@ export type ResultadoDoModeloDoSeam = Pick<
  */
 
 /** Só o que a linha de recusa em `llm_calls` grava — quem chama de fora do seam não tem mensagens. */
-type RastroDaChamada = Pick<RunModelCallInput, 'tenantId' | 'leadId' | 'jobId' | 'variantId' | 'agentId'>;
+type RastroDaChamada = Pick<RunModelCallInput, 'tenantId' | 'leadId' | 'jobId' | 'variantId' | 'agentId' | 'situacaoDoPadrao'>;
 
 /** O que o statement do gate devolve — uma ida ao banco, um snapshot. */
 interface LinhaDoOrcamento {
@@ -1264,6 +1271,8 @@ export async function runModelCall(db: pg.Pool, cfg: LlmEdgeConfig, input: RunMo
     ));
   }
 
+  await marcarSituacaoDoPadrao(db, rows[0]?.id ?? null, input.situacaoDoPadrao, deps.log);
+
   // Só métricas — nunca conteúdo de mensagem (PII) nem chave.
   deps.log?.info('llm: chamada concluída', {
     organization_id: input.tenantId,
@@ -1433,12 +1442,13 @@ async function registrarFalha(
   },
 ): Promise<void> {
   const { error_code, error_message, http_status } = normalizarErro(d.erro);
-  await db.query(
+  const { rows } = await db.query<{ id: string }>(
     `insert into llm_calls
        (organization_id, contact_id, job_id, variant_id, purpose, provider, model,
         input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_cents, latency_ms,
         status, error_code, error_message, http_status, origem_da_escolha, agent_id)
-     values ($1, $2, $3, $4, $5, $6, $7, 0, 0, 0, 0, null, $8, 'erro', $9, $10, $11, $12, $13)`,
+     values ($1, $2, $3, $4, $5, $6, $7, 0, 0, 0, 0, null, $8, 'erro', $9, $10, $11, $12, $13)
+     returning id`,
     [
       d.input.tenantId,
       d.input.leadId ?? null,
@@ -1455,4 +1465,31 @@ async function registrarFalha(
       d.input.agentId ?? null,
     ],
   );
+  await marcarSituacaoDoPadrao(db, rows[0]?.id ?? null, d.input.situacaoDoPadrao);
+}
+
+/**
+ * PC-073: grava o caminho da resposta por padrão na linha que acabou de nascer.
+ *
+ * Um UPDATE à parte, e não mais uma coluna nos INSERTs: numa instalação que
+ * subiu a imagem nova sem reaplicar o baseline, a coluna não existe — e a
+ * resposta ao cliente e o custo não podem morrer por uma marca de medição. Só
+ * roda quando há marca (chave ligada); sem ela, nenhuma query a mais.
+ * Exportada para a tentativa do modelo menor remarcar a própria linha quando
+ * devolve a vez (`tentativa_subiu:<código>`), sem inflar a contagem do padrão.
+ */
+export async function marcarSituacaoDoPadrao(
+  db: pg.Pool,
+  id: string | null,
+  situacao: string | null | undefined,
+  log?: Logger,
+): Promise<void> {
+  if (id === null || situacao === null || situacao === undefined || situacao === '') return;
+  try {
+    await db.query('update llm_calls set situacao_do_padrao = $2 where id = $1', [id, situacao]);
+  } catch (erro) {
+    log?.warn('llm: situação do padrão não gravada (migration 9050 não aplicada?)', {
+      codigo: (erro as { code?: string } | null)?.code ?? null,
+    });
+  }
 }

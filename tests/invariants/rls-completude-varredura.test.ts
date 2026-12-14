@@ -104,6 +104,17 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "e grava pela rota, com a organização da sessão. Migration 9048 (fork, PC-069).",
   },
   {
+    tabela: "ai_padroes_de_resposta",
+    razao:
+      "tests/invariants/padroes-de-resposta.test.ts (\"⭐ só o service_role\") — só do servidor, " +
+      "sem policy e sem grant a anon/authenticated: com as linhas da própria organização existindo " +
+      "(controle positivo), o admin dessa organização por JWT e o anon recebem `permission denied` " +
+      "em SELECT, INSERT, UPDATE e DELETE; e a consulta do turno (\"⭐ a consulta do turno\") só " +
+      "devolve os liberados do agente e os de todos, nunca de outro agente nem de outra " +
+      "organização. A tela lê e grava pela rota, com a organização da sessão. Migration 9050 " +
+      "(fork, PC-073).",
+  },
+  {
     tabela: "enquetes_votos",
     razao:
       "tests/invariants/enquete-do-grupo.test.ts (\"⭐ só o service_role\") — só do servidor, sem " +

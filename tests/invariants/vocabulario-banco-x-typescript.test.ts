@@ -559,6 +559,13 @@ const PARES: Array<{
     arquivo: "lib/ai/ajustes-pela-conversa/vocabulario.ts",
     simbolo: "ESTADOS_DO_AJUSTE",
   },
+  {
+    // PC-073 (migration 9050): o estado de um padrão de resposta.
+    tabela: "ai_padroes_de_resposta",
+    coluna: "estado",
+    arquivo: "lib/ai/padroes-de-resposta/vocabulario.ts",
+    simbolo: "ESTADOS_DO_PADRAO",
+  },
 ];
 
 /** Tira um nível de parênteses externos, se ele envolver a expressão inteira. */

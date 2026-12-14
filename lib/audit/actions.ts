@@ -1291,6 +1291,15 @@ export const AUDIT_ACTIONS = [
   // Metadata sem o texto do ajuste: agente, alcance e a mensagem de origem; de/para.
   "ai.ajuste_pela_conversa_criado",
   "ai.ajuste_pela_conversa_estado_alterado",
+  // PC-073: a chave "responder padrões pelo modelo menor" (Configurações ›
+  // Atendimento, só o administrador da instalação). Metadata com de/para.
+  "settings.padroes_no_modelo_menor_atualizado",
+  // PC-073: um padrão de resposta criado, com o texto mudado (sobe a versão e
+  // volta a rascunho) ou com o estado mudado (observação, liberado, suspenso).
+  // Metadata sem o texto do padrão: código, alcance, versão e de/para.
+  "ai.padrao_de_resposta_criado",
+  "ai.padrao_de_resposta_alterado",
+  "ai.padrao_de_resposta_estado_alterado",
   // v3 §1.1: Configurações › Valor por tipo de lead — criar, mudar o valor médio,
   // marcar "confirmado pelo cliente" ou desativar um tipo de lead do catálogo.
   // Metadata com o valor antes e depois (centavos) e as chaves alteradas; o
