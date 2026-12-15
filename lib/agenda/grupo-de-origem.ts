@@ -51,21 +51,19 @@ export async function rotuloDoGrupoDeOrigem(
     const chave = segredo ?? segredoDoServidor();
     if (!chave) return null;
     const hash = hashDoTelefone(digitos, chave);
-    const [{ data: linha }, { data: config }] = await Promise.all([
-      admin
-        .from("abordagens_de_grupo")
-        .select("group_chat_id")
-        .eq("organization_id", organizationId)
-        .eq("telefone_hash", hash)
-        .maybeSingle(),
-      admin
-        .from("abordagem_grupo_config")
-        .select("rotulos")
-        .eq("organization_id", organizationId)
-        .maybeSingle(),
-    ]);
+    const { data: linha } = await admin
+      .from("abordagens_de_grupo")
+      .select("group_chat_id")
+      .eq("organization_id", organizationId)
+      .eq("telefone_hash", hash)
+      .maybeSingle();
     const grupo = (linha as { group_chat_id?: string } | null)?.group_chat_id;
     if (!grupo) return null;
+    const { data: config } = await admin
+      .from("abordagem_grupo_config")
+      .select("rotulos")
+      .eq("organization_id", organizationId)
+      .maybeSingle();
     return lerRotulos((config as { rotulos?: unknown } | null)?.rotulos)[grupo] ?? null;
   } catch (e) {
     logger.warn("[agenda] grupo de origem: leitura falhou; título sem grupo", {

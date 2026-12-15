@@ -1,5 +1,3 @@
-import { rotuloDoGrupoDeOrigem } from "@/lib/agenda/grupo-de-origem";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { guardServiceEffect } from "@/lib/atendimento/fronteira-server";
 import { randomUUID } from "node:crypto";
 import type { Json } from "@/lib/database.types";
@@ -26,6 +24,8 @@ import type { Json } from "@/lib/database.types";
  * A recusa sai como `ApiError`: a rota a traduz em `fail()`, a tool a traduz
  * para o modelo, e nenhum dos dois reimplementa a decisão.
  */
+import { rotuloDoGrupoDeOrigem } from "@/lib/agenda/grupo-de-origem";
+import { createAdminClient } from "@/lib/supabase/admin";
 import {
   payloadDoAviso,
   type RecorteDoCompromisso,
