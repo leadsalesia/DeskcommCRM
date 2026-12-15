@@ -262,6 +262,19 @@ describe("quem já tem conversa na plataforma", () => {
     expect(p.todas[0]).toMatchObject({ action: "dialog_execute", chat_number: TEL, dialog_id: D[0] });
   });
 
+  it("⭐ erro de rede no 1º toque NÃO cadastra de novo (o diálogo pode ter rodado): falhou, sem chat_add", async () => {
+    const b = cenario();
+    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), SEGUNDA_10H, S);
+    const acoes: string[] = [];
+    const fetch = vi.fn(async (_u: string, init: { body: string }) => {
+      acoes.push(new URLSearchParams(init.body).get("action")!);
+      throw new Error("timeout");
+    }) as unknown as typeof globalThis.fetch;
+    const r = await rodadaDaAbordagem(b.admin, { fetch, agora: () => SEGUNDA_10H, credenciais, audit: vi.fn(async () => {}) });
+    expect(acoes).toEqual(["dialog_execute"]);
+    expect(r.falhas).toBe(1);
+  });
+
   it("⭐ o roteiro do grupo vale no 1º toque", async () => {
     const proprio = "0123456789abcdef0123456a";
     const b = cenario({ abordagem_grupo_config: [config(ORG, { dialogo_por_grupo: { [GRUPO]: proprio } })] });

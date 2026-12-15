@@ -70,7 +70,8 @@ export const configSchema = z.strictObject({
   /** Roteiro do 1º toque por grupo (chat id → id do diálogo); sem entrada, vale `dialogos[0]`. */
   dialogo_por_grupo: z
     .record(z.string().regex(CHAT_ID_DE_GRUPO), z.string().trim().regex(ID_DE_DIALOGO))
-    .refine((r) => Object.keys(r).length <= MAX_GRUPOS),
+    .refine((r) => Object.keys(r).length <= MAX_GRUPOS)
+    .default({}),
   grupos: z.array(z.string().trim().regex(CHAT_ID_DE_GRUPO)).max(MAX_GRUPOS),
   janela_inicio: z.number().int().min(0).max(23),
   janela_fim: z.number().int().min(1).max(24),
