@@ -22,7 +22,14 @@ import type { ChannelGroup, ChannelProvider } from "@/lib/channels/types";
 import { logger } from "@/lib/logger";
 
 export class GrupoError extends Error {
-  constructor(public readonly code: "sessao_nao_encontrada" | "canal_sem_grupos" | "filtro_nao_confirmado") {
+  constructor(
+    public readonly code:
+      | "sessao_nao_encontrada"
+      | "canal_sem_grupos"
+      | "filtro_nao_confirmado"
+      | "participantes_invalidos"
+      | "grupo_nao_criado",
+  ) {
     super(code);
     this.name = "GrupoError";
   }
@@ -75,10 +82,15 @@ export interface DepsDeGrupos {
    * sem estar confirmado.
    */
   setGroupIntake(provider: ChannelProvider, sessionRef: string, receive: boolean): Promise<boolean>;
+  /** Cria o grupo no WhatsApp do número. Opcional: só a dependência real precisa. */
+  createGroup?(provider: ChannelProvider, sessionRef: string, name: string, participants: string[]): Promise<{ chatId: string }>;
+  /** Adiciona participantes a um grupo do número. */
+  addGroupParticipants?(provider: ChannelProvider, sessionRef: string, chatId: string, participants: string[]): Promise<void>;
   audit(entry: {
     action: string;
     organizationId: string;
-    actorUserId: string;
+    actorUserId: string | null;
+    actorApiTokenId?: string | null;
     resourceId: string;
     requestId: string;
     metadata: Record<string, unknown>;
@@ -162,7 +174,8 @@ interface AlternarInput {
   channelSessionId: string;
   groupChatId: string;
   subject: string | null;
-  actorUserId: string;
+  actorUserId: string | null;
+  actorApiTokenId?: string | null;
   requestId: string;
 }
 
@@ -199,6 +212,7 @@ async function ligarGrupo(deps: DepsDeGrupos, s: SessaoComGrupos, e: AlternarInp
     action: "channel.group_enabled",
     organizationId: e.organizationId,
     actorUserId: e.actorUserId,
+    actorApiTokenId: e.actorApiTokenId ?? null,
     resourceId: row.id,
     requestId: e.requestId,
     metadata: { channel_session_id: e.channelSessionId, group_chat_id: e.groupChatId, filtro_confirmado: true },
@@ -324,11 +338,22 @@ export function criarDepsDeGrupos(admin: SupabaseClient): DepsDeGrupos {
       const adapter = getAdapter(provider);
       return adapter.setGroupIntake ? adapter.setGroupIntake({ sessionRef, receive }) : false;
     },
+    async createGroup(provider, sessionRef, name, participants) {
+      const adapter = getAdapter(provider);
+      if (!adapter.createGroup) throw new GrupoError("canal_sem_grupos");
+      return adapter.createGroup({ sessionRef, name, participants });
+    },
+    async addGroupParticipants(provider, sessionRef, chatId, participants) {
+      const adapter = getAdapter(provider);
+      if (!adapter.addGroupParticipants) throw new GrupoError("canal_sem_grupos");
+      await adapter.addGroupParticipants({ sessionRef, chatId, participants });
+    },
     async audit(entry) {
       await auditReal({
         action: entry.action as AuditAction,
         organizationId: entry.organizationId,
         actorUserId: entry.actorUserId,
+        actorApiTokenId: entry.actorApiTokenId ?? null,
         resourceType: "channel_session_group",
         resourceId: entry.resourceId,
         requestId: entry.requestId,
@@ -337,4 +362,97 @@ export function criarDepsDeGrupos(admin: SupabaseClient): DepsDeGrupos {
     },
     agora: () => new Date(),
   };
+}
+
+// ── Criar grupo e adicionar pessoas ─────────────────────────────────────────
+
+/**
+ * Telefone de participante: só dígitos, com DDI (10 a 15 dígitos). Aceita o que a
+ * pessoa digita ("+55 (31) 9 9999-9999") e normaliza; recusa o resto inteiro, sem
+ * criar grupo pela metade.
+ */
+export function normalizarParticipantes(brutos: readonly string[]): string[] {
+  const vistos = new Set<string>();
+  for (const b of brutos) {
+    const d = b.replace(/\D/g, "");
+    if (d.length < 10 || d.length > 15) throw new GrupoError("participantes_invalidos");
+    vistos.add(d);
+  }
+  if (vistos.size === 0) throw new GrupoError("participantes_invalidos");
+  return [...vistos];
+}
+
+/**
+ * CRIAR: cria o grupo no WhatsApp do número e já o LIGA na inbox (com a mesma
+ * confirmação do filtro de `ligarGrupo`). Se o grupo foi criado mas o filtro não
+ * confirmou, o grupo EXISTE no WhatsApp e fica desligado no CRM — o erro diz isso
+ * e quem chamou pode ligar depois pela lista, sem criar outro grupo igual.
+ */
+export async function criarGrupoNoNumero(
+  deps: DepsDeGrupos,
+  e: {
+    organizationId: string;
+    channelSessionId: string;
+    nome: string;
+    participantes: readonly string[];
+    actorUserId: string | null;
+    actorApiTokenId?: string | null;
+    requestId: string;
+  },
+): Promise<{ chatId: string; enabled: boolean }> {
+  const nome = e.nome.trim();
+  if (!nome || nome.length > 100) throw new GrupoError("grupo_nao_criado");
+  const participantes = normalizarParticipantes(e.participantes);
+  const s = await sessaoComGrupos(deps, e.organizationId, e.channelSessionId);
+  if (s.groupsCapability !== "full" || !deps.createGroup) throw new GrupoError("canal_sem_grupos");
+  const { chatId } = await deps.createGroup(s.provider, s.sessionRef, nome, participantes);
+  await deps.audit({
+    action: "channel.group_created",
+    organizationId: e.organizationId,
+    actorUserId: e.actorUserId,
+    actorApiTokenId: e.actorApiTokenId ?? null,
+    resourceId: e.channelSessionId,
+    requestId: e.requestId,
+    metadata: { channel_session_id: e.channelSessionId, group_chat_id: chatId, participantes: participantes.length },
+  });
+  await ligarGrupo(deps, s, {
+    organizationId: e.organizationId,
+    channelSessionId: e.channelSessionId,
+    groupChatId: chatId,
+    subject: nome,
+    actorUserId: e.actorUserId,
+    actorApiTokenId: e.actorApiTokenId ?? null,
+    requestId: e.requestId,
+  });
+  return { chatId, enabled: true };
+}
+
+/** ADICIONAR: põe pessoas num grupo que este número já administra. */
+export async function adicionarPessoasAoGrupo(
+  deps: DepsDeGrupos,
+  e: {
+    organizationId: string;
+    channelSessionId: string;
+    groupChatId: string;
+    participantes: readonly string[];
+    actorUserId: string | null;
+    actorApiTokenId?: string | null;
+    requestId: string;
+  },
+): Promise<{ adicionados: number }> {
+  chatIdDeGrupo.parse(e.groupChatId);
+  const participantes = normalizarParticipantes(e.participantes);
+  const s = await sessaoComGrupos(deps, e.organizationId, e.channelSessionId);
+  if (s.groupsCapability !== "full" || !deps.addGroupParticipants) throw new GrupoError("canal_sem_grupos");
+  await deps.addGroupParticipants(s.provider, s.sessionRef, e.groupChatId, participantes);
+  await deps.audit({
+    action: "channel.group_participants_added",
+    organizationId: e.organizationId,
+    actorUserId: e.actorUserId,
+    actorApiTokenId: e.actorApiTokenId ?? null,
+    resourceId: e.channelSessionId,
+    requestId: e.requestId,
+    metadata: { channel_session_id: e.channelSessionId, group_chat_id: e.groupChatId, participantes: participantes.length },
+  });
+  return { adicionados: participantes.length };
 }

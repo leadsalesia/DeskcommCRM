@@ -1089,6 +1089,10 @@ export const AUDIT_ACTIONS = [
   // decisões opostas e o painel filtra por `action`, não por metadata.
   "channel.group_enabled",
   "channel.group_disabled",
+  // Criar grupo no WhatsApp do número e pôr pessoas nele (fork, 15/12/2026): mexe
+  // no WhatsApp de verdade, então fica a trilha de quem criou/adicionou e quando.
+  "channel.group_created",
+  "channel.group_participants_added",
   // "Enviar vendas pelo canal da conversa" (doc 76, PR #1819): ligar faz o
   // valor da venda e o telefone do cliente saírem para o provedor do canal.
   "conversions.report_via_channel_updated",

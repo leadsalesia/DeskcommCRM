@@ -190,6 +190,15 @@ const fotoDoNumero: Foto = (db, org, args) =>
       .maybeSingle(),
   );
 
+const fotoDosGruposDoNumero: Foto = (db, org, args) =>
+  tentar(() =>
+    db
+      .from("channel_session_groups")
+      .select("group_chat_id, subject, enabled")
+      .eq("organization_id", org)
+      .eq("channel_session_id", String(args.channel_session_id)),
+  );
+
 const fotoDoAgente: Foto = async (db, org, args) => {
   const agente = await tentar(() =>
     db.from("ai_agents").select("id, published_version_id").eq("organization_id", org).eq("id", String(args.agent_id)).maybeSingle(),
@@ -291,6 +300,9 @@ export const ESCRITAS_DA_PORTA_ADMIN: Record<string, FerramentaDaPortaAdmin> = {
   crm_revert_ai_agent_version: { foto: fotoDoAgente },
   // Exclusiva da porta Admin (`ferramentas-do-numero.ts`): abre card sim/não, funil e etapa do número.
   crm_set_channel_entry_funnel: { foto: fotoDoNumero },
+  // Exclusivas da porta Admin (`ferramentas-do-numero.ts`): criar grupo no número e pôr pessoas nele.
+  crm_create_group: { foto: fotoDosGruposDoNumero },
+  crm_add_group_participants: { foto: fotoDosGruposDoNumero },
 };
 
 export function regraDaPortaAdmin(nome: string): FerramentaDaPortaAdmin | null {

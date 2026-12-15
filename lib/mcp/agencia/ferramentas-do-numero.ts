@@ -23,6 +23,7 @@ import { z } from "zod";
 
 import { audit } from "@/lib/audit";
 import { gravarFunilDoNumero, numerosComFunil, retratoDoFunilDoNumero } from "@/lib/channels/funil-do-numero";
+import { adicionarPessoasAoGrupo, criarDepsDeGrupos, criarGrupoNoNumero, GrupoError } from "@/lib/grupos/servico";
 
 import type { McpToolDefinition } from "../types";
 
@@ -130,8 +131,103 @@ export const crmSetChannelEntryFunnel: McpToolDefinition<typeof gravarShape> = {
   },
 };
 
+// ── crm_create_group / crm_add_group_participants ─────────────────────────
+
+const CODIGO_DO_GRUPO: Record<GrupoError["code"], string> = {
+  sessao_nao_encontrada: "not_found",
+  canal_sem_grupos: "validation_failed",
+  filtro_nao_confirmado: "upstream_error",
+  participantes_invalidos: "validation_failed",
+  grupo_nao_criado: "validation_failed",
+};
+
+function falhaDoGrupo(err: unknown): never {
+  if (err instanceof GrupoError) {
+    const msg =
+      err.code === "filtro_nao_confirmado"
+        ? "O grupo existe no WhatsApp, mas o CRM não confirmou o recebimento de grupos. Ligue-o depois na lista de grupos."
+        : err.code;
+    throw new FalhaDoNumero(CODIGO_DO_GRUPO[err.code], msg);
+  }
+  throw new FalhaDoNumero("upstream_error", err instanceof Error ? err.message.slice(0, 160) : "o WhatsApp não respondeu");
+}
+
+const telefones = z
+  .array(z.string().max(30))
+  .min(1)
+  .max(200)
+  .describe("Telefones com DDI, ex.: 5531999999999. Pontuação é ignorada.");
+
+const criarGrupoShape = {
+  channel_session_id: z.string().uuid().describe("Id do número (conexão por QR), de crm_list_channel_numbers."),
+  nome: z.string().min(1).max(100).describe("Nome do grupo no WhatsApp."),
+  participantes: telefones,
+};
+
+export const crmCreateGroup: McpToolDefinition<typeof criarGrupoShape> = {
+  name: "crm_create_group",
+  description:
+    "CRIA um grupo de WhatsApp de verdade no número informado, com o nome e os participantes dados, e já o liga " +
+    "na inbox do CRM. As pessoas veem o grupo na hora: confirme com o dono o nome e a lista antes de chamar. " +
+    "Só números conectados por QR (WAHA). Devolve o chat_id do grupo.",
+  inputSchema: criarGrupoShape,
+  category: "write",
+  requiresRole: "manager",
+  requiresScope: "mcp:write",
+  handler: async (input, ctx) => {
+    try {
+      const r = await criarGrupoNoNumero(criarDepsDeGrupos(ctx.supabase), {
+        organizationId: ctx.organizationId,
+        channelSessionId: input.channel_session_id,
+        nome: input.nome,
+        participantes: input.participantes,
+        actorUserId: null,
+        actorApiTokenId: ctx.apiTokenId,
+        requestId: ctx.requestId,
+      });
+      return { chat_id: r.chatId, ligado_na_inbox: r.enabled };
+    } catch (err) {
+      falhaDoGrupo(err);
+    }
+  },
+};
+
+const adicionarShape = {
+  channel_session_id: z.string().uuid().describe("Id do número que administra o grupo."),
+  group_chat_id: z.string().regex(/^[\d-]+@g\.us$/).describe("chat_id do grupo (termina em @g.us)."),
+  participantes: telefones,
+};
+
+export const crmAddGroupParticipants: McpToolDefinition<typeof adicionarShape> = {
+  name: "crm_add_group_participants",
+  description:
+    "ADICIONA pessoas a um grupo de WhatsApp que o número administra. As pessoas entram no grupo na hora: " +
+    "confirme com o dono quem entra antes de chamar. O número precisa ser administrador do grupo.",
+  inputSchema: adicionarShape,
+  category: "write",
+  requiresRole: "manager",
+  requiresScope: "mcp:write",
+  handler: async (input, ctx) => {
+    try {
+      return await adicionarPessoasAoGrupo(criarDepsDeGrupos(ctx.supabase), {
+        organizationId: ctx.organizationId,
+        channelSessionId: input.channel_session_id,
+        groupChatId: input.group_chat_id,
+        participantes: input.participantes,
+        actorUserId: null,
+        actorApiTokenId: ctx.apiTokenId,
+        requestId: ctx.requestId,
+      });
+    } catch (err) {
+      falhaDoGrupo(err);
+    }
+  },
+};
+
 /** As ferramentas do funil do número que SÓ a porta Admin registra (não estão em `allTools`). */
 export const FERRAMENTAS_DO_NUMERO_NA_PORTA_ADMIN: readonly McpToolDefinition[] = [
   crmListChannelNumbers as unknown as McpToolDefinition,
   crmSetChannelEntryFunnel as unknown as McpToolDefinition,
+  crmCreateGroup as unknown as McpToolDefinition,
+  crmAddGroupParticipants as unknown as McpToolDefinition,
 ];

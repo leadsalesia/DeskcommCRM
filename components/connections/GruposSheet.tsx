@@ -105,6 +105,35 @@ export function GruposSheet({
     acao: "ligar" | "desligar";
   } | null>(null);
 
+  const [criando, setCriando] = useState<{ nome: string; telefones: string } | null>(null);
+  const [enviandoCriacao, setEnviandoCriacao] = useState(false);
+
+  async function criarGrupo() {
+    if (!criando) return;
+    const participants = criando.telefones
+      .split(/[\n,;]+/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+    setEnviandoCriacao(true);
+    setErro(null);
+    const res = await fetch(`/api/v1/channel-sessions/${channelId}/groups`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: criando.nome, participants }),
+    });
+    setEnviandoCriacao(false);
+    if (!res.ok) {
+      setErro(
+        res.status === 400
+          ? t("Confira o nome e os telefones (com DDD e DDI, ex.: 5531999999999).")
+          : t("O WhatsApp não criou o grupo. Confira se o número está conectado e tente de novo."),
+      );
+      return;
+    }
+    setCriando(null);
+    await carregar();
+  }
+
   const carregar = useCallback(async () => {
     setErro(null);
     const res = await fetch(`/api/v1/channel-sessions/${channelId}/groups`);
@@ -234,10 +263,47 @@ export function GruposSheet({
           </SheetDescription>
         </SheetHeader>
 
+        {criando && (
+          <div className="flex flex-col gap-2 rounded-md border p-3">
+            <p className="text-sm font-medium">{t("Novo grupo neste número")}</p>
+            <Input
+              aria-label={t("Nome do grupo")}
+              placeholder={t("Nome do grupo")}
+              value={criando.nome}
+              onChange={(e) => setCriando({ ...criando, nome: e.target.value })}
+            />
+            <textarea
+              aria-label={t("Telefones dos participantes")}
+              className="min-h-20 rounded-md border bg-background p-2 text-sm"
+              placeholder={t("Um telefone por linha, com DDI. Ex.: 5531999999999")}
+              value={criando.telefones}
+              onChange={(e) => setCriando({ ...criando, telefones: e.target.value })}
+            />
+            <p className="text-xs text-muted-foreground">
+              {t("O grupo é criado no WhatsApp na hora, as pessoas veem, e ele já aparece no chat.")}
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" size="sm" onClick={() => setCriando(null)}>
+                {t("Cancelar")}
+              </Button>
+              <Button
+                size="sm"
+                disabled={enviandoCriacao || !criando.nome.trim() || !criando.telefones.trim()}
+                onClick={() => void criarGrupo()}
+              >
+                {enviandoCriacao ? t("Criando…") : t("Criar")}
+              </Button>
+            </div>
+          </div>
+        )}
+
         <div className="flex flex-col gap-2 pb-2 pt-3">
           <div className="flex items-center justify-between gap-2">
             <Button variant="outline" size="sm" onClick={() => void carregar()}>
               {t("Atualizar lista")}
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setCriando({ nome: "", telefones: "" })}>
+              {t("Criar grupo")}
             </Button>
             <div className="flex items-center gap-2">
               {alvosParaLigar.length > 0 && (

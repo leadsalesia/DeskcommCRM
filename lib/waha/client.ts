@@ -567,6 +567,43 @@ export class WahaClient {
   }
 
   /**
+   * Cria um grupo NESTE número com o nome e os participantes dados (telefones só
+   * com dígitos, com DDI). Devolve o chatId (`...@g.us`) do grupo criado. O WAHA
+   * responde o grupo em formatos diferentes conforme o motor: aceita `id` string,
+   * `id._serialized`, `gid._serialized` e `JID`.
+   */
+  async criarGrupo(session: string, nome: string, participantes: string[]): Promise<{ chatId: string }> {
+    const res = await this.fetchComTeto(`${this.baseUrl}/api/${encodeURIComponent(session)}/groups`, {
+      method: "POST",
+      headers: { "X-Api-Key": this.apiKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ name: nome, participants: participantes.map((t) => ({ id: `${t}@c.us` })) }),
+    });
+    if (!res.ok) throw new Error(`waha_group_create_${res.status}`);
+    const o = ((await res.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+    const serial = (v: unknown): string | null =>
+      typeof v === "string" ? v
+      : v && typeof v === "object" && typeof (v as Record<string, unknown>)._serialized === "string"
+        ? ((v as Record<string, unknown>)._serialized as string)
+        : null;
+    const chatId = serial(o.id) ?? serial(o.gid) ?? (typeof o.JID === "string" ? o.JID : null);
+    if (!chatId || !chatId.endsWith("@g.us")) throw new Error("waha_group_create_sem_id");
+    return { chatId };
+  }
+
+  /** Adiciona participantes (telefones só com dígitos, com DDI) a um grupo deste número. */
+  async adicionarAoGrupo(session: string, chatId: string, participantes: string[]): Promise<void> {
+    const res = await this.fetchComTeto(
+      `${this.baseUrl}/api/${encodeURIComponent(session)}/groups/${encodeURIComponent(chatId)}/participants/add`,
+      {
+        method: "POST",
+        headers: { "X-Api-Key": this.apiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ participants: participantes.map((t) => ({ id: `${t}@c.us` })) }),
+      },
+    );
+    if (!res.ok) throw new Error(`waha_group_add_${res.status}`);
+  }
+
+  /**
    * Liga ou desliga o recebimento de grupos NESTA sessão. Só devolve `true` quando o GET
    * seguinte confirma a troca: o WAHA já respondeu 200 para operação que não aconteceu
    * (medido na issue melgarafael/DeskcommCRM#1428).

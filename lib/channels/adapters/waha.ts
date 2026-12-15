@@ -257,6 +257,18 @@ export const wahaAdapter: ChannelAdapter = {
     return client.listarGrupos(input.sessionRef);
   },
 
+  async createGroup(input: { sessionRef: string; name: string; participants: string[] }) {
+    const client = getWahaClient();
+    if (!client) throw new Error("waha_not_configured");
+    return client.criarGrupo(input.sessionRef, input.name, input.participants);
+  },
+
+  async addGroupParticipants(input: { sessionRef: string; chatId: string; participants: string[] }) {
+    const client = getWahaClient();
+    if (!client) throw new Error("waha_not_configured");
+    await client.adicionarAoGrupo(input.sessionRef, input.chatId, input.participants);
+  },
+
   async setGroupIntake(input: { sessionRef: string; receive: boolean }) {
     const client = getWahaClient();
     if (!client) return false;

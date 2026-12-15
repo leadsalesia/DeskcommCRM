@@ -1,5 +1,6 @@
 /**
  * GET/PUT /api/v1/channel-sessions/[id]/groups — os grupos do número e a chave de cada um.
+ * POST cria um grupo novo no WhatsApp do número (já ligado na inbox); PATCH põe pessoas num grupo.
  * Só gerente ou administrador. A organização vem da sessão autenticada, nunca do body.
  */
 import { randomUUID } from "node:crypto";
@@ -8,7 +9,14 @@ import { z } from "zod";
 
 import { fail, ok } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
-import { alternarGrupo, criarDepsDeGrupos, GrupoError, listarGruposDoNumero } from "@/lib/grupos/servico";
+import {
+  adicionarPessoasAoGrupo,
+  alternarGrupo,
+  criarDepsDeGrupos,
+  criarGrupoNoNumero,
+  GrupoError,
+  listarGruposDoNumero,
+} from "@/lib/grupos/servico";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -26,7 +34,18 @@ const STATUS: Record<GrupoError["code"], number> = {
   sessao_nao_encontrada: 404,
   canal_sem_grupos: 409,
   filtro_nao_confirmado: 502,
+  participantes_invalidos: 400,
+  grupo_nao_criado: 400,
 };
+
+const criarSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  participants: z.array(z.string().max(30)).min(1).max(200),
+});
+const adicionarSchema = z.object({
+  group_chat_id: z.string().regex(/^[\d-]+@g\.us$/),
+  participants: z.array(z.string().max(30)).min(1).max(200),
+});
 
 function falhaDeGrupo(err: unknown, requestId: string): Response {
   if (err instanceof GrupoError) return fail(err.code, err.code, STATUS[err.code], { requestId });
@@ -78,6 +97,54 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
       groupChatId: corpo.data.group_chat_id,
       subject: corpo.data.subject ?? null,
       ligar: corpo.data.enabled,
+      actorUserId: authz.user.id,
+      requestId,
+    });
+    return ok(r, { requestId });
+  } catch (err) {
+    return falhaDeGrupo(err, requestId);
+  }
+}
+
+export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
+  const supportDenied = await requireSupportWrite();
+  if (supportDenied) return supportDenied;
+  const requestId = randomUUID();
+  const authz = await requireRole("manager", { requestId, resource: "channel_session_groups" });
+  if (!authz.ok) return authz.response;
+  const id = idSchema.safeParse((await ctx.params).id);
+  const corpo = criarSchema.safeParse(await req.json().catch(() => null));
+  if (!id.success || !corpo.success) return fail("validation_error", "dados inválidos", 400, { requestId });
+  try {
+    const r = await criarGrupoNoNumero(criarDepsDeGrupos(createAdminClient()), {
+      organizationId: authz.org.orgId,
+      channelSessionId: id.data,
+      nome: corpo.data.name,
+      participantes: corpo.data.participants,
+      actorUserId: authz.user.id,
+      requestId,
+    });
+    return ok(r, { requestId });
+  } catch (err) {
+    return falhaDeGrupo(err, requestId);
+  }
+}
+
+export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
+  const supportDenied = await requireSupportWrite();
+  if (supportDenied) return supportDenied;
+  const requestId = randomUUID();
+  const authz = await requireRole("manager", { requestId, resource: "channel_session_groups" });
+  if (!authz.ok) return authz.response;
+  const id = idSchema.safeParse((await ctx.params).id);
+  const corpo = adicionarSchema.safeParse(await req.json().catch(() => null));
+  if (!id.success || !corpo.success) return fail("validation_error", "dados inválidos", 400, { requestId });
+  try {
+    const r = await adicionarPessoasAoGrupo(criarDepsDeGrupos(createAdminClient()), {
+      organizationId: authz.org.orgId,
+      channelSessionId: id.data,
+      groupChatId: corpo.data.group_chat_id,
+      participantes: corpo.data.participants,
       actorUserId: authz.user.id,
       requestId,
     });
