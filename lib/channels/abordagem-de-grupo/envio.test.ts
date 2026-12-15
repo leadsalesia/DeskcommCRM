@@ -27,6 +27,7 @@ function config(org = ORG, extra: Record<string, unknown> = {}) {
     ligada: true,
     conexao_oficial_id: org === ORG ? OFICIAL : "00000000-0000-4000-8000-0000000000b2",
     dialogos: D,
+    dialogo_por_grupo: {},
     grupos: [GRUPO],
     janela_inicio: 9,
     janela_fim: 19,
@@ -59,13 +60,23 @@ const aviso = (type: string, pn = `${TEL}@c.us`) => ({
   participants: [{ id: "100000000000001@lid", pn }],
 });
 
-function plataforma() {
+/** A plataforma falsa: `dialog_execute` só funciona em chat que existe; `chat_add` cria o chat. */
+function plataforma(existentes: string[] = []) {
+  const chats = new Set(existentes);
+  const todas: Array<Record<string, string>> = [];
+  // `chamadas`: só as que tiveram efeito (a tentativa recusada no chat inexistente não conta).
   const chamadas: Array<Record<string, string>> = [];
   const fetch = vi.fn(async (_url: string, init: { body: string }) => {
-    chamadas.push(Object.fromEntries(new URLSearchParams(init.body)));
+    const p = Object.fromEntries(new URLSearchParams(init.body));
+    todas.push(p);
+    if (p.action === "dialog_execute" && !chats.has(p.chat_number!)) {
+      return new Response(JSON.stringify({ result: "error", code: 400, description: "Chat não encontrado" }), { status: 200 });
+    }
+    if (p.action === "chat_add") chats.add(p.chat_number!);
+    chamadas.push(p);
     return new Response(JSON.stringify({ result: "success", code: 200 }), { status: 200 });
   });
-  return { fetch: fetch as unknown as typeof globalThis.fetch, chamadas };
+  return { fetch: fetch as unknown as typeof globalThis.fetch, chamadas, todas };
 }
 
 const credenciais = (async () => ({
@@ -172,7 +183,7 @@ describe("o envio (cron)", () => {
 
     // Cenário B: sem resposta → dialog_execute com o 2º diálogo.
     const semResposta = cenario({ abordagens_de_grupo: b.tabelas.abordagens_de_grupo!.map((l) => ({ ...l })) });
-    const p2 = plataforma();
+    const p2 = plataforma([TEL]);
     await rodadaDaAbordagem(semResposta.admin, { fetch: p2.fetch, agora: () => terca, credenciais });
     expect(p2.chamadas[0]).toMatchObject({ action: "dialog_execute", chat_number: TEL, dialog_id: D[1] });
 
@@ -238,6 +249,26 @@ describe("o envio (cron)", () => {
     const p = plataforma();
     await rodadaDaAbordagem(b.admin, { fetch: p.fetch, agora: () => SEGUNDA_10H, credenciais });
     expect(p.chamadas).toHaveLength(0);
+  });
+});
+
+describe("quem já tem conversa na plataforma", () => {
+  it("⭐ o 1º toque roda o diálogo no chat que já existe, sem cadastrar de novo", async () => {
+    const b = cenario();
+    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), SEGUNDA_10H, S);
+    const p = plataforma([TEL]);
+    await rodadaDaAbordagem(b.admin, { fetch: p.fetch, agora: () => SEGUNDA_10H, credenciais });
+    expect(p.todas).toHaveLength(1);
+    expect(p.todas[0]).toMatchObject({ action: "dialog_execute", chat_number: TEL, dialog_id: D[0] });
+  });
+
+  it("⭐ o roteiro do grupo vale no 1º toque", async () => {
+    const proprio = "0123456789abcdef0123456a";
+    const b = cenario({ abordagem_grupo_config: [config(ORG, { dialogo_por_grupo: { [GRUPO]: proprio } })] });
+    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), SEGUNDA_10H, S);
+    const p = plataforma();
+    await rodadaDaAbordagem(b.admin, { fetch: p.fetch, agora: () => SEGUNDA_10H, credenciais });
+    expect(p.todas.at(-1)).toMatchObject({ action: "chat_add", dialog_id: proprio });
   });
 });
 

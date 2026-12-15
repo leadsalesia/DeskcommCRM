@@ -165,6 +165,8 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
       ligada: c.ligada,
       conexao_oficial_id: c.conexao_oficial_id,
       dialogos: c.dialogos,
+      // Só roteiro de grupo que está na lista; o resto é descartado.
+      dialogo_por_grupo: Object.fromEntries(Object.entries(c.dialogo_por_grupo).filter(([g]) => c.grupos.includes(g))),
       grupos: unicos(c.grupos),
       janela_inicio: c.janela_inicio,
       janela_fim: c.janela_fim,
@@ -203,6 +205,7 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
     metadata: {
       ligada: c.ligada,
       dialogos: c.dialogos.length,
+      roteiros_por_grupo: Object.keys(c.dialogo_por_grupo).filter((g) => c.grupos.includes(g)).length,
       grupos: unicos(c.grupos).length,
       janela: `${c.janela_inicio}-${c.janela_fim}`,
       dias: unicos(c.dias).sort((a, b) => a - b).join(","),

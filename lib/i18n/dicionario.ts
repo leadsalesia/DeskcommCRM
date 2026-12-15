@@ -18337,6 +18337,9 @@ export const DICIONARIO: Traducoes = {
   "Todos os agentes": { es: "Todos los agentes" },
   "O padrão mudou enquanto você mexia nele. Recarregue a página.": { es: "El patrón cambió mientras usted lo editaba. Recargue la página." },
   "A mensagem do cliente que cai num padrão liberado (um oi, um sim, uma despedida) é respondida pelo modelo menor, com as instruções do agente e os exemplos aprovados. O resto segue no modelo do agente.": { es: "El mensaje del cliente que cae en un patrón liberado (un hola, un sí, una despedida) lo responde el modelo menor, con las instrucciones del agente y los ejemplos aprobados. El resto sigue con el modelo del agente." },
+  "Diálogo do 1º toque deste grupo": { es: "Diálogo del 1.er toque de este grupo" },
+  "Diálogo do 1º toque deste grupo (opcional)": { es: "Diálogo del 1.er toque de este grupo (opcional)" },
+  "Com um diálogo próprio por grupo, o 1º toque pode etiquetar e anotar de qual grupo a pessoa veio. Sem ele, vale o 1º diálogo da lista.": { es: "Con un diálogo propio por grupo, el 1.er toque puede etiquetar y anotar de qué grupo vino la persona. Sin él, vale el 1.er diálogo de la lista." },
 };
 
 /**

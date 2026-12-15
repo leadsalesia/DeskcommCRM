@@ -274,13 +274,21 @@ async function rodadaDaOrganizacao(
   const audit = deps.audit ?? auditReal;
   try {
     if (decisao.acao === "chat_add") {
-      // `text` vazio vira um espaço: a plataforma exige o campo; quem fala é o diálogo.
-      await chamarApi(
-        creds,
-        "chat_add",
-        { chat_number: telefone, name: NOME_DO_CHAT_NOVO, text: " ", dialog_id: decisao.dialogo },
-        { fetch: deps.fetch },
-      );
+      // Medido em 15/12 com número interno: quando a pessoa JÁ tem conversa na
+      // plataforma, o cadastro responde "contato já cadastrado" e o diálogo não
+      // roda. Por isso o 1º toque tenta primeiro executar o diálogo no chat que
+      // existe; só quando não há chat é que cadastra (já com o diálogo).
+      try {
+        await chamarApi(creds, "dialog_execute", { chat_number: telefone, dialog_id: decisao.dialogo }, { fetch: deps.fetch });
+      } catch {
+        // `text` vazio vira um espaço: a plataforma exige o campo; quem fala é o diálogo.
+        await chamarApi(
+          creds,
+          "chat_add",
+          { chat_number: telefone, name: NOME_DO_CHAT_NOVO, text: " ", dialog_id: decisao.dialogo },
+          { fetch: deps.fetch },
+        );
+      }
     } else {
       await chamarApi(creds, "dialog_execute", { chat_number: telefone, dialog_id: decisao.dialogo }, { fetch: deps.fetch });
     }

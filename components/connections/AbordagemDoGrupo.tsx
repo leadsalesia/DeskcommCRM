@@ -25,6 +25,7 @@ interface Config {
   ligada: boolean;
   conexao_oficial_id: string | null;
   dialogos: string[];
+  dialogo_por_grupo: Record<string, string>;
   grupos: string[];
   janela_inicio: number;
   janela_fim: number;
@@ -84,7 +85,13 @@ export function AbordagemDoGrupo() {
   const mudar = (parte: Partial<Config>) => setEstado({ ...estado, config: { ...c, ...parte } });
 
   const dialogos = dialogosTexto.map((d) => d.trim()).filter((d) => d !== "");
-  const dialogoInvalido = dialogos.some((d) => !ID_DE_DIALOGO.test(d));
+  const porGrupo = Object.fromEntries(
+    Object.entries(c.dialogo_por_grupo ?? {})
+      .map(([g, d]) => [g, d.trim()] as const)
+      .filter(([g, d]) => d !== "" && c.grupos.includes(g)),
+  );
+  const dialogoInvalido =
+    dialogos.some((d) => !ID_DE_DIALOGO.test(d)) || Object.values(porGrupo).some((d) => !ID_DE_DIALOGO.test(d));
   const ignorados = ignoradosTexto
     .split(/[\s,;]+/)
     .map((n) => n.replace(/\D/g, ""))
@@ -103,7 +110,7 @@ export function AbordagemDoGrupo() {
   async function salvar() {
     setSalvando(true);
     try {
-      await apiClient.put(ROTA, { ...c, dialogos, numeros_ignorados: ignorados });
+      await apiClient.put(ROTA, { ...c, dialogos, dialogo_por_grupo: porGrupo, numeros_ignorados: ignorados });
       toast.success(t("Abordagem de grupo salva."));
     } catch (e) {
       showApiError(e);
@@ -179,17 +186,31 @@ export function AbordagemDoGrupo() {
           </p>
         )}
         {gruposNaTela.map((g) => (
-          <label key={g.chat_id} className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={c.grupos.includes(g.chat_id)}
-              onChange={(e) =>
-                mudar({ grupos: e.target.checked ? [...c.grupos, g.chat_id] : c.grupos.filter((x) => x !== g.chat_id) })
-              }
-            />
-            <span>{g.nome ?? t("Grupo que o número não mostra agora")}</span>
-          </label>
+          <div key={g.chat_id} className="flex flex-col gap-1">
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={c.grupos.includes(g.chat_id)}
+                onChange={(e) =>
+                  mudar({ grupos: e.target.checked ? [...c.grupos, g.chat_id] : c.grupos.filter((x) => x !== g.chat_id) })
+                }
+              />
+              <span>{g.nome ?? t("Grupo que o número não mostra agora")}</span>
+            </label>
+            {c.grupos.includes(g.chat_id) && (
+              <Input
+                className="ml-6 max-w-sm"
+                aria-label={t("Diálogo do 1º toque deste grupo")}
+                placeholder={t("Diálogo do 1º toque deste grupo (opcional)")}
+                value={c.dialogo_por_grupo?.[g.chat_id] ?? ""}
+                onChange={(e) => mudar({ dialogo_por_grupo: { ...(c.dialogo_por_grupo ?? {}), [g.chat_id]: e.target.value } })}
+              />
+            )}
+          </div>
         ))}
+        <p className="text-xs text-muted-foreground">
+          {t("Com um diálogo próprio por grupo, o 1º toque pode etiquetar e anotar de qual grupo a pessoa veio. Sem ele, vale o 1º diálogo da lista.")}
+        </p>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">

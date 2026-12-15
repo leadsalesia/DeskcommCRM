@@ -67,6 +67,10 @@ export const configSchema = z.strictObject({
   ligada: z.boolean(),
   conexao_oficial_id: z.string().uuid().nullable(),
   dialogos: z.array(z.string().trim().regex(ID_DE_DIALOGO)).max(MAX_DIALOGOS),
+  /** Roteiro do 1º toque por grupo (chat id → id do diálogo); sem entrada, vale `dialogos[0]`. */
+  dialogo_por_grupo: z
+    .record(z.string().regex(CHAT_ID_DE_GRUPO), z.string().trim().regex(ID_DE_DIALOGO))
+    .refine((r) => Object.keys(r).length <= MAX_GRUPOS),
   grupos: z.array(z.string().trim().regex(CHAT_ID_DE_GRUPO)).max(MAX_GRUPOS),
   janela_inicio: z.number().int().min(0).max(23),
   janela_fim: z.number().int().min(1).max(24),
@@ -82,6 +86,7 @@ export const CONFIG_PADRAO: ConfigDaAbordagem = {
   ligada: false,
   conexao_oficial_id: null,
   dialogos: [],
+  dialogo_por_grupo: {},
   grupos: [],
   janela_inicio: 9,
   janela_fim: 19,
@@ -102,6 +107,7 @@ export function lerConfig(linha: unknown): ConfigDaAbordagem {
     ligada: l.ligada,
     conexao_oficial_id: l.conexao_oficial_id ?? null,
     dialogos: l.dialogos ?? [],
+    dialogo_por_grupo: l.dialogo_por_grupo ?? {},
     grupos: l.grupos ?? [],
     janela_inicio: l.janela_inicio,
     janela_fim: l.janela_fim,
@@ -263,7 +269,7 @@ export function decidir(linha: LinhaDaFila, ctx: ContextoDaLinha): Decisao {
   return {
     faz: "enviar",
     acao: linha.toques === 0 ? "chat_add" : "dialog_execute",
-    dialogo: config.dialogos[linha.toques]!,
+    dialogo: linha.toques === 0 ? (config.dialogo_por_grupo[linha.group_chat_id] ?? config.dialogos[0]!) : config.dialogos[linha.toques]!,
     toque: linha.toques + 1,
   };
 }

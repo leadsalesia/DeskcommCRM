@@ -64284,3 +64284,19 @@ create trigger trg_abordagens_de_grupo_touch
   for each row execute function public.fn_touch_updated_at();
 
 notify pgrst, 'reload schema';
+
+-- ---- abordagem de grupo: roteiro do 1º toque por grupo (migration 9052) ----
+
+alter table public.abordagem_grupo_config
+  add column if not exists dialogo_por_grupo jsonb not null default '{}'::jsonb;
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'abordagem_grupo_config_dialogo_por_grupo_objeto') then
+    alter table public.abordagem_grupo_config
+      add constraint abordagem_grupo_config_dialogo_por_grupo_objeto
+      check (jsonb_typeof(dialogo_por_grupo) = 'object');
+  end if;
+end $$;
+
+notify pgrst, 'reload schema';
