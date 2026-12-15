@@ -64284,3 +64284,20 @@ create trigger trg_abordagens_de_grupo_touch
   for each row execute function public.fn_touch_updated_at();
 
 notify pgrst, 'reload schema';
+
+-- ---- rótulos dos grupos para o título da agenda (migration 9053) ----
+alter table public.abordagem_grupo_config
+  add column if not exists rotulos jsonb not null default '{}'::jsonb;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+     where conname = 'abordagem_grupo_config_rotulos_objeto'
+       and conrelid = 'public.abordagem_grupo_config'::regclass
+  ) then
+    update public.abordagem_grupo_config set rotulos = '{}'::jsonb where jsonb_typeof(rotulos) <> 'object';
+    alter table public.abordagem_grupo_config
+      add constraint abordagem_grupo_config_rotulos_objeto check (jsonb_typeof(rotulos) = 'object');
+  end if;
+end $$;
