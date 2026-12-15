@@ -169,7 +169,7 @@ export const crmCreateGroup: McpToolDefinition<typeof criarGrupoShape> = {
   description:
     "CRIA um grupo de WhatsApp de verdade no número informado, com o nome e os participantes dados, e já o liga " +
     "na inbox do CRM. As pessoas veem o grupo na hora: confirme com o dono o nome e a lista antes de chamar. " +
-    "Só números conectados por QR (WAHA). Devolve o chat_id do grupo.",
+    "Só números com grupos completos (conexão por QR). Devolve o chat_id do grupo.",
   inputSchema: criarGrupoShape,
   category: "write",
   requiresRole: "manager",
