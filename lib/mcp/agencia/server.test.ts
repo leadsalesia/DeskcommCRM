@@ -143,8 +143,13 @@ describe("ferramentas do prompt do agente — só na porta Admin", () => {
 describe("ferramentas do funil de cada número — só na porta Admin", () => {
   const doNumero = FERRAMENTAS_DO_NUMERO_NA_PORTA_ADMIN.map((t) => t.name);
 
-  it("são exatamente listar e gravar", () => {
-    expect([...doNumero].sort()).toEqual(["crm_list_channel_numbers", "crm_set_channel_entry_funnel"]);
+  it("são exatamente listar, gravar, criar grupo e pôr pessoas no grupo", () => {
+    expect([...doNumero].sort()).toEqual([
+      "crm_add_group_participants",
+      "crm_create_group",
+      "crm_list_channel_numbers",
+      "crm_set_channel_entry_funnel",
+    ]);
   });
 
   it("não estão em allTools (nem no /api/mcp comum, nem na lista dos agentes de atendimento)", () => {

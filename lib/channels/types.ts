@@ -487,6 +487,10 @@ export interface ChannelAdapter {
 
   /** Liga/desliga o recebimento de grupos na sessão; `true` só com a troca confirmada. */
   setGroupIntake?(input: { sessionRef: string; receive: boolean }): Promise<boolean>;
+  /** Cria um grupo neste número; devolve o chatId. Só canais com grupos completos. */
+  createGroup?(input: { sessionRef: string; name: string; participants: string[] }): Promise<{ chatId: string }>;
+  /** Adiciona participantes (telefones com DDI, só dígitos) a um grupo deste número. */
+  addGroupParticipants?(input: { sessionRef: string; chatId: string; participants: string[] }): Promise<void>;
 
   /**
    * Envia uma DEFINIÇÃO APROVADA — o único caminho de volta quando a janela de
