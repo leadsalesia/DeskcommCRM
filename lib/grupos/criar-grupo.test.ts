@@ -28,7 +28,7 @@ function deps(opts: { capability?: "full" | "limited" | "none"; confirma?: boole
     setGroupIntake: vi.fn(async () => opts.confirma ?? true),
     createGroup: vi.fn(async () => ({ chatId: "120363000000000000@g.us" })),
     addGroupParticipants: vi.fn(async () => {}),
-    audit: vi.fn(async () => {}),
+    audit: vi.fn(async (_entry: { action: string }) => {}),
     agora: () => new Date("2026-12-15T12:00:00.000Z"),
   } satisfies DepsDeGrupos;
   return { d, gravadas };
@@ -52,7 +52,7 @@ describe("criarGrupoNoNumero", () => {
     expect(r).toEqual({ chatId: "120363000000000000@g.us", enabled: true });
     expect(d.createGroup).toHaveBeenCalledWith(DEFAULT_CHANNEL_PROVIDER, "s1", "Problemas da IA", ["5531999999999"]);
     expect(gravadas).toEqual([expect.objectContaining({ group_chat_id: "120363000000000000@g.us", enabled: true })]);
-    expect(d.audit.mock.calls.map((c) => (c[0] as { action: string }).action)).toEqual([
+    expect(d.audit.mock.calls.map((c) => (c[0]).action)).toEqual([
       "channel.group_created",
       "channel.group_enabled",
     ]);
@@ -83,6 +83,6 @@ describe("adicionarPessoasAoGrupo", () => {
     });
     expect(r).toEqual({ adicionados: 2 });
     expect(d.addGroupParticipants).toHaveBeenCalledTimes(1);
-    expect((d.audit.mock.calls[0]?.[0] as { action: string }).action).toBe("channel.group_participants_added");
+    expect(d.audit.mock.calls[0]?.[0].action).toBe("channel.group_participants_added");
   });
 });
