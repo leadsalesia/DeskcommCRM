@@ -44,6 +44,15 @@ describe("lerModeloDoEvento", () => {
 });
 
 describe("montarTitulo", () => {
+  it("{grupo} na frente quando o contato veio de grupo; some quando não veio", () => {
+    const m = "{grupo} - {dois_nomes} – {final_telefone} – REPARADORA";
+    const base = { tipo: "Ligação", nomeDoContato: "Ana Clara Souza", telefone: "5531988880417" };
+    expect(montarTitulo(m, { ...base, grupo: "Grupo 5" })).toBe("Grupo 5 - Ana Clara – 0417 – REPARADORA");
+    expect(montarTitulo(m, base)).toBe("Ana Clara – 0417 – REPARADORA");
+    expect(montarTitulo(m, { ...base, grupo: null })).toBe("Ana Clara – 0417 – REPARADORA");
+  });
+
+
   it("primeiro nome e final do telefone (o sugerido)", () => {
     expect(montarTitulo(TITULO_SUGERIDO, DADOS)).toBe("Consulta inicial – Maria – final 4321");
   });
