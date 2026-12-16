@@ -35,7 +35,10 @@ export function CreditoDeIa({ extrato, fuso }: { extrato: ExtratoDeCredito; fuso
   const data = formatadorDeData(idioma, fuso, { dateStyle: "short" });
   const dia = (iso: string | null) => (iso === null ? "—" : data.format(new Date(iso)));
 
-  if (extrato.motivoSemOferta !== null && extrato.historico.length === 0) return null;
+  // Plano em tokens (migration 9054): o uso do ciclo aparece mesmo sem compra oferecida.
+  if (extrato.motivoSemOferta !== null && extrato.historico.length === 0 && extrato.tokens === null) return null;
+  const numero = new Intl.NumberFormat(idioma);
+  const tokens = (n: number) => `${numero.format(n)} ${t("tokens")}`;
 
   async function comprar(pacoteId: string) {
     setOcupado(pacoteId);
@@ -86,11 +89,32 @@ export function CreditoDeIa({ extrato, fuso }: { extrato: ExtratoDeCredito; fuso
       <header>
         <h2 className="text-sm font-semibold">{t("Crédito de IA extra")}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          {t("Quando o uso de IA incluído no plano acaba, as conversas vão para a equipe. O crédito comprado libera a IA de novo na hora em que o pagamento é confirmado. O que sobrar vale até o fim do mês seguinte.")}
+          {extrato.tokens
+            ? t("Quando os tokens de IA do ciclo acabam, as conversas vão para a equipe. Os tokens comprados liberam a IA de novo na hora em que o pagamento é confirmado. O que sobrar vale até o fim do ciclo seguinte.")
+            : t("Quando o uso de IA incluído no plano acaba, as conversas vão para a equipe. O crédito comprado libera a IA de novo na hora em que o pagamento é confirmado. O que sobrar vale até o fim do mês seguinte.")}
         </p>
       </header>
 
-      {extrato.mes && (
+      {extrato.tokens && (
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm" data-testid="tokens-do-ciclo">
+          <dt className="text-muted-foreground">{t("Ciclo atual, desde")}</dt>
+          <dd className="text-right tabular-nums">{dia(extrato.tokens.ciclo_desde)}</dd>
+          <dt className="text-muted-foreground">{t("Tokens incluídos no plano")}</dt>
+          <dd className="text-right tabular-nums">{tokens(extrato.tokens.franquia)}</dd>
+          {extrato.tokens.credito > 0 && (
+            <>
+              <dt className="text-muted-foreground">{t("Tokens comprados que valem neste ciclo")}</dt>
+              <dd className="text-right tabular-nums">{tokens(extrato.tokens.credito)}</dd>
+            </>
+          )}
+          <dt className="text-muted-foreground">{t("Tokens usados neste ciclo")}</dt>
+          <dd className="text-right tabular-nums" data-testid="tokens-usados">{tokens(extrato.tokens.usados)}</dd>
+          <dt className="font-medium">{t("Tokens restantes")}</dt>
+          <dd className="text-right font-medium tabular-nums" data-testid="tokens-restantes">{tokens(extrato.tokens.restantes)}</dd>
+        </dl>
+      )}
+
+      {extrato.mes && !extrato.tokens && (
         <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
           <dt className="text-muted-foreground">{t("Uso de IA incluído no plano, neste mês")}</dt>
           <dd className="text-right tabular-nums" data-testid="uso-do-plano">{extrato.mes.uso_do_plano_pct}%</dd>
@@ -102,7 +126,7 @@ export function CreditoDeIa({ extrato, fuso }: { extrato: ExtratoDeCredito; fuso
           )}
         </dl>
       )}
-      {extrato.mes && (
+      {extrato.mes && !extrato.tokens && (
         <p className="text-xs text-muted-foreground">
           {t("O consumo é primeiro o incluído no plano, depois o crédito comprado mais antigo.")}
         </p>
@@ -115,7 +139,9 @@ export function CreditoDeIa({ extrato, fuso }: { extrato: ExtratoDeCredito; fuso
             {extrato.pacotes.map((p) => (
               <li key={p.id} className="flex items-center justify-between gap-3 rounded-md border p-3">
                 <span className="text-sm">
-                  {p.nome} · <span className="tabular-nums">{reais(p.preco_cents)}</span>
+                  {p.nome}
+                  {p.tokens !== null && <> · <span className="tabular-nums">{tokens(p.tokens)}</span></>} ·{" "}
+                  <span className="tabular-nums">{reais(p.preco_cents)}</span>
                 </span>
                 <Button size="sm" disabled={ocupado !== null} onClick={() => void comprar(p.id)}>
                   {ocupado === p.id ? t("Gerando link…") : t("Comprar")}
@@ -162,6 +188,7 @@ export function CreditoDeIa({ extrato, fuso }: { extrato: ExtratoDeCredito; fuso
                 <th className="py-1 font-normal">{t("Data")}</th>
                 <th className="py-1 font-normal">{t("Origem")}</th>
                 <th className="py-1 font-normal">{t("Situação")}</th>
+                {extrato.tokens && <th className="py-1 text-right font-normal">{t("Tokens")}</th>}
                 <th className="py-1 text-right font-normal">{t("Valor")}</th>
                 <th className="py-1 text-right font-normal">{t("Vale até")}</th>
               </tr>
@@ -172,6 +199,7 @@ export function CreditoDeIa({ extrato, fuso }: { extrato: ExtratoDeCredito; fuso
                   <td className="py-1">{dia(h.pago_em ?? h.criado_em)}</td>
                   <td className="py-1">{h.origem === "cortesia" ? t("Cortesia") : t("Compra")}</td>
                   <td className="py-1">{ROTULO_DO_STATUS[h.status] ?? h.status}</td>
+                  {extrato.tokens && <td className="py-1 text-right tabular-nums">{h.tokens === null ? "—" : numero.format(h.tokens)}</td>}
                   <td className="py-1 text-right tabular-nums">{h.preco_cents === null ? "—" : reais(h.preco_cents)}</td>
                   <td className="py-1 text-right">{h.vence_em ? dia(new Date(new Date(h.vence_em).getTime() - 1).toISOString()) : "—"}</td>
                 </tr>

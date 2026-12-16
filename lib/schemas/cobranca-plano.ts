@@ -17,6 +17,12 @@ const campos = {
   max_assentos: z.number().int().min(1).max(INT4_MAX).nullable(),
   max_canais: z.number().int().min(1).max(INT4_MAX).nullable(),
   teto_ia_usd_cents: z.number().int().min(100).max(INT4_MAX).nullable(),
+  /**
+   * Migration 9054: franquia de IA em TOKENS por ciclo de pagamento. Preenchida,
+   * o teto do plano passa a ser em tokens (e o teto em dólar deixa de valer para
+   * o bloqueio). Piso de 1 mil tokens: abaixo disso nenhuma resposta cabe.
+   */
+  franquia_tokens: z.number().int().min(1_000).max(Number.MAX_SAFE_INTEGER).nullable(),
   padrao_no_cadastro: z.boolean(),
   oferecido_ao_cliente: z.boolean(),
   /** PC-051: a empresa neste plano pode comprar crédito de IA. */
@@ -31,6 +37,7 @@ export const novoPlanoSchema = z.strictObject({
   max_assentos: campos.max_assentos.optional(),
   max_canais: campos.max_canais.optional(),
   teto_ia_usd_cents: campos.teto_ia_usd_cents.optional(),
+  franquia_tokens: campos.franquia_tokens.optional(),
   padrao_no_cadastro: campos.padrao_no_cadastro.optional(),
   oferecido_ao_cliente: campos.oferecido_ao_cliente.optional(),
   oferece_credito_ia: campos.oferece_credito_ia.optional(),
@@ -42,7 +49,7 @@ export const edicaoDoPlanoSchema = z
   .refine((v) => Object.keys(v).length > 0, "Nada para mudar.");
 
 export const COLUNAS_DO_PLANO =
-  "id, nome, preco_cents, moeda, intervalo, trial_dias, max_assentos, max_canais, teto_ia_usd_cents, padrao_no_cadastro, oferecido_ao_cliente, oferece_credito_ia, arquivado_em, created_at, updated_at";
+  "id, nome, preco_cents, moeda, intervalo, trial_dias, max_assentos, max_canais, teto_ia_usd_cents, franquia_tokens, padrao_no_cadastro, oferecido_ao_cliente, oferece_credito_ia, arquivado_em, created_at, updated_at";
 
 /**
  * PC-051: pacote de crédito de IA da instalação (`cobranca_pacotes_credito_ia`).
@@ -52,10 +59,23 @@ export const COLUNAS_DO_PLANO =
 const camposDoPacote = {
   nome: z.string().trim().min(1).max(60),
   preco_cents: z.number().int().min(500, "O preço mínimo é R$ 5,00: abaixo disso o boleto não sai.").max(100_000_000),
-  ia_usd_cents: z.number().int().min(100, "O pacote libera no mínimo US$ 1,00 de IA.").max(INT4_MAX),
+  /** Nulo no pacote em tokens (migration 9054). */
+  ia_usd_cents: z.number().int().min(100, "O pacote libera no mínimo US$ 1,00 de IA.").max(INT4_MAX).nullable(),
+  /** Migration 9054: tokens do pacote, para planos com franquia em tokens. Nulo = pacote em dólar. */
+  tokens: z.number().int().min(1_000, "O pacote libera no mínimo 1.000 tokens.").max(Number.MAX_SAFE_INTEGER).nullable(),
 };
 
-export const novoPacoteDeCreditoSchema = z.strictObject(camposDoPacote);
+export const novoPacoteDeCreditoSchema = z
+  .strictObject({
+    nome: camposDoPacote.nome,
+    preco_cents: camposDoPacote.preco_cents,
+    ia_usd_cents: camposDoPacote.ia_usd_cents.optional(),
+    tokens: camposDoPacote.tokens.optional(),
+  })
+  .refine(
+    (v) => (v.ia_usd_cents ?? null) !== null || (v.tokens ?? null) !== null,
+    "Informe quanto o pacote libera: em dólar (planos em dólar) ou em tokens (planos em tokens).",
+  );
 
 export const edicaoDoPacoteDeCreditoSchema = z
   .strictObject({ ...camposDoPacote, arquivado: z.boolean() })

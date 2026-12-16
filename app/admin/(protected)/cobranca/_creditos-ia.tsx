@@ -18,7 +18,10 @@ export interface PacoteDaTela {
   id: string;
   nome: string;
   preco_cents: number;
-  ia_usd_cents: number;
+  /** Nulo no pacote em tokens (migration 9054). */
+  ia_usd_cents: number | null;
+  /** Migration 9054: tokens do pacote, para planos com franquia em tokens. */
+  tokens: number | null;
   arquivado_em: string | null;
 }
 
@@ -45,6 +48,7 @@ export function CreditosDeIaDaInstalacao({
   const [nome, setNome] = useState("");
   const [preco, setPreco] = useState("");
   const [ia, setIa] = useState("");
+  const [milhoesDeTokens, setMilhoesDeTokens] = useState("");
   const [empresa, setEmpresa] = useState("");
   const [iaCortesia, setIaCortesia] = useState("");
   const [motivo, setMotivo] = useState("");
@@ -52,9 +56,15 @@ export function CreditosDeIaDaInstalacao({
 
   async function criarPacote(e: FormEvent) {
     e.preventDefault();
-    const corpo = { nome: nome.trim(), preco_cents: centavos(preco), ia_usd_cents: centavos(ia) };
+    // Pacote em dólar (planos em dólar) OU em tokens (planos com franquia em tokens).
+    const corpo = {
+      nome: nome.trim(),
+      preco_cents: centavos(preco),
+      ia_usd_cents: ia.trim() === "" ? null : centavos(ia),
+      tokens: milhoesDeTokens.trim() === "" ? null : Math.round(Number(milhoesDeTokens.replace(",", ".")) * 1_000_000),
+    };
     if (!novoPacoteDeCreditoSchema.safeParse(corpo).success) {
-      toast.error(t("Confira o pacote: nome, preço a partir de R$ 5,00 e IA a partir de US$ 1,00."));
+      toast.error(t("Confira o pacote: nome, preço a partir de R$ 5,00 e IA a partir de US$ 1,00 ou em milhões de tokens."));
       return;
     }
     setSalvando(true);
@@ -64,6 +74,7 @@ export function CreditosDeIaDaInstalacao({
       setNome("");
       setPreco("");
       setIa("");
+      setMilhoesDeTokens("");
       router.refresh();
     } catch (err) {
       showApiError(err);
@@ -125,6 +136,11 @@ export function CreditosDeIaDaInstalacao({
               <Label htmlFor="pacote-ia">{t("IA liberada pelo pacote (US$)")}</Label>
               <Input id="pacote-ia" inputMode="decimal" value={ia} onChange={(e) => setIa(e.target.value)} />
             </div>
+            <div className="space-y-1">
+              <Label htmlFor="pacote-tokens">{t("Ou: milhões de tokens do pacote")}</Label>
+              <Input id="pacote-tokens" inputMode="decimal" value={milhoesDeTokens} onChange={(e) => setMilhoesDeTokens(e.target.value)} />
+              <p className="text-xs text-muted-foreground">{t("Pacote em tokens aparece só para planos com franquia em tokens; pacote em dólar, só para planos em dólar.")}</p>
+            </div>
           </div>
           <Button type="submit" disabled={salvando}>{t("Salvar pacote")}</Button>
         </form>
@@ -140,7 +156,10 @@ export function CreditosDeIaDaInstalacao({
                     <span className="font-medium">{p.nome}</span>
                     {p.arquivado_em && <span className="ml-2 rounded-md bg-muted px-1.5 py-0.5 text-xs">{t("Arquivado")}</span>}
                     <span className="block text-muted-foreground">
-                      {brl.format(p.preco_cents / 100)} · {t("IA")}: {usd.format(p.ia_usd_cents / 100)}
+                      {brl.format(p.preco_cents / 100)} · {t("IA")}:{" "}
+                      {p.tokens !== null
+                        ? `${new Intl.NumberFormat(idioma).format(Number(p.tokens))} ${t("tokens")}`
+                        : usd.format((p.ia_usd_cents ?? 0) / 100)}
                     </span>
                   </span>
                   <Button size="sm" variant="outline" onClick={() => void arquivar(p)}>

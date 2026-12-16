@@ -550,6 +550,67 @@ async function vetoPorTetoDeGasto(alvo: {
  * `aplicarOrcamento`. Ler o teto falhou → segue: o orçamento da org continua
  * aplicado logo depois, pelo chamador.
  */
+/**
+ * O teto do plano em TOKENS no caminho legado (migration 9054) — o mesmo
+ * `SQL_TETO_DO_PLANO` do engine: tokens do ciclo pago contra a franquia, e o
+ * crédito em tokens só lido quando a franquia sozinha já bloquearia. Leitura que
+ * falha SEGUE, como no teto em dólar.
+ */
+async function vetoPorFranquiaDeTokens(
+  admin: ReturnType<typeof createAdminClient>,
+  alvo: {
+    serviceBoundary?: ServiceBoundary;
+    orgId: string;
+    conversationId: string;
+    leadId: string | null;
+    origemDaChave: OrigemDaChaveLlm;
+  },
+  franquia: number,
+  chave: BudgetStatus["enforcement_env"],
+): Promise<SkipDecision | null> {
+  const usados = await admin.rpc("fn_tokens_de_ia_do_ciclo", { p_org: alvo.orgId });
+  if (usados.error) {
+    logger.warn("[ai-response] tokens do ciclo não puderam ser lidos — a resposta segue", {
+      organization_id: alvo.orgId,
+      causa: `${usados.error.code ?? "sem_sqlstate"}: ${usados.error.message}`,
+    });
+    return null;
+  }
+  const gasto = Number(usados.data ?? 0);
+  const decidir = (teto: number) =>
+    decidirTetoDoPlano({
+      tetoUsdCents: teto,
+      gastoUsdCents: gasto,
+      origemDaChave: alvo.origemDaChave,
+      purpose: "agent_turn",
+      chave,
+    });
+  let teto = franquia;
+  let veredito = decidir(teto);
+  if (veredito.acao === "bloquear") {
+    const credito = await admin.rpc("fn_credito_em_tokens_disponivel", { p_org: alvo.orgId });
+    if (credito.error) {
+      logger.warn("[ai-response] crédito em tokens não pôde ser lido — a resposta segue", {
+        organization_id: alvo.orgId,
+        causa: `${credito.error.code ?? "sem_sqlstate"}: ${credito.error.message}`,
+      });
+      return null;
+    }
+    teto = franquia + Number(credito.data ?? 0);
+    veredito = decidir(teto);
+  }
+  if (veredito.acao === "seguir") return null;
+
+  await abrirItemDeOrcamento(admin, alvo.orgId, {
+    kind: "budget_exceeded",
+    severity: "critical",
+    title: TITULO_TETO_DO_PLANO,
+    body: CORPO_TETO_DO_PLANO,
+    refKind: "plano",
+  });
+  return devolverAoHumanoPorTeto(alvo, { source: "teto_do_plano", gastoCents: gasto, tetoCents: teto });
+}
+
 async function vetoPorTetoDoPlano(
   admin: ReturnType<typeof createAdminClient>,
   alvo: {
@@ -561,6 +622,21 @@ async function vetoPorTetoDoPlano(
   },
   leitura: { gastoCents: number; chave: BudgetStatus["enforcement_env"] },
 ): Promise<SkipDecision | null> {
+  // Migration 9054: plano com franquia em TOKENS compara os tokens do ciclo pago
+  // com a franquia (e o crédito em tokens). Sem franquia, a régua de antes.
+  const franquia = await admin.rpc("fn_franquia_de_tokens_do_plano", { p_org: alvo.orgId });
+  if (franquia.error) {
+    logger.warn("[ai-response] franquia de tokens do plano não pôde ser lida — a resposta SEGUE sem ela", {
+      organization_id: alvo.orgId,
+      causa: `${franquia.error.code ?? "sem_sqlstate"}: ${franquia.error.message}`,
+    });
+    return null;
+  }
+  const franquiaLida: unknown = franquia.data;
+  if ((typeof franquiaLida === "number" || typeof franquiaLida === "string") && Number(franquiaLida) > 0) {
+    return vetoPorFranquiaDeTokens(admin, alvo, Number(franquiaLida), leitura.chave);
+  }
+
   const { data, error } = await admin.rpc("fn_limite_do_plano", {
     p_org: alvo.orgId,
     p_recurso: "ia_usd_cents",

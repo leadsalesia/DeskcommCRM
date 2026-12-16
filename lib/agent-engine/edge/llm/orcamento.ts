@@ -500,23 +500,34 @@ const RECURSO_TETO_DE_IA: RecursoDoPlano = 'ia_usd_cents';
  */
 export const SQL_TETO_DO_PLANO = `
 with plano as (
-  select public.fn_limite_do_plano($1, $2) as teto_do_plano
+  select public.fn_limite_do_plano($1, $2) as teto_usd,
+         public.fn_franquia_de_tokens_do_plano($1) as franquia
 ),
+-- Plano com franquia em TOKENS (migration 9054): a régua passa a ser a soma de
+-- tokens do ciclo pago, e o crédito somado é o crédito em tokens. Sem franquia,
+-- é a régua de antes: dólar no mês do calendário.
 base as (
-  select teto_do_plano,
-         case when teto_do_plano is null then null else public.fn_gasto_de_ia_do_mes($1) end as gasto
+  select case when franquia is not null then franquia::numeric else teto_usd::numeric end as teto_do_plano,
+         franquia is not null as em_tokens,
+         case
+           when franquia is not null then public.fn_tokens_de_ia_do_ciclo($1)::numeric
+           when teto_usd is null then null
+           else public.fn_gasto_de_ia_do_mes($1)
+         end as gasto
     from plano
 ),
 -- PC-051: o crédito de IA comprado soma ao teto do mês. Só é calculado quando
 -- o gasto já alcançou o teto do plano — abaixo dele a resposta não muda, e a
--- função percorre o histórico de créditos e gasto por mês.
+-- função percorre o histórico de créditos e gasto por mês (ou por ciclo).
 leitura as (
   select case
            when teto_do_plano is null then null
            when gasto < teto_do_plano then teto_do_plano
+           when em_tokens then teto_do_plano + public.fn_credito_em_tokens_disponivel($1)
            else teto_do_plano + public.fn_credito_de_ia_disponivel($1)
          end as teto,
-         gasto
+         gasto,
+         em_tokens
     from base
 ),
 retrata as (
@@ -528,11 +539,16 @@ retrata as (
      and ((select teto from leitura) is null or (select gasto from leitura) < (select teto from leitura))
   returning 1
 )
-select teto, gasto from leitura;
+select teto, gasto, em_tokens from leitura;
 `;
 
+/**
+ * `tetoUsdCents`/`gastoUsdCents` levam a unidade do plano: centavos de dólar no
+ * plano em dólar e TOKENS no plano com franquia (`emTokens`). A decisão
+ * (`decidirTetoDoPlano`) só compara os dois, e os dois vêm sempre na mesma unidade.
+ */
 export type LeituraDoTetoDoPlano =
-  | { tetoUsdCents: number | null; gastoUsdCents: number }
+  | { tetoUsdCents: number | null; gastoUsdCents: number; emTokens: boolean }
   | { indisponivel: string };
 
 /**
@@ -545,7 +561,7 @@ export async function lerTetoDoPlano(
   organizationId: string,
 ): Promise<LeituraDoTetoDoPlano> {
   try {
-    const { rows } = await db.query<{ teto: number | string | null; gasto: number | string | null }>(
+    const { rows } = await db.query<{ teto: number | string | null; gasto: number | string | null; em_tokens: boolean | null }>(
       SQL_TETO_DO_PLANO,
       [organizationId, RECURSO_TETO_DE_IA],
     );
@@ -553,6 +569,7 @@ export async function lerTetoDoPlano(
     return {
       tetoUsdCents: linha?.teto === null || linha?.teto === undefined ? null : Number(linha.teto),
       gastoUsdCents: Number(linha?.gasto ?? 0),
+      emTokens: linha?.em_tokens === true,
     };
   } catch (err) {
     const codigo = (err as { code?: unknown } | null)?.code;

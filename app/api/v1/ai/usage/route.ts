@@ -12,6 +12,8 @@ import { type NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api/wrappers";
 import { requireRole } from "@/lib/auth/require-role";
+import { empresaVeIaSoEmTokens, usoSemDinheiro } from "@/lib/cobranca/so-tokens";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { montarPayloadDeUso, usoDeIaSchema } from "@/lib/ai/usage/aggregate";
 import { logger } from "@/lib/logger";
@@ -110,6 +112,9 @@ export async function GET(req: NextRequest): Promise<Response> {
   }
 
   const payload = montarPayloadDeUso(uso.data, range);
+  // Migration 9054: empresa em plano com franquia em tokens não recebe valor em
+  // dinheiro nem pela API (a tela já não mostra). O admin da plataforma recebe.
+  const soTokens = await empresaVeIaSoEmTokens(createAdminClient(), activeOrg.orgId, authz.user.is_platform_admin);
 
-  return ok(payload, { requestId });
+  return ok(soTokens ? usoSemDinheiro(payload) : payload, { requestId });
 }
