@@ -11545,6 +11545,16 @@ export const DICIONARIO: Traducoes = {
   "Erro ao remover router.": { es: "Error al eliminar el enrutador." },
   "Erro ao subir a imagem.": { es: "Error al subir la imagen." },
   "Erro ao subir o arquivo.": { es: "Error al subir el archivo." },
+  "Disco do servidor em": { es: "Disco del servidor en" },
+  "Com o disco cheio, o envio de áudio e as atualizações param. O servidor já apaga sozinho as imagens antigas (mais de 20 dias, sem uso). Se o aviso continuar, no servidor rode df -h e docker system df para ver o que ocupa o espaço.": {
+    es: "Con el disco lleno, el envío de audio y las actualizaciones se detienen. El servidor ya borra solo las imágenes antiguas (más de 20 días, sin uso). Si el aviso sigue, en el servidor ejecuta df -h y docker system df para ver qué ocupa el espacio.",
+  },
+  "O servidor está sem espaço em disco para preparar o áudio. Avise o suporte.": {
+    es: "El servidor no tiene espacio en disco para preparar el audio. Avisa al soporte.",
+  },
+  "O servidor não conseguiu receber o arquivo. Tente de novo; se repetir, avise o suporte.": {
+    es: "El servidor no pudo recibir el archivo. Inténtalo de nuevo; si se repite, avisa al soporte.",
+  },
   "Erro ao subir o logo.": { es: "Error al subir el logo." },
   "Erro ao validar agent_id.": { es: "Error al validar agent_id." },
   "Erro ao validar conversa.": { es: "Error al validar la conversación." },

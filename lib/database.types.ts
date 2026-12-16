@@ -9554,6 +9554,8 @@ export type Database = {
           compare_failed: boolean
           current_sha: string
           current_version: string
+          disco_medido_em: string | null
+          disco_usado_pct: number | null
           has_known_release: boolean
           id: number
           latest_version: string
@@ -9568,6 +9570,8 @@ export type Database = {
           compare_failed?: boolean
           current_sha?: string
           current_version?: string
+          disco_medido_em?: string | null
+          disco_usado_pct?: number | null
           has_known_release?: boolean
           id?: number
           latest_version?: string
@@ -9582,6 +9586,8 @@ export type Database = {
           compare_failed?: boolean
           current_sha?: string
           current_version?: string
+          disco_medido_em?: string | null
+          disco_usado_pct?: number | null
           has_known_release?: boolean
           id?: number
           latest_version?: string
