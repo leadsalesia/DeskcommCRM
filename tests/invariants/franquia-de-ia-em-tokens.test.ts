@@ -176,7 +176,7 @@ describe("franquia de IA em tokens (9054)", () => {
       /uma_unidade/,
     );
     await expect(
-      pool.query(`insert into ia_creditos (organization_id, origem, status, ia_usd_cents, tokens) values ($1, 'compra', 'pendente', null, null)`, [ORG]),
+      pool.query(`insert into ia_creditos (organization_id, origem, status, preco_cents, ia_usd_cents, tokens) values ($1, 'compra', 'pendente', 10000, null, null)`, [ORG]),
     ).rejects.toThrow(/uma_unidade/);
   });
 });
