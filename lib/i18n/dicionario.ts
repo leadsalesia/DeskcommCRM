@@ -18354,6 +18354,7 @@ export const DICIONARIO: Traducoes = {
   "Tokens usados neste ciclo": { es: "Tokens usados en este ciclo" },
   "texto enviado à IA e recebido dela": { es: "texto enviado a la IA y recibido de ella" },
   "tokens por ciclo": { es: "tokens por ciclo" },
+  "fim do ciclo seguinte": { es: "fin del ciclo siguiente" },
   "Quantos tokens a inteligência artificial usou, quantas vezes foi chamada, quantos turnos o agente fez, quanto demora uma chamada e quantas vezes precisou chamar uma pessoa — nos últimos 30 dias. O saldo de tokens do plano fica em Plano e cobrança.": { es: "Cuántos tokens usó la inteligencia artificial, cuántas veces fue llamada, cuántos turnos hizo el agente, cuánto tarda una llamada y cuántas veces necesitó llamar a una persona — en los últimos 30 días. El saldo de tokens del plan está en Plan y facturación." },
   "Neste ciclo a empresa já usou {pct}% dos tokens de IA incluídos no plano. Quando acabarem, as conversas passam para a equipe. Para continuar, compre tokens em Plano e cobrança.": { es: "En este ciclo la empresa ya usó el {pct}% de los tokens de IA incluidos en el plan. Cuando se acaben, las conversaciones pasan al equipo. Para continuar, compre tokens en Plan y facturación." },
 };

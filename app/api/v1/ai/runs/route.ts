@@ -26,6 +26,8 @@ import { PONTO_POR_ID } from "@/lib/ai/pontos/registro";
 import { EXPLICACAO_DA_ORIGEM, type OrigemDaEscolha } from "@/lib/ai/pontos/resolver";
 import { createClient } from "@/lib/supabase/server";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { empresaVeIaSoEmTokens } from "@/lib/cobranca/so-tokens";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
@@ -130,7 +132,10 @@ export async function GET(req: NextRequest): Promise<Response> {
   const { data, error } = await q;
   if (error) return fail("query_failed", error.message, 500);
 
-  const execucoes = ((data ?? []) as LinhaDeExecucao[]).map((l) => {
+  // Migration 9054: empresa em plano com franquia em tokens não recebe custo.
+  const soTokens = await empresaVeIaSoEmTokens(createAdminClient(), org.orgId, authz.user.is_platform_admin);
+  const execucoes = ((data ?? []) as LinhaDeExecucao[]).map((linha) => {
+    const l = soTokens ? { ...linha, cost_cents: null } : linha;
     const ponto = PONTO_POR_ID.get(l.purpose);
     // As chamadas do Jev sem ponto (os pedidos, a conferência de campo) têm o porquê delas.
     const chamadaSemPonto = [PEDIDOS_DO_CLIENTE, CONFERENCIA_DE_CAMPO].find((c) => c.purpose === l.purpose);

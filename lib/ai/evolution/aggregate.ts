@@ -50,6 +50,8 @@ export interface TimelineItem {
 }
 
 export interface EvolutionPayload {
+  /** Migration 9054: a rota escondeu o custo (empresa em plano com franquia em tokens). */
+  custo_oculto?: boolean;
   range: { from: string; to: string };
   learned: {
     memory_entries: number;

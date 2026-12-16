@@ -201,7 +201,10 @@ export function CreditoDeIa({ extrato, fuso }: { extrato: ExtratoDeCredito; fuso
                   <td className="py-1">{ROTULO_DO_STATUS[h.status] ?? h.status}</td>
                   {extrato.tokens && <td className="py-1 text-right tabular-nums">{h.tokens === null ? "—" : numero.format(h.tokens)}</td>}
                   <td className="py-1 text-right tabular-nums">{h.preco_cents === null ? "—" : reais(h.preco_cents)}</td>
-                  <td className="py-1 text-right">{h.vence_em ? dia(new Date(new Date(h.vence_em).getTime() - 1).toISOString()) : "—"}</td>
+                  <td className="py-1 text-right">
+                    {/* Crédito em tokens vale até o fim do ciclo seguinte (9054); a data guardada é de calendário. */}
+                    {h.tokens !== null ? t("fim do ciclo seguinte") : h.vence_em ? dia(new Date(new Date(h.vence_em).getTime() - 1).toISOString()) : "—"}
+                  </td>
                 </tr>
               ))}
             </tbody>

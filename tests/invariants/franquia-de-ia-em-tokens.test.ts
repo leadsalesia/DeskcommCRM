@@ -138,6 +138,33 @@ describe("franquia de IA em tokens (9054)", () => {
     expect(await teto(ORG)).toEqual({ teto: 6000, gasto: 1200, em_tokens: true });
   });
 
+  it("⭐ pagamento antecipado (início no futuro): o ciclo volta em meses inteiros, nunca para o dia 1º", async () => {
+    await pool.query(
+      `update cobranca_assinaturas set periodo_pago_desde = now() + interval '5 days', proximo_vencimento = now() + interval '36 days'
+        where organization_id = $1`,
+      [ORG_DOLAR],
+    );
+    const { rows } = await pool.query<{ ok: boolean }>(
+      `select public.fn_inicio_do_ciclo_de_ia($1)
+                = (select periodo_pago_desde from cobranca_assinaturas where organization_id = $1) - interval '1 month' as ok`,
+      [ORG_DOLAR],
+    );
+    expect(rows[0]!.ok).toBe(true);
+  });
+
+  it("período vencido: o ciclo avança em meses inteiros até o atual", async () => {
+    await pool.query(
+      `update cobranca_assinaturas set periodo_pago_desde = now() - interval '100 days', proximo_vencimento = now() - interval '70 days'
+        where organization_id = $1`,
+      [ORG_DOLAR],
+    );
+    const { rows } = await pool.query<{ ok: boolean }>(
+      `select public.fn_inicio_do_ciclo_de_ia($1) between now() - interval '1 month' and now() as ok`,
+      [ORG_DOLAR],
+    );
+    expect(rows[0]!.ok).toBe(true);
+  });
+
   it("sem franquia, a régua em dólar de antes", async () => {
     const lido = await teto(ORG_DOLAR);
     expect(lido.teto).toBe(5000);

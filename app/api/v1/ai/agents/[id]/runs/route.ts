@@ -50,6 +50,8 @@ import { requireRole } from "@/lib/auth/require-role";
 import { createClient } from "@/lib/supabase/server";
 import { runsListQuerySchema } from "@/lib/ai/agents/validation";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { empresaVeIaSoEmTokens } from "@/lib/cobranca/so-tokens";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
@@ -207,7 +209,11 @@ export async function GET(req: NextRequest, ctx: Ctx): Promise<Response> {
   const { data, error } = await query;
   if (error) return fail("internal_error", t("Erro ao listar execuções."), 500, { requestId });
 
-  const rows = ((data ?? []) as unknown as LlmCallRow[]).map(paraLinhaDeExecucao);
+  // Migration 9054: empresa em plano com franquia em tokens não recebe custo.
+  const soTokens = await empresaVeIaSoEmTokens(createAdminClient(), activeOrg.orgId, authz.user.is_platform_admin);
+  const rows = ((data ?? []) as unknown as LlmCallRow[])
+    .map(paraLinhaDeExecucao)
+    .map((r) => (soTokens ? { ...r, cost_cents: null } : r));
   const hasMore = rows.length > q.limit;
   const slice = hasMore ? rows.slice(0, q.limit) : rows;
   const last = slice[slice.length - 1];

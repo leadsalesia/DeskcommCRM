@@ -60588,10 +60588,12 @@ notify pgrst,'reload schema';
 --
 -- O ciclo (`fn_inicio_do_ciclo_de_ia`): com o período pago em curso
 -- (`periodo_pago_desde <= now() < proximo_vencimento`), começa em
--- `periodo_pago_desde`. Com o período vencido ou sem vencimento, avança o início
--- em meses inteiros até o ciclo atual (não acumula meses sem pagar numa conta
--- só). Sem assinatura ou sem período pago, vale o dia 1º do mês — a régua de
--- antes.
+-- `periodo_pago_desde`. Pago ANTES do vencimento (`periodo_pago_desde` no
+-- futuro), volta em meses inteiros até o ciclo em curso. Com o período vencido
+-- ou sem vencimento, avança o início em meses inteiros até o ciclo atual (não
+-- acumula meses sem pagar numa conta só; quem está em atraso é tratado pela
+-- régua de cobrança). Sem assinatura ou sem período pago, vale o dia 1º do mês
+-- — a régua de antes.
 --
 -- O crédito em tokens (`fn_credito_em_tokens_disponivel`) é a MESMA régua do
 -- PC-051, trocando mês por ciclo e centavo por token: o crédito pago vale no
@@ -60679,8 +60681,18 @@ begin
     from public.cobranca_assinaturas a
    where a.organization_id = p_org;
 
-  if v_desde is null or v_desde > now() then
+  if v_desde is null then
     return date_trunc('month', now());
+  end if;
+  -- Pagamento ANTECIPADO: o provedor grava como início o vencimento pago, que
+  -- ainda não chegou. O ciclo em curso é o que termina nele: volta em meses
+  -- inteiros até cair em <= now() (nunca o dia 1º do mês).
+  if v_desde > now() then
+    v_meses := 1;
+    while v_desde - make_interval(months => v_meses) > now() and v_meses < 24 loop
+      v_meses := v_meses + 1;
+    end loop;
+    return v_desde - make_interval(months => v_meses);
   end if;
   if v_ate is not null and now() < v_ate then
     return v_desde;

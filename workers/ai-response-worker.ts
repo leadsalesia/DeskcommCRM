@@ -546,11 +546,6 @@ async function vetoPorTetoDeGasto(alvo: {
 }
 
 /**
- * O teto de IA do PLANO no caminho legado — espelho do passo (2) de
- * `aplicarOrcamento`. Ler o teto falhou → segue: o orçamento da org continua
- * aplicado logo depois, pelo chamador.
- */
-/**
  * O teto do plano em TOKENS no caminho legado (migration 9054) — o mesmo
  * `SQL_TETO_DO_PLANO` do engine: tokens do ciclo pago contra a franquia, e o
  * crédito em tokens só lido quando a franquia sozinha já bloquearia. Leitura que
@@ -611,6 +606,11 @@ async function vetoPorFranquiaDeTokens(
   return devolverAoHumanoPorTeto(alvo, { source: "teto_do_plano", gastoCents: gasto, tetoCents: teto });
 }
 
+/**
+ * O teto de IA do PLANO no caminho legado — espelho do passo (2) de
+ * `aplicarOrcamento`. Ler o teto falhou → segue: o orçamento da org continua
+ * aplicado logo depois, pelo chamador.
+ */
 async function vetoPorTetoDoPlano(
   admin: ReturnType<typeof createAdminClient>,
   alvo: {
@@ -624,15 +624,16 @@ async function vetoPorTetoDoPlano(
 ): Promise<SkipDecision | null> {
   // Migration 9054: plano com franquia em TOKENS compara os tokens do ciclo pago
   // com a franquia (e o crédito em tokens). Sem franquia, a régua de antes.
+  // Leitura que falha (a função ainda não existe no banco, por exemplo) cai na
+  // régua em dólar logo abaixo: não pode desligar o teto de quem é em dólar.
   const franquia = await admin.rpc("fn_franquia_de_tokens_do_plano", { p_org: alvo.orgId });
   if (franquia.error) {
-    logger.warn("[ai-response] franquia de tokens do plano não pôde ser lida — a resposta SEGUE sem ela", {
+    logger.warn("[ai-response] franquia de tokens do plano não pôde ser lida — segue pela régua em dólar", {
       organization_id: alvo.orgId,
       causa: `${franquia.error.code ?? "sem_sqlstate"}: ${franquia.error.message}`,
     });
-    return null;
   }
-  const franquiaLida: unknown = franquia.data;
+  const franquiaLida: unknown = franquia.error ? null : franquia.data;
   if ((typeof franquiaLida === "number" || typeof franquiaLida === "string") && Number(franquiaLida) > 0) {
     return vetoPorFranquiaDeTokens(admin, alvo, Number(franquiaLida), leitura.chave);
   }
