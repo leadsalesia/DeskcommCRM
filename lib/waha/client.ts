@@ -819,7 +819,15 @@ export class WahaClient {
       },
       // Só entra quando existe: mandar `reply_to: null` é pedir para citar
       // "nada", e a API não tem por que ser gentil com isso.
-      body: JSON.stringify({ session, chatId, text, ...(replyTo ? { reply_to: replyTo } : {}) }),
+      // Em grupo, `@5531999990000` no texto vira menção de verdade (notifica a pessoa)
+      // só se o número também for em `mentions`. Fora de grupo, nada muda.
+      body: JSON.stringify({
+        session,
+        chatId,
+        text,
+        ...(replyTo ? { reply_to: replyTo } : {}),
+        ...(mencoesDoTexto(chatId, text).length ? { mentions: mencoesDoTexto(chatId, text) } : {}),
+      }),
     });
     if (!res.ok) throw new Error(`waha_${res.status}`);
     return res.json();
@@ -1018,4 +1026,12 @@ export function getWahaClient(): WahaClient | null {
   const key = process.env.WAHA_API_KEY;
   if (!url || !key || key === "dev_plaintext_change_me") return null;
   return new WahaClient(url, key);
+}
+
+/** `@<10 a 15 dígitos>` no texto de mensagem para GRUPO → ids de menção do WhatsApp. */
+export function mencoesDoTexto(chatId: string, text: string): string[] {
+  if (!chatId.endsWith("@g.us")) return [];
+  const ids = new Set<string>();
+  for (const m of text.matchAll(/(?:^|\s)@(\d{10,15})\b/g)) ids.add(`${m[1]}@c.us`);
+  return [...ids];
 }

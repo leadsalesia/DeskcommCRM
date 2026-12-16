@@ -4922,6 +4922,15 @@ export const DICIONARIO: Traducoes = {
   "Os leads param de andar sozinhos pelo funil e ficam todos na etapa em que entraram.": {
     es: "Los leads dejan de avanzar solos por el embudo y quedan todos en la etapa en la que entraron.",
   },
+  "Suporte nos grupos dos clientes": {
+    es: "Soporte en los grupos de los clientes",
+  },
+  "Lê a mensagem do cliente no grupo de WhatsApp e decide: dúvida de uso (responde com o passo a passo da ficha do cliente) ou ajuste (avisa que o time está atuando e abre tarefa). Só com a chave da empresa ligada.": {
+    es: "Lee el mensaje del cliente en el grupo de WhatsApp y decide: duda de uso (responde con el paso a paso de la ficha del cliente) o ajuste (avisa que el equipo ya está actuando y abre una tarea). Solo con la llave de la empresa activada.",
+  },
+  "O cliente pergunta no grupo e ninguém responde, ou o pedido de ajuste não vira tarefa para o time.": {
+    es: "El cliente pregunta en el grupo y nadie responde, o el pedido de ajuste no se convierte en tarea para el equipo.",
+  },
   "Medir o clima da conversa": {
     es: "Medir el clima de la conversación",
   },
