@@ -19,6 +19,8 @@ interface Props {
   payload: UsagePayload;
   /** Cotação do dólar para o eixo e a dica do custo saírem em reais (ver `formatCentsUSDEmReais`). */
   cotacao?: number;
+  /** Migration 9054: sem o gráfico de gasto (a empresa vê a IA só em tokens). */
+  soTokens?: boolean;
 }
 
 function formatDateTick(s: string, idioma: string): string {
@@ -65,9 +67,10 @@ const tooltipStyle = {
   background: "hsl(var(--popover))",
 };
 
-export function UsageChart({ payload, cotacao }: Props) {
+export function UsageChart({ payload, cotacao, soTokens = false }: Props) {
   const emReais = typeof cotacao === "number" && cotacao > 0;
-  const custo = (cents: number) => (emReais ? formatCentsUSDEmReais(cents, cotacao) : formatCentsUSD(cents));
+  const custo = (cents: number) =>
+    emReais ? formatCentsUSDEmReais(cents, cotacao) : formatCentsUSD(cents);
   const tagDoIdioma = useTagDeIdioma();
   const t = useT();
   const { series } = payload;
@@ -93,57 +96,55 @@ export function UsageChart({ payload, cotacao }: Props) {
     <div className="grid gap-4 md:grid-cols-2">
       {/* O rótulo diz a moeda do eixo: valor em R$ com título em US$ era a
           mesma tela dizendo duas moedas. */}
-      <ChartCard title={emReais ? t("Quanto gastou por dia (R$)") : t("Quanto gastou por dia (US$)")}>
-        {!hasCost ? (
-          <EmptyChart />
-        ) : (
-          <ResponsiveContainer width="100%" height={200}>
-            <LineChart
-              data={series.cost_cents}
-              margin={{ top: 4, right: 8, bottom: 0, left: 0 }}
-            >
-              <CartesianGrid strokeDasharray="3 3" className="stroke-border/50" />
-              <XAxis
-                dataKey="day"
-                tickFormatter={(v) => formatDateTick(v, tagDoIdioma)}
-                tick={{ fontSize: 11 }}
-                tickLine={false}
-                axisLine={false}
-                interval="preserveStartEnd"
-              />
-              <YAxis
-                tick={{ fontSize: 11 }}
-                tickLine={false}
-                axisLine={false}
-                tickFormatter={(v: number) => custo(v)}
-                width={70}
-              />
-              <Tooltip
-                formatter={(value) => [custo(Number(value)), t("Custo")]}
-                labelFormatter={(label) => formatDateTick(String(label), tagDoIdioma)}
-                contentStyle={tooltipStyle}
-              />
-              <Line
-                type="monotone"
-                dataKey="value"
-                stroke="hsl(142 76% 36%)"
-                strokeWidth={2}
-                dot={false}
-              />
-            </LineChart>
-          </ResponsiveContainer>
-        )}
-      </ChartCard>
+      {!soTokens && (
+        <ChartCard
+          title={emReais ? t("Quanto gastou por dia (R$)") : t("Quanto gastou por dia (US$)")}
+        >
+          {!hasCost ? (
+            <EmptyChart />
+          ) : (
+            <ResponsiveContainer width="100%" height={200}>
+              <LineChart data={series.cost_cents} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" className="stroke-border/50" />
+                <XAxis
+                  dataKey="day"
+                  tickFormatter={(v) => formatDateTick(v, tagDoIdioma)}
+                  tick={{ fontSize: 11 }}
+                  tickLine={false}
+                  axisLine={false}
+                  interval="preserveStartEnd"
+                />
+                <YAxis
+                  tick={{ fontSize: 11 }}
+                  tickLine={false}
+                  axisLine={false}
+                  tickFormatter={(v: number) => custo(v)}
+                  width={70}
+                />
+                <Tooltip
+                  formatter={(value) => [custo(Number(value)), t("Custo")]}
+                  labelFormatter={(label) => formatDateTick(String(label), tagDoIdioma)}
+                  contentStyle={tooltipStyle}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="value"
+                  stroke="hsl(142 76% 36%)"
+                  strokeWidth={2}
+                  dot={false}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          )}
+        </ChartCard>
+      )}
 
       <ChartCard title={t("Volume de texto processado por dia")}>
         {!hasTokens ? (
           <EmptyChart />
         ) : (
           <ResponsiveContainer width="100%" height={200}>
-            <LineChart
-              data={series.total_tokens}
-              margin={{ top: 4, right: 8, bottom: 0, left: 0 }}
-            >
+            <LineChart data={series.total_tokens} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
               <CartesianGrid strokeDasharray="3 3" className="stroke-border/50" />
               <XAxis
                 dataKey="day"
@@ -182,10 +183,7 @@ export function UsageChart({ payload, cotacao }: Props) {
           <EmptyChart />
         ) : (
           <ResponsiveContainer width="100%" height={200}>
-            <LineChart
-              data={latencyData}
-              margin={{ top: 4, right: 8, bottom: 0, left: 0 }}
-            >
+            <LineChart data={latencyData} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
               <CartesianGrid strokeDasharray="3 3" className="stroke-border/50" />
               <XAxis
                 dataKey="day"
@@ -244,10 +242,7 @@ export function UsageChart({ payload, cotacao }: Props) {
           <EmptyChart />
         ) : (
           <ResponsiveContainer width="100%" height={200}>
-            <LineChart
-              data={handoffData}
-              margin={{ top: 4, right: 8, bottom: 0, left: 0 }}
-            >
+            <LineChart data={handoffData} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
               <CartesianGrid strokeDasharray="3 3" className="stroke-border/50" />
               <XAxis
                 dataKey="day"

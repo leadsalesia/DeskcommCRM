@@ -6,6 +6,8 @@ import { createClient } from "@/lib/supabase/server";
 import { BudgetCard } from "@/components/ai/BudgetCard";
 import { getBudgetStatus } from "@/lib/ai/budget/check";
 import { cotacaoDoUsoDeIa } from "@/lib/ai/cotacao-do-uso";
+import { empresaVeIaSoEmTokens } from "@/lib/cobranca/so-tokens";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { UsageDashboardClient } from "./_client";
 
@@ -56,20 +58,28 @@ export default async function AiUsagePage({ searchParams }: PageProps) {
   const cotacao = await cotacaoDoUsoDeIa();
   const isAdmin = ROLE_RANK[activeOrg.role] >= ROLE_RANK.admin;
   const idioma = user.idioma;
+  // Migration 9054: plano com franquia em tokens — a empresa vê só tokens, sem
+  // o cartão de orçamento (que é em dinheiro) e sem o custo.
+  const soTokens = await empresaVeIaSoEmTokens(createAdminClient(), activeOrg.orgId, user.is_platform_admin);
 
   return (
     <div className="flex h-full flex-col gap-6 p-6">
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">{traduzir("Uso de IA", idioma)}</h1>
         <p className="text-sm text-muted-foreground">
-          {traduzir(
-            "Quanto a inteligência artificial custou, quantas vezes foi chamada, quantos turnos o agente fez, quanto demora uma chamada e quantas vezes precisou chamar uma pessoa — nos últimos 30 dias.",
-            idioma,
-          )}
+          {soTokens
+            ? traduzir(
+                "Quantos tokens a inteligência artificial usou, quantas vezes foi chamada, quantos turnos o agente fez, quanto demora uma chamada e quantas vezes precisou chamar uma pessoa — nos últimos 30 dias. O saldo de tokens do plano fica em Plano e cobrança.",
+                idioma,
+              )
+            : traduzir(
+                "Quanto a inteligência artificial custou, quantas vezes foi chamada, quantos turnos o agente fez, quanto demora uma chamada e quantas vezes precisou chamar uma pessoa — nos últimos 30 dias.",
+                idioma,
+              )}
         </p>
       </header>
-      <BudgetCard initialData={budget} isAdmin={isAdmin} cotacao={cotacao} />
-      <UsageDashboardClient agents={agents} initial={initial} cotacao={cotacao} />
+      {!soTokens && <BudgetCard initialData={budget} isAdmin={isAdmin} cotacao={cotacao} />}
+      <UsageDashboardClient agents={agents} initial={initial} cotacao={cotacao} soTokens={soTokens} />
     </div>
   );
 }

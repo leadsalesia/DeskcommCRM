@@ -31,6 +31,8 @@ export interface PlanoParaTroca {
   max_assentos: number | null;
   max_canais: number | null;
   teto_ia_usd_cents: number | null;
+  /** Migration 9054: franquia em tokens por ciclo; preenchida, o plano é em tokens. */
+  franquia_tokens: number | null;
 }
 
 export interface DadosDoPainel {
@@ -43,10 +45,17 @@ export interface DadosDoPainel {
     max_assentos: number | null;
     max_canais: number | null;
     teto_ia_usd_cents: number | null;
+    franquia_tokens: number | null;
   } | null;
   uso: UsoDaOrganizacao;
   /** Na moeda de `fn_gasto_de_ia_do_mes` (centavos de dólar), a régua única de gasto. */
   gastoIaUsdCents: number;
+  /**
+   * Migration 9054: plano em tokens. Os tokens usados no ciclo pago e o início do
+   * ciclo; `null` no plano em dólar. Quando preenchido, a tela mostra tokens e
+   * NUNCA o gasto em dinheiro.
+   */
+  tokensDoCiclo: { usados: number; desde: string } | null;
   /** Planos ativos e oferecidos às empresas, do MESMO intervalo, fora o atual (a troca não muda o intervalo). */
   planosParaTroca: PlanoParaTroca[];
   /** IANA da empresa (`organizations.timezone`): as datas do painel e do recado saem nele. */
@@ -87,7 +96,7 @@ export async function lerPainelDaAssinatura(db: SupabaseClient, orgId: string): 
   const [planos, uso, gasto, org, daInstalacao] = await Promise.all([
     db
       .from("cobranca_planos")
-      .select("id, nome, preco_cents, intervalo, max_assentos, max_canais, teto_ia_usd_cents, arquivado_em, oferecido_ao_cliente"),
+      .select("id, nome, preco_cents, intervalo, max_assentos, max_canais, teto_ia_usd_cents, franquia_tokens, arquivado_em, oferecido_ao_cliente"),
     lerUsoDaOrganizacao(db, orgId),
     db.rpc("fn_gasto_de_ia_do_mes", { p_org: orgId }),
     db.from("organizations").select("timezone, cnpj").eq("id", orgId).maybeSingle(),
@@ -98,6 +107,16 @@ export async function lerPainelDaAssinatura(db: SupabaseClient, orgId: string): 
   const todos = (planos.data ?? []) as PlanoLido[];
   const plano = a ? (todos.find((p) => p.id === a.plano_id) ?? null) : null;
   const agendado = a?.plano_agendado_id ? (todos.find((p) => p.id === a.plano_agendado_id) ?? null) : null;
+  const franquiaDoPlano = plano?.franquia_tokens === null || plano?.franquia_tokens === undefined ? null : Number(plano.franquia_tokens);
+  let tokensDoCiclo: DadosDoPainel["tokensDoCiclo"] = null;
+  if (franquiaDoPlano !== null) {
+    const [usados, desde] = await Promise.all([
+      db.rpc("fn_tokens_de_ia_do_ciclo", { p_org: orgId }),
+      db.rpc("fn_inicio_do_ciclo_de_ia", { p_org: orgId }),
+    ]);
+    if (usados.error || desde.error) throw new Error("painel da assinatura: tokens do ciclo ilegíveis");
+    tokensDoCiclo = { usados: Number(usados.data ?? 0), desde: String(desde.data ?? "") };
+  }
   return {
     assinatura: a
       ? {
@@ -122,10 +141,12 @@ export async function lerPainelDaAssinatura(db: SupabaseClient, orgId: string): 
       ? {
           id: plano.id, nome: plano.nome, preco_cents: plano.preco_cents, intervalo: plano.intervalo,
           max_assentos: plano.max_assentos, max_canais: plano.max_canais, teto_ia_usd_cents: plano.teto_ia_usd_cents,
+          franquia_tokens: franquiaDoPlano,
         }
       : null,
     uso,
     gastoIaUsdCents: Number(gasto.data ?? 0),
+    tokensDoCiclo,
     fuso: (org.data as { timezone: string | null } | null)?.timezone ?? null,
     checkout: {
       provedor: (a?.provedor as ProvedorDeCobranca | null | undefined) ?? daInstalacao,
@@ -135,7 +156,8 @@ export async function lerPainelDaAssinatura(db: SupabaseClient, orgId: string): 
       ? todos
           .filter((p) => p.arquivado_em === null && p.oferecido_ao_cliente && p.intervalo === plano.intervalo && p.id !== plano.id)
           .map((p) => ({ id: p.id, nome: p.nome, preco_cents: p.preco_cents, intervalo: p.intervalo,
-            max_assentos: p.max_assentos, max_canais: p.max_canais, teto_ia_usd_cents: p.teto_ia_usd_cents }))
+            max_assentos: p.max_assentos, max_canais: p.max_canais, teto_ia_usd_cents: p.teto_ia_usd_cents,
+            franquia_tokens: p.franquia_tokens === null ? null : Number(p.franquia_tokens) }))
       : [],
   };
 }

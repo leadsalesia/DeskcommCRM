@@ -64,13 +64,13 @@ describe("lerTetoDoPlano", () => {
 
   it("pergunta ao statement com o recurso ia_usd_cents e coage o numeric do node-pg", async () => {
     const query = vi.fn(async () => ({ rows: [{ teto: 1000, gasto: "1500.0000" }] }));
-    expect(await lerTetoDoPlano({ query } as never, ORG)).toEqual({ tetoUsdCents: 1000, gastoUsdCents: 1500 });
+    expect(await lerTetoDoPlano({ query } as never, ORG)).toEqual({ tetoUsdCents: 1000, gastoUsdCents: 1500, emTokens: false });
     expect(query).toHaveBeenCalledWith(SQL_TETO_DO_PLANO, [ORG, "ia_usd_cents"]);
   });
 
   it("sem teto devolve null e gasto 0 — o statement nem somou", async () => {
     const query = vi.fn(async () => ({ rows: [{ teto: null, gasto: null }] }));
-    expect(await lerTetoDoPlano({ query } as never, ORG)).toEqual({ tetoUsdCents: null, gastoUsdCents: 0 });
+    expect(await lerTetoDoPlano({ query } as never, ORG)).toEqual({ tetoUsdCents: null, gastoUsdCents: 0, emTokens: false });
   });
 
   it("⭐ erro de banco NUNCA lança: vira 'indisponível' com o SQLSTATE", async () => {
@@ -83,8 +83,25 @@ describe("lerTetoDoPlano", () => {
     expect(lido).toEqual({ indisponivel: expect.stringMatching(/^42883: function public\.fn_limite_do_plano/) });
   });
 
-  it("o statement só soma o gasto quando há teto", () => {
-    expect(SQL_TETO_DO_PLANO).toMatch(/case when teto_do_plano is null then null else public\.fn_gasto_de_ia_do_mes\(\$1\) end/);
+  it("o statement só soma o gasto em dólar quando há teto em dólar", () => {
+    const sql = SQL_TETO_DO_PLANO.replace(/\s+/g, " ");
+    expect(sql).toContain("when teto_usd is null then null else public.fn_gasto_de_ia_do_mes($1)");
+  });
+
+  it("9054: com franquia em tokens, a régua é a soma de tokens do ciclo e o crédito em tokens", () => {
+    const sql = SQL_TETO_DO_PLANO.replace(/\s+/g, " ");
+    expect(sql).toContain("public.fn_franquia_de_tokens_do_plano($1) as franquia");
+    expect(sql).toContain("when franquia is not null then public.fn_tokens_de_ia_do_ciclo($1)::numeric");
+    expect(sql).toContain("when em_tokens then teto_do_plano + public.fn_credito_em_tokens_disponivel($1)");
+  });
+
+  it("9054: a leitura devolve a unidade do plano", async () => {
+    const query = vi.fn(async () => ({ rows: [{ teto: "250000000", gasto: "135788444", em_tokens: true }] }));
+    expect(await lerTetoDoPlano({ query } as never, ORG)).toEqual({
+      tetoUsdCents: 250_000_000,
+      gastoUsdCents: 135_788_444,
+      emTokens: true,
+    });
   });
 
   it("PC-051: o crédito de IA só é calculado quando o gasto já alcançou o teto do plano", () => {

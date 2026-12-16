@@ -21,6 +21,12 @@ interface Props {
    * ela, a tela fica em dólar como antes.
    */
   cotacao?: number;
+  /**
+   * Migration 9054: a empresa está num plano com franquia em tokens. Nenhum
+   * valor em dinheiro aparece: o primeiro cartão vira "Tokens no período" e o
+   * gráfico de gasto sai.
+   */
+  soTokens?: boolean;
 }
 
 /** Custo por turno costuma ficar abaixo de um centavo: duas casas mostrariam US$ 0,00. */
@@ -76,7 +82,7 @@ function ChartSkeletons() {
   );
 }
 
-export function UsageDashboardClient({ agents, initial, cotacao }: Props) {
+export function UsageDashboardClient({ agents, initial, cotacao, soTokens = false }: Props) {
   const t = useT();
   const searchParams = useSearchParams();
 
@@ -110,12 +116,20 @@ export function UsageDashboardClient({ agents, initial, cotacao }: Props) {
       ) : (
         <>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <StatCard
-              label={t("Custo no período")}
-              // A MESMA moeda do card de orçamento logo acima: os dois leem a
-              // mesma cotação, para a tela nunca mostrar um número em duas moedas.
-              value={custo(q.data.totals.cost_cents)}
-            />
+            {soTokens ? (
+              <StatCard
+                label={t("Tokens no período")}
+                value={q.data.totals.total_tokens.toLocaleString("pt-BR")}
+                hint={t("texto enviado à IA e recebido dela")}
+              />
+            ) : (
+              <StatCard
+                label={t("Custo no período")}
+                // A MESMA moeda do card de orçamento logo acima: os dois leem a
+                // mesma cotação, para a tela nunca mostrar um número em duas moedas.
+                value={custo(q.data.totals.cost_cents)}
+              />
+            )}
             {/*
               Este card se chamava "Atendimentos com IA" e contava linhas de
               `llm_calls` — CHAMADAS ao modelo. Um turno do agente faz várias
@@ -138,7 +152,9 @@ export function UsageDashboardClient({ agents, initial, cotacao }: Props) {
               value={q.data.totals.agent_turns.toLocaleString("pt-BR")}
               hint={
                 q.data.totals.avg_cost_per_turn_cents === null
-                  ? t("sem turnos no período")
+                  ? soTokens
+                    ? undefined
+                    : t("sem turnos no período")
                   : `${t("custo médio por turno:")} ${custoFino(q.data.totals.avg_cost_per_turn_cents)} · ${t("conta só os turnos que a fila ainda guarda (padrão: 90 dias)")}`
               }
             />
@@ -173,7 +189,7 @@ export function UsageDashboardClient({ agents, initial, cotacao }: Props) {
             />
           </div>
 
-          <UsageChart payload={q.data} cotacao={cotacao} />
+          <UsageChart payload={q.data} cotacao={cotacao} soTokens={soTokens} />
         </>
       )}
     </div>

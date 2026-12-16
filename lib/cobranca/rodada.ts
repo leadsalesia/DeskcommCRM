@@ -101,10 +101,19 @@ export async function rodadaDaCobranca(admin: SupabaseClient, deps: Dependencias
 async function avisarTetoDeIa(admin: SupabaseClient): Promise<number> {
   const { data: planos, error } = await admin
     .from("cobranca_planos")
-    .select("id, teto_ia_usd_cents")
-    .not("teto_ia_usd_cents", "is", null);
+    .select("id, teto_ia_usd_cents, franquia_tokens")
+    .or("teto_ia_usd_cents.not.is.null,franquia_tokens.not.is.null");
   if (error) throw new Error(`cobranca: planos ilegíveis (${error.code ?? "sem_codigo"})`);
-  const tetoDoPlano = new Map(((planos ?? []) as Array<{ id: string; teto_ia_usd_cents: number }>).map((p) => [p.id, p.teto_ia_usd_cents]));
+  // Migration 9054: plano com franquia em tokens avisa pelos tokens do ciclo; os
+  // outros, pelo gasto em dólar do mês, como antes.
+  const tetoDoPlano = new Map(
+    ((planos ?? []) as Array<{ id: string; teto_ia_usd_cents: number | null; franquia_tokens: number | string | null }>).map((p) => [
+      p.id,
+      (p.franquia_tokens ?? null) !== null
+        ? { teto: Number(p.franquia_tokens), emTokens: true }
+        : { teto: Number(p.teto_ia_usd_cents), emTokens: false },
+    ]),
+  );
   if (tetoDoPlano.size === 0) return 0;
 
   const { data: linhas, error: erroDasLinhas } = await admin
@@ -129,9 +138,13 @@ async function avisarTetoDeIa(admin: SupabaseClient): Promise<number> {
   let avisos = 0;
   for (const { organization_id: org, plano_id: plano } of comTeto) {
     const idioma = idiomaDe.get(org);
-    const teto = tetoDoPlano.get(plano);
-    if (idioma === undefined || teto === undefined) continue;
-    const { data: gastoLido, error: erroDoGasto } = await admin.rpc("fn_gasto_de_ia_do_mes", { p_org: org });
+    const regua = tetoDoPlano.get(plano);
+    if (idioma === undefined || regua === undefined) continue;
+    const teto = regua.teto;
+    const { data: gastoLido, error: erroDoGasto } = await admin.rpc(
+      regua.emTokens ? "fn_tokens_de_ia_do_ciclo" : "fn_gasto_de_ia_do_mes",
+      { p_org: org },
+    );
     if (erroDoGasto) {
       logger.warn("cobranca.gasto_de_ia_ilegivel", { organization_id: org, codigo: erroDoGasto.code ?? null });
       continue;
@@ -143,9 +156,14 @@ async function avisarTetoDeIa(admin: SupabaseClient): Promise<number> {
     const pct = Math.min(99, Math.floor((gasto / teto) * 100));
     const { data: ganhou, error: erroDoAviso } = await admin.rpc("fn_cobranca_avisar_teto_de_ia", {
       p_org: org,
-      p_titulo: t("O uso de IA do plano chegou a 80%"),
-      p_corpo: t(
-        "Neste mês a empresa já usou {pct}% do uso de IA incluído no plano. Ao chegar ao limite, as conversas passam para a equipe. Para aumentar, compre crédito de IA (quando o plano oferece) ou troque de plano em Plano e cobrança.",
+      p_titulo: regua.emTokens ? t("Os tokens de IA do plano chegaram a 80%") : t("O uso de IA do plano chegou a 80%"),
+      p_corpo: (regua.emTokens
+        ? t(
+            "Neste ciclo a empresa já usou {pct}% dos tokens de IA incluídos no plano. Quando acabarem, as conversas passam para a equipe. Para continuar, compre tokens em Plano e cobrança.",
+          )
+        : t(
+            "Neste mês a empresa já usou {pct}% do uso de IA incluído no plano. Ao chegar ao limite, as conversas passam para a equipe. Para aumentar, compre crédito de IA (quando o plano oferece) ou troque de plano em Plano e cobrança.",
+          )
       ).replace("{pct}", String(pct)),
     });
     if (erroDoAviso) {

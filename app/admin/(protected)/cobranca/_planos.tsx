@@ -25,6 +25,8 @@ export interface PlanoDaTela {
   max_assentos: number | null;
   max_canais: number | null;
   teto_ia_usd_cents: number | null;
+  /** Migration 9054: franquia de IA em tokens por ciclo de pagamento; preenchida, o plano é em tokens. */
+  franquia_tokens: number | null;
   padrao_no_cadastro: boolean;
   /** false = só o dono atribui (plano negociado): a empresa não o vê nem o escolhe. */
   oferecido_ao_cliente: boolean;
@@ -41,15 +43,19 @@ interface Campos {
   max_assentos: string;
   max_canais: string;
   teto_ia: string;
+  franquia_milhoes: string;
 }
 
-const VAZIO: Campos = { nome: "", preco: "", intervalo: "mes", trial_dias: "14", max_assentos: "", max_canais: "", teto_ia: "" };
+const VAZIO: Campos = { nome: "", preco: "", intervalo: "mes", trial_dias: "14", max_assentos: "", max_canais: "", teto_ia: "", franquia_milhoes: "" };
 const AVISO_DE_CAMPOS =
   "Confira os campos do plano: preço a partir de R$ 5,00, teste grátis de 0 a 90 dias e limites a partir de 1.";
 
 const centavos = (v: string) => Math.round(Number(v.replace(",", ".")) * 100);
 const inteiroOuNulo = (v: string) => (v.trim() === "" ? null : Number(v));
 const decimal = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
+/** A franquia é digitada em MILHÕES de tokens ("250" = 250 milhões) e gravada em tokens. */
+const tokensDeMilhoes = (v: string) => (v.trim() === "" ? null : Math.round(Number(v.replace(",", ".")) * 1_000_000));
+const milhoes = (tokens: number) => String(tokens / 1_000_000).replace(".", ",");
 
 /** O corpo que as rotas de plano recebem. Campo de limite vazio = sem limite (null). */
 function corpoDoPlano(c: Campos) {
@@ -61,6 +67,7 @@ function corpoDoPlano(c: Campos) {
     max_assentos: inteiroOuNulo(c.max_assentos),
     max_canais: inteiroOuNulo(c.max_canais),
     teto_ia_usd_cents: c.teto_ia.trim() === "" ? null : centavos(c.teto_ia),
+    franquia_tokens: tokensDeMilhoes(c.franquia_milhoes),
   };
 }
 
@@ -73,6 +80,7 @@ function camposDe(p: PlanoDaTela): Campos {
     max_assentos: p.max_assentos === null ? "" : String(p.max_assentos),
     max_canais: p.max_canais === null ? "" : String(p.max_canais),
     teto_ia: p.teto_ia_usd_cents === null ? "" : decimal(p.teto_ia_usd_cents),
+    franquia_milhoes: p.franquia_tokens === null ? "" : milhoes(Number(p.franquia_tokens)),
   };
 }
 
@@ -174,6 +182,13 @@ export function PlanosDaInstalacao({ planos }: { planos: readonly PlanoDaTela[] 
           <Label htmlFor="plano-ia">{t("Teto de uso de IA por mês (US$)")}</Label>
           <Input id="plano-ia" inputMode="decimal" {...campo("teto_ia")} />
         </div>
+        <div className="space-y-1">
+          <Label htmlFor="plano-tokens">{t("Franquia de IA em milhões de tokens por ciclo")}</Label>
+          <Input id="plano-tokens" inputMode="decimal" {...campo("franquia_milhoes")} />
+          <p className="text-xs text-muted-foreground">
+            {t("Preenchida, a empresa vê o uso de IA em tokens (nunca em dinheiro), a contagem começa no dia do pagamento e a IA para quando os tokens acabam. Vazia, vale o teto em dólar por mês.")}
+          </p>
+        </div>
         <p className="text-xs text-muted-foreground">{t("Deixe um limite vazio para não limitar.")}</p>
         <div className="flex flex-wrap gap-2">
           <Button type="submit" disabled={salvando}>
@@ -221,7 +236,11 @@ export function PlanosDaInstalacao({ planos }: { planos: readonly PlanoDaTela[] 
                   </p>
                   <p className="text-muted-foreground">
                     {t("Pessoas")}: {limite(p.max_assentos)} · {t("Números conectados")}: {limite(p.max_canais)} · {t("IA")}:{" "}
-                    {p.teto_ia_usd_cents === null ? t("sem limite") : usd.format(p.teto_ia_usd_cents / 100)}
+                    {p.franquia_tokens !== null
+                      ? `${new Intl.NumberFormat(idioma).format(Number(p.franquia_tokens))} ${t("tokens por ciclo")}`
+                      : p.teto_ia_usd_cents === null
+                        ? t("sem limite")
+                        : usd.format(p.teto_ia_usd_cents / 100)}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -238,7 +257,7 @@ export function PlanosDaInstalacao({ planos }: { planos: readonly PlanoDaTela[] 
                       {p.oferecido_ao_cliente ? t("Esconder das empresas") : t("Mostrar às empresas")}
                     </Button>
                   )}
-                  {!p.arquivado_em && p.teto_ia_usd_cents !== null && (
+                  {!p.arquivado_em && (p.teto_ia_usd_cents !== null || p.franquia_tokens !== null) && (
                     <Button size="sm" variant="outline" onClick={() => mudar(p.id, { oferece_credito_ia: !p.oferece_credito_ia })}>
                       {p.oferece_credito_ia ? t("Parar de vender crédito de IA") : t("Vender crédito de IA")}
                     </Button>

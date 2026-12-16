@@ -121,7 +121,7 @@ interface Operacao {
  * `agent_inbox_items`; elas se distinguem pelo filtro, não pela ordem.
  */
 function makeAdminStub(
-  contagens: { avisosNoMes: number; itensAbertos: number; tetoDoPlano?: number | null; creditoDoMes?: number | "erro" },
+  contagens: { avisosNoMes: number; itensAbertos: number; tetoDoPlano?: number | null; creditoDoMes?: number | "erro"; franquiaTokens?: number | null; tokensDoCiclo?: number; creditoEmTokens?: number },
   corpoInbound: string = INBOUND_BODY,
 ) {
   const operacoes: Operacao[] = [];
@@ -247,6 +247,10 @@ function makeAdminStub(
   const rpcs: string[] = [];
   const rpc = (name: string) => {
     rpcs.push(name);
+    // Migration 9054: plano com franquia em tokens.
+    if (name === "fn_franquia_de_tokens_do_plano") return Promise.resolve({ data: contagens.franquiaTokens ?? null, error: null });
+    if (name === "fn_tokens_de_ia_do_ciclo") return Promise.resolve({ data: contagens.tokensDoCiclo ?? 0, error: null });
+    if (name === "fn_credito_em_tokens_disponivel") return Promise.resolve({ data: contagens.creditoEmTokens ?? 0, error: null });
     // PC-051: o crédito de IA comprado que vale no mês (soma ao teto do plano).
     if (name === "fn_credito_de_ia_disponivel") {
       return Promise.resolve(
@@ -276,7 +280,7 @@ const eventRow = {
 
 function montar(
   orcamento: Partial<BudgetStatus> | "erro",
-  contagens: { avisosNoMes: number; itensAbertos: number; tetoDoPlano?: number | null; creditoDoMes?: number | "erro" } = {
+  contagens: { avisosNoMes: number; itensAbertos: number; tetoDoPlano?: number | null; creditoDoMes?: number | "erro"; franquiaTokens?: number | null; tokensDoCiclo?: number; creditoEmTokens?: number } = {
     avisosNoMes: 0,
     itensAbertos: 0,
   },
@@ -409,6 +413,29 @@ describe("o teto de IA do plano no caminho legado (forçado: hoje o veto é inal
     comOrigem("padrao");
     const r = await processMessageReceived(eventRow).catch(() => null);
     expect(rpcs).toContain("fn_credito_de_ia_disponivel");
+    expect(r).not.toEqual({ status: "skipped", reason: "budget_exceeded" });
+    expect(itensDoPlano(operacoes)).toEqual([]);
+  });
+
+  it("⭐ 9054: plano em tokens com a franquia estourada bloqueia pelos tokens do ciclo, mesmo com o gasto em dólar baixo", async () => {
+    const { operacoes, rpcs } = montar(
+      { enforcement_mode: "off", current_month_consumed_cents: 10 },
+      { avisosNoMes: 0, itensAbertos: 0, tetoDoPlano: 9100, franquiaTokens: 1000, tokensDoCiclo: 1500, creditoEmTokens: 0 },
+    );
+    comOrigem("padrao");
+    expect(await processMessageReceived(eventRow)).toEqual({ status: "skipped", reason: "budget_exceeded" });
+    expect(rpcs).toContain("fn_tokens_de_ia_do_ciclo");
+    expect(rpcs).not.toContain("fn_limite_do_plano");
+    expect(itensDoPlano(operacoes)).toHaveLength(1);
+  });
+
+  it("9054: tokens comprados que cobrem o excedente liberam a resposta", async () => {
+    const { operacoes } = montar(
+      { enforcement_mode: "off", current_month_consumed_cents: 10 },
+      { avisosNoMes: 0, itensAbertos: 0, franquiaTokens: 1000, tokensDoCiclo: 1500, creditoEmTokens: 5000 },
+    );
+    comOrigem("padrao");
+    const r = await processMessageReceived(eventRow).catch(() => null);
     expect(r).not.toEqual({ status: "skipped", reason: "budget_exceeded" });
     expect(itensDoPlano(operacoes)).toEqual([]);
   });
