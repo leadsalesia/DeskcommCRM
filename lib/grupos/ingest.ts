@@ -11,6 +11,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { garantirCardDoGrupo } from "@/lib/grupos/card-no-funil";
 import { marcarConversaComMensagem } from "@/lib/channels/marcar-conversa";
 import { logger } from "@/lib/logger";
 import { remetenteDeGrupoSchema, type RemetenteDeGrupo } from "@/lib/messaging/remetente-de-grupo";
@@ -66,6 +67,11 @@ export interface IngestDeGrupoDb {
     quando: string,
     direction: "inbound" | "outbound",
   ): Promise<void>;
+  /**
+   * Chave `settings.grupos_no_funil` (desligada por padrão): o grupo ganha UM card no
+   * funil. Opcional e best-effort — quem não implementa, ou falha, não derruba a mensagem.
+   */
+  garantirCard?(org: string, contactId: string, conversationId: string, subject: string | null): Promise<void>;
 }
 
 export async function gravarMensagemDeGrupo(
@@ -115,12 +121,23 @@ export async function gravarMensagemDeGrupo(
   // o vCard vira `Contato: <nome>` em vez do literal ou do cartão cru (#2742).
   const preview = previaDaMensagem(e.body, e.type);
   await db.marcarConversa(e.organizationId, conversationId, preview, e.sentAt, e.direction);
+  if (db.garantirCard) {
+    try {
+      await db.garantirCard(e.organizationId, contactId, conversationId, grupo.subject);
+    } catch {
+      // best-effort: o card é conveniência de organização; a mensagem já entrou.
+    }
+  }
   return "gravada";
 }
 
 /** Implementação real. `admin` é service role: toda consulta filtra `organization_id`. */
 export function criarIngestDeGrupoDb(admin: SupabaseClient): IngestDeGrupoDb {
   return {
+    async garantirCard(org, contactId, conversationId, subject) {
+      await garantirCardDoGrupo(admin, { organizationId: org, contactId, conversationId, subject });
+    },
+
     async grupoLigado(org, session, chatId) {
       const { data, error } = await admin
         .from("channel_session_groups")
