@@ -852,10 +852,6 @@ if [ -n "$ok" ]; then
   # Falhar em gravar não desfaz nada: a guarda segue caindo no sinal do
   # contêiner para arquiteturas que ainda não têm imagens publicadas.
   marcar_instalacao_feita "$TARGET_TAG" || true
-  # PC-082: as imagens das versões antigas ficavam no disco para sempre e
-  # encheram a VPS (16/12/2026). Só depois de tudo de pé, e só o que tem mais
-  # de 20 dias e nenhum contêiner usa. Falhar aqui não desfaz a atualização.
-  c_grn "✓ limpeza do disco: $(limpar_imagens_antigas 2>/dev/null || echo 'não deu para medir')"
   if [ -n "$BANCO_INCOMPLETO" ]; then
     c_ylw "⚠ App no ar e saudável, mas o banco NÃO terminou limpo — o que fazer está no fim desta saída."
   else
@@ -905,4 +901,14 @@ if [ -n "$BANCO_INCOMPLETO" ]; then
   step "Atenção: o banco NÃO terminou limpo nesta atualização"
   c_ylw "  Os avisos completos estão no passo \"Atualizando o banco de dados\", acima."
   orientar_banco_incompleto
+fi
+
+# ── PC-082: limpeza do disco, a ÚLTIMA coisa da atualização ──────────────────
+# As imagens das versões antigas ficavam no disco para sempre e encheram a VPS
+# (16/12/2026). Roda aqui, no fim, e só se a atualização concluiu: qualquer
+# saída diferente de 0 ANTES disto faz o agent.sh voltar para a imagem anterior
+# (um ID local que não se baixa de novo), e ela não pode ter sido apagada.
+# Só imagem sem uso construída há mais de 20 dias; nunca volume nem dado.
+if [ "${UPDATE_STATUS:-}" = "concluído" ]; then
+  c_grn "✓ limpeza do disco: $(limpar_imagens_antigas 2>/dev/null || echo 'não deu para medir')"
 fi

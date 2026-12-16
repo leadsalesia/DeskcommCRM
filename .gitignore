@@ -153,6 +153,7 @@ backups/
 
 # Marcas de execução do kit (agent.sh / update.sh)
 .update.lock
+.ultima-limpeza-do-disco
 .deskcomm-site-url-avisado
 # Marcador que o install.sh grava quando a instalação termina com o app no ar,
 # e que a guarda de arquitetura (#1042/#1266) lê para distinguir instalação NOVA

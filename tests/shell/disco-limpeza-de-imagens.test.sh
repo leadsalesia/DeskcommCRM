@@ -38,9 +38,13 @@ PATH="$TMP/bin:$PATH" FALHAR=1 bash -c "source $KIT/_common.sh >/dev/null 2>&1; 
 pct="$(PATH="$TMP/bin:$PATH" bash -c "source $KIT/_common.sh >/dev/null 2>&1; uso_do_disco_pct")"
 case "$pct" in ''|*[!0-9]*) erro "uso_do_disco_pct não devolveu número: '$pct'" ;; esac
 
-# update.sh: a limpeza mora depois do desarme do rollback (só no sucesso).
-awk '/desarmar_rollback_de_versao$/{d=1} d && /limpar_imagens_antigas/{print "ok"; exit}' $KIT/update.sh | grep -q ok \
-  || erro "update.sh não limpa depois de desarmar o rollback"
+# update.sh: a limpeza é a ÚLTIMA coisa e só com a atualização concluída
+# (antes disso uma saída != 0 faz o agent.sh voltar para a imagem anterior).
+ultima="$(grep -n 'limpar_imagens_antigas' $KIT/update.sh | tail -1 | cut -d: -f1)"
+depois="$(awk -v n="$ultima" 'NR>n && /^[^#[:space:]]/ && !/^fi$/' $KIT/update.sh | head -1)"
+[ -n "$ultima" ] && [ -z "$depois" ] || erro "update.sh tem comando depois da limpeza: '$depois'"
+grep -q 'UPDATE_STATUS:-}" = "concluído"' $KIT/update.sh || erro "a limpeza do update.sh não exige a atualização concluída"
+grep -q '^\.ultima-limpeza-do-disco$' .gitignore || erro ".ultima-limpeza-do-disco fora do .gitignore"
 
 grep -q 'disco_usado_pct' $KIT/agent.sh || erro "agent.sh não manda o disco no heartbeat"
 grep -q 'LIMITE_DO_DISCO_PCT' $KIT/agent.sh || erro "agent.sh não respeita o limite"

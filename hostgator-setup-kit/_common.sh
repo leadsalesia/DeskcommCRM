@@ -2973,7 +2973,9 @@ LIMITE_DO_DISCO_PCT="${LIMITE_DO_DISCO_PCT:-85}"
 # para medir). Nunca lança: medir é diagnóstico, não pode derrubar quem chama.
 uso_do_disco_pct() {
   local raiz
-  raiz="$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)"
+  # `timeout`: com o Docker travado, o agente travaria aqui antes do heartbeat
+  # e a tela passaria a dizer "agente fora do ar".
+  raiz="$(timeout 10 docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)"
   [ -n "$raiz" ] && [ -d "$raiz" ] || raiz="/"
   df -P "$raiz" 2>/dev/null | awk 'NR==2 { gsub("%", "", $5); print $5 }' || true
 }
@@ -2984,7 +2986,7 @@ limpar_imagens_antigas() {
   local dias="${1:-$DIAS_DE_IMAGEM_GUARDADA}" horas saida liberado
   case "$dias" in ''|*[!0-9]*) dias=20 ;; esac
   horas=$(( dias * 24 ))
-  saida="$(docker image prune -a -f --filter "until=${horas}h" 2>&1 || true)"
+  saida="$(timeout 600 docker image prune -a -f --filter "until=${horas}h" 2>&1 || true)"
   liberado="$(printf '%s\n' "$saida" | sed -n 's/^Total reclaimed space: //p' | tail -1)"
   printf 'imagens sem uso com mais de %s dias apagadas (liberado: %s)\n' "$dias" "${liberado:-0B}"
 }
