@@ -26,6 +26,12 @@ export interface SystemVersion {
    */
   smtp_configured?: boolean;
   /**
+   * PC-082 — uso do disco do host (onde o Docker guarda as imagens), como o
+   * agente mediu na última batida. Só para o dono da instalação; nulo quando o
+   * agente é antigo ou nunca mediu.
+   */
+  disco?: { usado_pct: number; medido_em: string | null } | null;
+  /**
    * A atualização terminou bem e o host ainda não confirmou (janela de até 5
    * min). Fora dela é `false` — o campo se fecha sozinho.
    */

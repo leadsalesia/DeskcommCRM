@@ -19,6 +19,7 @@ import {
   precisaTranscodificar,
   transcodificarNotaDeVoz,
 } from "@/lib/messaging/media/voice-transcode";
+import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { traduzir } from "@/lib/i18n/dicionario";
 
@@ -113,6 +114,7 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
       if (convertido.motivo === "nao_e_audio") {
         return fail("unsupported_media_type", t("Escolha um arquivo de áudio."), 415, { requestId });
       }
+      if (convertido.motivo === "sem_espaco") return semEspacoNoServidor(requestId, t);
       if (convertido.motivo === "longo_demais") {
         return fail("validation_failed", t("Áudio acima de 15 minutos. Escolha um áudio mais curto."), 422, {
           requestId,
@@ -153,6 +155,10 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
     ? await lerChaveDaNotaDeVoz(activeOrg.orgId)
     : false;
   const audio = await transcodificarNotaDeVoz({ buffer: bruto, mime }, {}, { formatoWhatsapp });
+  // PC-082: sem disco a conversão nem começa. Mandar o original seria entregar
+  // ao número oficial um `webm` que ele recusa depois de aceitar — o operador
+  // veria "enviado" e o cliente não receberia nada. Recusar com aviso é melhor.
+  if (audio.semEspaco) return semEspacoNoServidor(requestId, t);
   return guardar({
     orgId: activeOrg.orgId,
     conversationId,
@@ -190,6 +196,21 @@ async function guardar(args: {
   }
   return ok(
     { storage_path: storagePath, media_mime: mimeFinal, media_size_bytes: buffer.length, kind },
+    { requestId },
+  );
+}
+
+/**
+ * PC-082 — o disco do servidor encheu. Erro de INSTALAÇÃO, não do operador:
+ * 507 com frase que diz o que fazer, e uma linha no log do servidor para quem
+ * opera a VPS achar a causa sem adivinhar (o que faltou em 16/12/2026).
+ */
+function semEspacoNoServidor(requestId: string, t: (texto: string) => string): Response {
+  logger.error("[conversations.media] disco do servidor cheio (ENOSPC) — áudio recusado", { requestId });
+  return fail(
+    "insufficient_storage",
+    t("O servidor está sem espaço em disco para preparar o áudio. Avise o suporte."),
+    507,
     { requestId },
   );
 }

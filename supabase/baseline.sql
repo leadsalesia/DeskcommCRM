@@ -64574,3 +64574,13 @@ begin
       add constraint abordagem_grupo_config_rotulos_objeto check (jsonb_typeof(rotulos) = 'object');
   end if;
 end $$;
+
+-- ---- disco do servidor na tela de Atualização (migration 9055) ----
+alter table public.system_version
+  add column if not exists disco_usado_pct smallint;
+alter table public.system_version
+  add column if not exists disco_medido_em timestamptz;
+comment on column public.system_version.disco_usado_pct is
+  'Uso do disco do host (onde o Docker guarda as imagens), em %, medido pelo agent.sh a cada batida. Nulo = agente antigo ou não mediu. A tela de Atualização avisa a partir de 85% (PC-082).';
+comment on column public.system_version.disco_medido_em is
+  'Quando o agente mediu o disco pela última vez. Nulo = nunca mediu.';

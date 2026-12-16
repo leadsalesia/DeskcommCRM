@@ -2954,3 +2954,37 @@ ultima_release_estavel() {
     *) printf '' ;;
   esac
 }
+
+# ── PC-082: disco da VPS ─────────────────────────────────────────────────────
+# Em 16/12/2026 a VPS de produção chegou a 100% (0 livre): cada atualização
+# baixa as imagens novas e NÃO apaga as antigas, e em um mês eram 136 imagens
+# (91 GB) com só 10 em uso. Com o disco cheio, o upload de áudio (que precisa
+# de pasta temporária para converter) dava 500 em todas as organizações por
+# dois dias, enquanto imagem e PDF passavam.
+#
+# Regra do dono (16/12/2026): quando apagar, apagar só o que tem MAIS DE 20 DIAS.
+# `docker image prune -a` só remove imagem que nenhum contêiner usa, e o filtro
+# `until` olha a data de criação da imagem; a versão no ar e a de rollback
+# recente ficam. Volumes, contêineres e dados nunca entram.
+DIAS_DE_IMAGEM_GUARDADA="${DIAS_DE_IMAGEM_GUARDADA:-20}"
+LIMITE_DO_DISCO_PCT="${LIMITE_DO_DISCO_PCT:-85}"
+
+# Uso do disco onde o Docker guarda as imagens, em % inteiro (vazio se não deu
+# para medir). Nunca lança: medir é diagnóstico, não pode derrubar quem chama.
+uso_do_disco_pct() {
+  local raiz
+  raiz="$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)"
+  [ -n "$raiz" ] && [ -d "$raiz" ] || raiz="/"
+  df -P "$raiz" 2>/dev/null | awk 'NR==2 { gsub("%", "", $5); print $5 }' || true
+}
+
+# Apaga imagens sem uso com mais de N dias. Best-effort: nunca lança, nunca
+# derruba a atualização. Imprime uma linha do que fez.
+limpar_imagens_antigas() {
+  local dias="${1:-$DIAS_DE_IMAGEM_GUARDADA}" horas saida liberado
+  case "$dias" in ''|*[!0-9]*) dias=20 ;; esac
+  horas=$(( dias * 24 ))
+  saida="$(docker image prune -a -f --filter "until=${horas}h" 2>&1 || true)"
+  liberado="$(printf '%s\n' "$saida" | sed -n 's/^Total reclaimed space: //p' | tail -1)"
+  printf 'imagens sem uso com mais de %s dias apagadas (liberado: %s)\n' "$dias" "${liberado:-0B}"
+}

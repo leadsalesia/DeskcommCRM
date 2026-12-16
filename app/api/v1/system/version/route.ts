@@ -38,7 +38,7 @@ export async function GET(_req: NextRequest): Promise<Response> {
   const { data: version, error: versionError } = await db
     .from("system_version")
     .select(
-      "current_version, latest_version, off_release, compare_failed, has_known_release, changelog_raw, agent_last_seen_at, updated_at",
+      "current_version, latest_version, off_release, compare_failed, has_known_release, changelog_raw, agent_last_seen_at, updated_at, disco_usado_pct, disco_medido_em",
     )
     .eq("id", 1)
     .maybeSingle();
@@ -220,6 +220,12 @@ export async function GET(_req: NextRequest): Promise<Response> {
     // não tocada por nenhum heartbeat, coluna com o default da migration).
     has_known_release: version?.has_known_release ?? true,
     agent_online: !Number.isNaN(lastSeen) && now.getTime() - lastSeen < AGENT_OFFLINE_AFTER_MS,
+    // PC-082 — o disco do host, como o agente mediu. Nulo = agente antigo ou
+    // nunca mediu: a tela não afirma nada sobre o que não sabe.
+    disco:
+      typeof version?.disco_usado_pct === "number"
+        ? { usado_pct: version.disco_usado_pct, medido_em: version.disco_medido_em ?? null }
+        : null,
     // A janela em que a atualização TERMINOU e o host ainda não contou. É o que
     // deixa a tela dizer que o pedido terminou, em vez de cair no texto
     // genérico de quem nunca atualizou nada — e ela se fecha sozinha na batida

@@ -45,7 +45,20 @@ export function useUploadMedia() {
         method: "POST",
         body: form,
       });
-      const json = (await res.json()) as Partial<ApiErrorBody> & { data?: UploadedMedia };
+      // PC-082: resposta sem corpo JSON (500 de exceção solta, 502/504 do proxy)
+      // fazia o `res.json()` lançar um SyntaxError — que não é ApiError — e a
+      // tela dizia só "Erro inesperado". Em 16/12/2026 era o disco da VPS cheio,
+      // e a frase genérica fez a equipe procurar o problema no microfone.
+      const json = (await res.json().catch(() => null)) as (Partial<ApiErrorBody> & { data?: UploadedMedia }) | null;
+      if (json === null) {
+        throw new ApiError(
+          res.status,
+          "upload_sem_resposta",
+          { status: res.status },
+          res.headers.get("x-request-id") ?? "",
+          "O servidor não conseguiu receber o arquivo. Tente de novo; se repetir, avise o suporte.",
+        );
+      }
       if (!res.ok || !json.data) {
         const e = json.error;
         throw new ApiError(res.status, e?.code ?? "upload_failed", e?.details, e?.request_id ?? "", e?.message);

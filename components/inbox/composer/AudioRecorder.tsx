@@ -109,10 +109,11 @@ export function AudioRecorder({ conversationId, disabled }: Props) {
       if (generation !== captureGeneration.current) return;
       cleanupStream();
       // permissão negada / sem mic — não gravar é o estado final; toast simples
-      const { showApiError } = await import("@/components/feedback/ApiErrorToast");
-      showApiError(
-        new Error(t("Não consegui acessar o microfone. Verifique a permissão do navegador.")),
-      );
+      // PC-082: `showApiError` só mostra o texto de ApiError — com um Error
+      // comum a frase do microfone virava "Erro inesperado", igual à de uma
+      // falha do servidor, e não dava para saber de que lado estava o problema.
+      const { toast } = await import("sonner");
+      toast.error(t("Não consegui acessar o microfone. Verifique a permissão do navegador."));
     } finally {
       startingRef.current = false;
     }

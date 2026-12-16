@@ -704,6 +704,32 @@ function AvisoDeSmtp() {
 }
 
 /**
+ * PC-082 — o mesmo limite do `agent.sh` (`LIMITE_DO_DISCO_PCT`). A partir dele
+ * o agente já apaga sozinho as imagens sem uso com mais de 20 dias; se o aviso
+ * continua na tela depois disso, o que enche o disco é outra coisa.
+ */
+const LIMITE_DO_DISCO_PCT = 85;
+
+function AvisoDeDisco({ pct }: { pct: number }) {
+  const t = useT();
+  return (
+    <div
+      data-testid="aviso-disco-cheio"
+      className="rounded-md border border-warning bg-warning-bg p-3 text-sm text-warning-fg"
+    >
+      <p className="font-medium">
+        ⚠️ {t("Disco do servidor em")} {pct}%
+      </p>
+      <p className="mt-1">
+        {t(
+          "Com o disco cheio, o envio de áudio e as atualizações param. O servidor já apaga sozinho as imagens antigas (mais de 20 dias, sem uso). Se o aviso continuar, no servidor rode df -h e docker system df para ver o que ocupa o espaço.",
+        )}
+      </p>
+    </div>
+  );
+}
+
+/**
  * `semSmtp` atravessa TODOS os estados desta tela — inclusive a espera e o
  * reinício. O aviso é da instalação, não do estado da atualização: quem abriu
  * esta página para atualizar é a mesma pessoa que precisa saber, agora, que o
@@ -719,6 +745,10 @@ function Layout({
   semSmtp?: boolean;
 }) {
   const t = useT();
+  // PC-082: o disco atravessa todos os estados como o SMTP — é da instalação,
+  // não da atualização. Lido do mesmo cache da tela (mesma chave de consulta).
+  const { data } = useSystemVersion();
+  const disco = data?.disco ?? null;
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-6 p-6">
       <header>
@@ -727,6 +757,7 @@ function Layout({
         </h1>
       </header>
       {semSmtp ? <AvisoDeSmtp /> : null}
+      {disco && disco.usado_pct >= LIMITE_DO_DISCO_PCT ? <AvisoDeDisco pct={disco.usado_pct} /> : null}
       <Card className="p-6">{children}</Card>
     </div>
   );

@@ -852,6 +852,10 @@ if [ -n "$ok" ]; then
   # Falhar em gravar não desfaz nada: a guarda segue caindo no sinal do
   # contêiner para arquiteturas que ainda não têm imagens publicadas.
   marcar_instalacao_feita "$TARGET_TAG" || true
+  # PC-082: as imagens das versões antigas ficavam no disco para sempre e
+  # encheram a VPS (16/12/2026). Só depois de tudo de pé, e só o que tem mais
+  # de 20 dias e nenhum contêiner usa. Falhar aqui não desfaz a atualização.
+  c_grn "✓ limpeza do disco: $(limpar_imagens_antigas 2>/dev/null || echo 'não deu para medir')"
   if [ -n "$BANCO_INCOMPLETO" ]; then
     c_ylw "⚠ App no ar e saudável, mas o banco NÃO terminou limpo — o que fazer está no fim desta saída."
   else
