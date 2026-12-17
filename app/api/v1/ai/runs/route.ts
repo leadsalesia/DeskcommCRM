@@ -133,7 +133,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   if (error) return fail("query_failed", error.message, 500);
 
   // Migration 9054: empresa em plano com franquia em tokens não recebe custo.
-  const soTokens = await empresaVeIaSoEmTokens(createAdminClient(), org.orgId, authz.user.is_platform_admin);
+  const soTokens = await empresaVeIaSoEmTokens(createAdminClient(), org.orgId);
   const execucoes = ((data ?? []) as LinhaDeExecucao[]).map((linha) => {
     const l = soTokens ? { ...linha, cost_cents: null } : linha;
     const ponto = PONTO_POR_ID.get(l.purpose);

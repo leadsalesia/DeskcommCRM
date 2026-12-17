@@ -113,8 +113,9 @@ export async function GET(req: NextRequest): Promise<Response> {
 
   const payload = montarPayloadDeUso(uso.data, range);
   // Migration 9054: empresa em plano com franquia em tokens não recebe valor em
-  // dinheiro nem pela API (a tela já não mostra). O admin da plataforma recebe.
-  const soTokens = await empresaVeIaSoEmTokens(createAdminClient(), activeOrg.orgId, authz.user.is_platform_admin);
+  // dinheiro nem pela API (a tela já não mostra), nem o admin da plataforma
+  // dentro da organização (16/12/2026): o custo dele fica em /admin › Usage.
+  const soTokens = await empresaVeIaSoEmTokens(createAdminClient(), activeOrg.orgId);
 
   return ok(soTokens ? usoSemDinheiro(payload) : payload, { requestId });
 }

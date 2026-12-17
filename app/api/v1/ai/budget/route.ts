@@ -95,7 +95,7 @@ export async function GET(_req: NextRequest): Promise<Response> {
 
   // Migration 9054: empresa em plano com franquia em tokens não vê o orçamento
   // (que é em dinheiro). A tela Uso de IA já não mostra o cartão.
-  if (await empresaVeIaSoEmTokens(createAdminClient(), activeOrg.orgId, authz.user.is_platform_admin)) {
+  if (await empresaVeIaSoEmTokens(createAdminClient(), activeOrg.orgId)) {
     return fail("not_found", "Not found", 404, { requestId });
   }
   const status = await getBudgetStatus(activeOrg.orgId);

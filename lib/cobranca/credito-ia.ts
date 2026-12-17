@@ -234,6 +234,29 @@ async function textoDaRpc(admin: SupabaseClient, fn: string, orgId: string): Pro
   return String(data ?? "");
 }
 
+export type TokensDoCiclo = NonNullable<ExtratoDeCredito["tokens"]>;
+
+/** A conta de tokens do ciclo pago (9054): franquia + crédito − usados. Nunca custo. */
+async function contaDeTokensDoCiclo(admin: SupabaseClient, orgId: string, franquia: number): Promise<TokensDoCiclo> {
+  const [usados, credito, desde] = await Promise.all([
+    numeroDaRpc(admin, "fn_tokens_de_ia_do_ciclo", orgId),
+    numeroDaRpc(admin, "fn_credito_em_tokens_disponivel", orgId),
+    textoDaRpc(admin, "fn_inicio_do_ciclo_de_ia", orgId),
+  ]);
+  return { franquia, usados, credito, restantes: Math.max(0, franquia + credito - usados), ciclo_desde: desde };
+}
+
+/**
+ * A conta de tokens do ciclo para a tela Uso de IA: `null` quando o plano não
+ * é em tokens. A mesma conta de Plano e cobrança, para as duas telas dizerem o
+ * mesmo número. Lança quando o banco não responde — quem chama decide a tela.
+ */
+export async function lerTokensDoCiclo(admin: SupabaseClient, orgId: string): Promise<TokensDoCiclo | null> {
+  const franquia = await numeroDaRpc(admin, "fn_franquia_de_tokens_do_plano", orgId);
+  if (!(franquia > 0)) return null;
+  return contaDeTokensDoCiclo(admin, orgId, franquia);
+}
+
 /** O extrato da tela de Plano e cobrança. A organização vem da sessão, nunca do corpo. */
 export async function lerExtratoDeCredito(admin: SupabaseClient, orgId: string): Promise<ExtratoDeCredito> {
   const oferta = await lerOferta(admin, orgId);
@@ -250,19 +273,8 @@ export async function lerExtratoDeCredito(admin: SupabaseClient, orgId: string):
   let tokens: ExtratoDeCredito["tokens"] = null;
   if (oferta.franquiaTokens !== null) {
     // Plano em tokens (9054): a mesma conta do extrato, em tokens e no ciclo pago.
-    const [usados, credito, desde] = await Promise.all([
-      numeroDaRpc(admin, "fn_tokens_de_ia_do_ciclo", orgId),
-      numeroDaRpc(admin, "fn_credito_em_tokens_disponivel", orgId),
-      textoDaRpc(admin, "fn_inicio_do_ciclo_de_ia", orgId),
-    ]);
-    mes = extratoDoMes({ tetoDoPlano: oferta.franquiaTokens, gasto: usados, creditoDoMes: credito });
-    tokens = {
-      franquia: oferta.franquiaTokens,
-      usados,
-      credito,
-      restantes: Math.max(0, oferta.franquiaTokens + credito - usados),
-      ciclo_desde: desde,
-    };
+    tokens = await contaDeTokensDoCiclo(admin, orgId, oferta.franquiaTokens);
+    mes = extratoDoMes({ tetoDoPlano: tokens.franquia, gasto: tokens.usados, creditoDoMes: tokens.credito });
   } else if (oferta.tetoUsd !== null) {
     const [gasto, creditoDoMes] = await Promise.all([
       numeroDaRpc(admin, "fn_gasto_de_ia_do_mes", orgId),

@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
-import { iniciarCompraDeCredito, lerExtratoDeCredito } from "@/lib/cobranca/credito-ia";
-import { usoSemDinheiro } from "@/lib/cobranca/so-tokens";
+import { iniciarCompraDeCredito, lerExtratoDeCredito, lerTokensDoCiclo } from "@/lib/cobranca/credito-ia";
+import { empresaVeIaSoEmTokens, usoSemDinheiro } from "@/lib/cobranca/so-tokens";
 import type { UsagePayload } from "@/lib/ai/usage/aggregate";
 
 /**
@@ -135,5 +135,32 @@ describe("usoSemDinheiro", () => {
     expect(limpo.series.cost_cents).toEqual([]);
     expect(limpo.totals.total_tokens).toBe(135_788_444);
     expect(limpo.series.total_tokens).toEqual(payload.series.total_tokens);
+  });
+
+  it("⭐ Uso de IA: a conta de tokens do ciclo é a mesma de Plano e cobrança", async () => {
+    const { admin } = adminFalso({
+      fn_franquia_de_tokens_do_plano: 228_000_000,
+      fn_tokens_de_ia_do_ciclo: 160_882_411,
+      fn_credito_em_tokens_disponivel: 0,
+      fn_inicio_do_ciclo_de_ia: "2026-12-04T03:00:00+00:00",
+    });
+    expect(await lerTokensDoCiclo(admin, ORG)).toEqual({
+      franquia: 228_000_000,
+      usados: 160_882_411,
+      credito: 0,
+      restantes: 67_117_589,
+      ciclo_desde: "2026-12-04T03:00:00+00:00",
+    });
+    const { admin: emDolar } = adminFalso({ fn_franquia_de_tokens_do_plano: null });
+    expect(await lerTokensDoCiclo(emDolar, ORG)).toBeNull();
+  });
+
+  it("⭐ dentro da organização em tokens ninguém vê dinheiro (o admin da plataforma inclusive)", async () => {
+    // A regra não tem mais o parâmetro do admin da plataforma: só o plano decide (16/12/2026).
+    expect(empresaVeIaSoEmTokens.length).toBe(2);
+    expect(await empresaVeIaSoEmTokens(adminFalso({ fn_franquia_de_tokens_do_plano: 228_000_000 }).admin, ORG)).toBe(true);
+    expect(await empresaVeIaSoEmTokens(adminFalso({ fn_franquia_de_tokens_do_plano: null }).admin, ORG)).toBe(false);
+    const comErro = { rpc: async () => ({ data: null, error: { code: "XX000" } }) } as unknown as SupabaseClient;
+    expect(await empresaVeIaSoEmTokens(comErro, ORG)).toBe(false);
   });
 });
