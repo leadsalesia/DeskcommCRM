@@ -160,7 +160,8 @@ describe("usoSemDinheiro", () => {
     expect(empresaVeIaSoEmTokens.length).toBe(2);
     expect(await empresaVeIaSoEmTokens(adminFalso({ fn_franquia_de_tokens_do_plano: 228_000_000 }).admin, ORG)).toBe(true);
     expect(await empresaVeIaSoEmTokens(adminFalso({ fn_franquia_de_tokens_do_plano: null }).admin, ORG)).toBe(false);
+    // Banco engasgou: falha fechado, escondendo o dinheiro.
     const comErro = { rpc: async () => ({ data: null, error: { code: "XX000" } }) } as unknown as SupabaseClient;
-    expect(await empresaVeIaSoEmTokens(comErro, ORG)).toBe(false);
+    expect(await empresaVeIaSoEmTokens(comErro, ORG)).toBe(true);
   });
 });

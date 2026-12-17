@@ -42,7 +42,9 @@ describe("Uso de IA em tokens", () => {
   it("a página troca o cartão de orçamento pela conta de tokens, sem exceção para o admin da plataforma", () => {
     const pagina = readFileSync("app/app/ai/usage/page.tsx", "utf8");
     expect(pagina).toContain("<TokensDoCicloCard");
-    expect(pagina).toMatch(/soTokens\s*\?[\s\S]*TokensDoCicloCard[\s\S]*:\s*<BudgetCard/);
+    expect(pagina).toMatch(/soTokens\s*\?[\s\S]*TokensDoCicloCard[\s\S]*:\s*budget && <BudgetCard/);
+    // O orçamento (em dinheiro) nem é lido quando o plano é em tokens.
+    expect(pagina).toContain("soTokens ? null : await getBudgetStatus");
     expect(pagina).not.toContain("is_platform_admin");
   });
 });

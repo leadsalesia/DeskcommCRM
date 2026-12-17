@@ -56,7 +56,6 @@ export default async function AiUsagePage({ searchParams }: PageProps) {
     to: singleParam(sp.to),
   };
 
-  const budget = await getBudgetStatus(activeOrg.orgId);
   // Os valores desta tela saem em reais, pela cotação do painel da agência.
   const cotacao = await cotacaoDoUsoDeIa();
   const isAdmin = ROLE_RANK[activeOrg.role] >= ROLE_RANK.admin;
@@ -66,6 +65,8 @@ export default async function AiUsagePage({ searchParams }: PageProps) {
   // orçamento, que é em dinheiro, entra a conta de tokens do ciclo.
   const admin = createAdminClient();
   const soTokens = await empresaVeIaSoEmTokens(admin, activeOrg.orgId);
+  // O orçamento é em dinheiro: só é lido quando vai para a tela.
+  const budget = soTokens ? null : await getBudgetStatus(activeOrg.orgId);
   let ciclo: TokensDoCiclo | null = null;
   let fuso: string | null = null;
   if (soTokens) {
@@ -89,7 +90,7 @@ export default async function AiUsagePage({ searchParams }: PageProps) {
         <p className="text-sm text-muted-foreground">
           {soTokens
             ? traduzir(
-                "Quantos tokens a inteligência artificial usou, quantas vezes foi chamada, quantos turnos o agente fez, quanto demora uma chamada e quantas vezes precisou chamar uma pessoa — nos últimos 30 dias. O saldo de tokens do plano fica em Plano e cobrança.",
+                "Quantos tokens a inteligência artificial usou, quantas vezes foi chamada, quantos turnos o agente fez, quanto demora uma chamada e quantas vezes precisou chamar uma pessoa — nos últimos 30 dias.",
                 idioma,
               )
             : traduzir(
@@ -100,7 +101,7 @@ export default async function AiUsagePage({ searchParams }: PageProps) {
       </header>
       {soTokens
         ? ciclo && <TokensDoCicloCard ciclo={ciclo} idioma={idioma} fuso={fuso} />
-        : <BudgetCard initialData={budget} isAdmin={isAdmin} cotacao={cotacao} />}
+        : budget && <BudgetCard initialData={budget} isAdmin={isAdmin} cotacao={cotacao} />}
       <UsageDashboardClient agents={agents} initial={initial} cotacao={cotacao} soTokens={soTokens} />
     </div>
   );

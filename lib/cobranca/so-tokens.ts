@@ -19,15 +19,16 @@ import { logger } from "@/lib/logger";
  * cliente ou manda o print. O custo, para dar preço, ele lê fora da
  * organização: em /admin › Usage e em /admin › Cobrança.
  *
- * Leitura que falha devolve `false` (a tela fica como antes, com valores): a
- * mesma régua do resto da cobrança, que falha aberto na INFORMAÇÃO. O erro vai
- * para o log com a organização.
+ * Leitura que falha devolve `true`: falha FECHADO, escondendo o dinheiro. O
+ * erro de antes (falhar aberto, mostrando valores) mostraria a margem do dono à
+ * empresa justo quando o banco engasga; esconder o custo de uma empresa em
+ * dólar por um instante não custa nada. O erro vai para o log com a organização.
  */
 export async function empresaVeIaSoEmTokens(admin: SupabaseClient, orgId: string): Promise<boolean> {
   const { data, error } = await admin.rpc("fn_franquia_de_tokens_do_plano", { p_org: orgId });
   if (error) {
     logger.warn("cobranca.franquia_de_tokens_ilegivel", { organization_id: orgId, codigo: error.code ?? null });
-    return false;
+    return true;
   }
   return (typeof data === "number" || typeof data === "string") && Number(data) > 0;
 }
