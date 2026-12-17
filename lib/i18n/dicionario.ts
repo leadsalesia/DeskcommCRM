@@ -12193,6 +12193,15 @@ export const DICIONARIO: Traducoes = {
   "Preparando…": { es: "Preparando…" },
   "Guardando…": { es: "Guardando…" },
   "tokens": { es: "tokens" },
+  "Tokens de IA do ciclo": { es: "Tokens de IA del ciclo" },
+  "Ciclo desde": { es: "Ciclo desde" },
+  "Quando os tokens do ciclo acabam, as conversas vão para a equipe até a recarga.": { es: "Cuando se acaban los tokens del ciclo, las conversaciones pasan al equipo hasta la recarga." },
+  "Tokens usados no ciclo": { es: "Tokens usados en el ciclo" },
+  "Franquia do plano": { es: "Franquicia del plan" },
+  "Crédito comprado": { es: "Crédito comprado" },
+  "Usados no ciclo": { es: "Usados en el ciclo" },
+  "Restantes": { es: "Restantes" },
+  "Recarregar em Plano e cobrança": { es: "Recargar en Plan y facturación" },
   "Voltar para": { es: "Volver a" },
   "Ir para outra organização": { es: "Ir a otra organización" },
 
@@ -18365,7 +18374,7 @@ export const DICIONARIO: Traducoes = {
   "texto enviado à IA e recebido dela": { es: "texto enviado a la IA y recibido de ella" },
   "tokens por ciclo": { es: "tokens por ciclo" },
   "fim do ciclo seguinte": { es: "fin del ciclo siguiente" },
-  "Quantos tokens a inteligência artificial usou, quantas vezes foi chamada, quantos turnos o agente fez, quanto demora uma chamada e quantas vezes precisou chamar uma pessoa — nos últimos 30 dias. O saldo de tokens do plano fica em Plano e cobrança.": { es: "Cuántos tokens usó la inteligencia artificial, cuántas veces fue llamada, cuántos turnos hizo el agente, cuánto tarda una llamada y cuántas veces necesitó llamar a una persona — en los últimos 30 días. El saldo de tokens del plan está en Plan y facturación." },
+  "Quantos tokens a inteligência artificial usou, quantas vezes foi chamada, quantos turnos o agente fez, quanto demora uma chamada e quantas vezes precisou chamar uma pessoa — nos últimos 30 dias.": { es: "Cuántos tokens usó la inteligencia artificial, cuántas veces fue llamada, cuántos turnos hizo el agente, cuánto tarda una llamada y cuántas veces necesitó llamar a una persona — en los últimos 30 días." },
   "Neste ciclo a empresa já usou {pct}% dos tokens de IA incluídos no plano. Quando acabarem, as conversas passam para a equipe. Para continuar, compre tokens em Plano e cobrança.": { es: "En este ciclo la empresa ya usó el {pct}% de los tokens de IA incluidos en el plan. Cuando se acaben, las conversaciones pasan al equipo. Para continuar, compre tokens en Plan y facturación." },
 };
 

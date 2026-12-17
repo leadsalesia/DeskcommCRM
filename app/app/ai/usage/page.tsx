@@ -6,7 +6,10 @@ import { createClient } from "@/lib/supabase/server";
 import { BudgetCard } from "@/components/ai/BudgetCard";
 import { getBudgetStatus } from "@/lib/ai/budget/check";
 import { cotacaoDoUsoDeIa } from "@/lib/ai/cotacao-do-uso";
+import { TokensDoCicloCard } from "@/components/ai/TokensDoCiclo";
+import { lerTokensDoCiclo, type TokensDoCiclo } from "@/lib/cobranca/credito-ia";
 import { empresaVeIaSoEmTokens } from "@/lib/cobranca/so-tokens";
+import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { UsageDashboardClient } from "./_client";
@@ -53,14 +56,32 @@ export default async function AiUsagePage({ searchParams }: PageProps) {
     to: singleParam(sp.to),
   };
 
-  const budget = await getBudgetStatus(activeOrg.orgId);
   // Os valores desta tela saem em reais, pela cotação do painel da agência.
   const cotacao = await cotacaoDoUsoDeIa();
   const isAdmin = ROLE_RANK[activeOrg.role] >= ROLE_RANK.admin;
   const idioma = user.idioma;
-  // Migration 9054: plano com franquia em tokens — a empresa vê só tokens, sem
-  // o cartão de orçamento (que é em dinheiro) e sem o custo.
-  const soTokens = await empresaVeIaSoEmTokens(createAdminClient(), activeOrg.orgId, user.is_platform_admin);
+  // Migration 9054: plano com franquia em tokens — quem está na organização
+  // (o admin da plataforma inclusive) vê só tokens: no lugar do cartão de
+  // orçamento, que é em dinheiro, entra a conta de tokens do ciclo.
+  const admin = createAdminClient();
+  const soTokens = await empresaVeIaSoEmTokens(admin, activeOrg.orgId);
+  // O orçamento é em dinheiro: só é lido quando vai para a tela.
+  const budget = soTokens ? null : await getBudgetStatus(activeOrg.orgId);
+  let ciclo: TokensDoCiclo | null = null;
+  let fuso: string | null = null;
+  if (soTokens) {
+    try {
+      const [conta, org] = await Promise.all([
+        lerTokensDoCiclo(admin, activeOrg.orgId),
+        admin.from("organizations").select("timezone").eq("id", activeOrg.orgId).maybeSingle(),
+      ]);
+      ciclo = conta;
+      fuso = (org.data as { timezone: string | null } | null)?.timezone ?? null;
+    } catch (e) {
+      // Sem a conta, a tela segue sem o cartão — e sem dinheiro.
+      logger.warn("uso_de_ia.tokens_do_ciclo_ilegiveis", { organization_id: activeOrg.orgId, erro: e instanceof Error ? e.message : String(e) });
+    }
+  }
 
   return (
     <div className="flex h-full flex-col gap-6 p-6">
@@ -69,7 +90,7 @@ export default async function AiUsagePage({ searchParams }: PageProps) {
         <p className="text-sm text-muted-foreground">
           {soTokens
             ? traduzir(
-                "Quantos tokens a inteligência artificial usou, quantas vezes foi chamada, quantos turnos o agente fez, quanto demora uma chamada e quantas vezes precisou chamar uma pessoa — nos últimos 30 dias. O saldo de tokens do plano fica em Plano e cobrança.",
+                "Quantos tokens a inteligência artificial usou, quantas vezes foi chamada, quantos turnos o agente fez, quanto demora uma chamada e quantas vezes precisou chamar uma pessoa — nos últimos 30 dias.",
                 idioma,
               )
             : traduzir(
@@ -78,7 +99,9 @@ export default async function AiUsagePage({ searchParams }: PageProps) {
               )}
         </p>
       </header>
-      {!soTokens && <BudgetCard initialData={budget} isAdmin={isAdmin} cotacao={cotacao} />}
+      {soTokens
+        ? ciclo && <TokensDoCicloCard ciclo={ciclo} idioma={idioma} fuso={fuso} />
+        : budget && <BudgetCard initialData={budget} isAdmin={isAdmin} cotacao={cotacao} />}
       <UsageDashboardClient agents={agents} initial={initial} cotacao={cotacao} soTokens={soTokens} />
     </div>
   );

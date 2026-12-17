@@ -210,7 +210,7 @@ export async function GET(req: NextRequest, ctx: Ctx): Promise<Response> {
   if (error) return fail("internal_error", t("Erro ao listar execuções."), 500, { requestId });
 
   // Migration 9054: empresa em plano com franquia em tokens não recebe custo.
-  const soTokens = await empresaVeIaSoEmTokens(createAdminClient(), activeOrg.orgId, authz.user.is_platform_admin);
+  const soTokens = await empresaVeIaSoEmTokens(createAdminClient(), activeOrg.orgId);
   const rows = ((data ?? []) as unknown as LlmCallRow[])
     .map(paraLinhaDeExecucao)
     .map((r) => (soTokens ? { ...r, cost_cents: null } : r));

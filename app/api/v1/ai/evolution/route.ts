@@ -245,7 +245,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   const evolucao = aggregateEvolution(input);
   // Migration 9054: empresa em plano com franquia em tokens não recebe custo; a
   // tela esconde o cartão quando `custo_oculto` vem verdadeiro.
-  if (await empresaVeIaSoEmTokens(createAdminClient(), orgId, authz.user.is_platform_admin)) {
+  if (await empresaVeIaSoEmTokens(createAdminClient(), orgId)) {
     return ok({ ...evolucao, outcome: { ...evolucao.outcome, cost_cents: 0 }, custo_oculto: true }, { requestId });
   }
   return ok(evolucao, { requestId });
