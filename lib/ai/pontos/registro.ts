@@ -387,6 +387,18 @@ export const PONTOS_DE_IA: readonly PontoDeIa[] = [
     registraEm: "llm_calls",
   },
   {
+    id: "grupo_suporte",
+    rotulo: "Suporte nos grupos dos clientes",
+    oQueFaz:
+      "Lê a mensagem do cliente no grupo de WhatsApp e decide: dúvida de uso (responde com o passo a passo da ficha do cliente) ou ajuste (avisa que o time está atuando e abre tarefa). Só com a chave da empresa ligada.",
+    papel: "entender",
+    exige: {},
+    emissor: "lib/grupos/suporte/handler.ts",
+    sintomaDeFalha:
+      "O cliente pergunta no grupo e ninguém responde, ou o pedido de ajuste não vira tarefa para o time.",
+    registraEm: "llm_calls",
+  },
+  {
     id: "sentiment_classify",
     rotulo: "Medir o clima da conversa",
     oQueFaz:
