@@ -56,6 +56,7 @@ import { reenviarOMesmoTexto } from './reenvio-do-mesmo-texto';
 // applySendOutcome é disposição de FILA (cancel/reschedule + cache de opt-out), não
 // egress de canal — o envio em si vai pelo adapter (ChannelAdapter). Ver F2-25.
 import { applySendOutcome } from '../edge/crm/send-message';
+import { seqBaseDaNovaTentativa } from '../edge/crm/seq-da-nova-tentativa';
 import {
   LlmBudgetExceededError,
   runModelCall,
@@ -3148,6 +3149,31 @@ async function executarTurnoDoAgente(
 
   // Estado do RUN — vive só neste closure (isolamento por construção, acc 3).
   let seq = 0;
+  // PC-083: na NOVA TENTATIVA do mesmo job, as mensagens novas numeram DEPOIS da
+  // última que o canal já aceitou neste job. Sem isto a 1ª mensagem da nova
+  // tentativa colidia com a já aceita no livro (`already_sent`) e o texto novo
+  // não saía — sem erro, com o modelo lendo "enviada" (`seq-da-nova-tentativa.ts`).
+  // `seq` continua contando só as mensagens DESTA tentativa: é ele que mede o
+  // teto `maxSendsPerTurn`. A base entra apenas na identidade do envio.
+  let seqBase = 0;
+  if (!preview && liveJob().attempts > 1) {
+    try {
+      seqBase = await seqBaseDaNovaTentativa(pool, tenantId, liveJob().id);
+      if (seqBase > 0) {
+        runLog.info('nova tentativa: mensagens novas numeradas depois das já aceitas', {
+          job_id: liveJob().id,
+          tentativa: liveJob().attempts,
+          seq_base: seqBase,
+        });
+      }
+    } catch (err) {
+      // Sem a base o turno segue como antes (seq a partir de 1): pior que o
+      // conserto, nunca pior que o comportamento anterior.
+      runLog.warn('nova tentativa: base do seq não lida — segue sem ela', {
+        error: (err instanceof Error ? err.message : String(err)).slice(0, 120),
+      });
+    }
+  }
   // O que o modelo de fato mandou neste turno (depois da cadeia). A trava "a
   // pergunta saiu?" do roteiro de atendimento lê daqui.
   const corposEnviados: string[] = [];
@@ -3886,7 +3912,7 @@ async function executarTurnoDoAgente(
               jobId: liveJob().id,
               jobClaim: claimOfJob(liveJob()),
               agentOperation,
-              seq,
+              seq: seqBase + seq,
               conversationId: input.conversationId,
               body: finalBody,
               template: { name: template_name, language, values },
@@ -4482,7 +4508,7 @@ async function executarTurnoDoAgente(
                   jobId: liveJob().id,
                   jobClaim: claimOfJob(liveJob()),
                   agentOperation,
-                  seq,
+                  seq: seqBase + seq,
                   conversationId: input.conversationId,
                   body: corpo,
                   ...(media ? { media } : {}),
@@ -6504,7 +6530,7 @@ async function executarTurnoDoAgente(
                   jobId: liveJob().id,
                   jobClaim: claimOfJob(liveJob()),
                   agentOperation,
-                  seq,
+                  seq: seqBase + seq,
                   conversationId: input.conversationId,
                   body: finalBody,
                 });
@@ -6633,7 +6659,7 @@ async function executarTurnoDoAgente(
               jobId: liveJob().id,
               jobClaim: claimOfJob(liveJob()),
               agentOperation,
-              seq,
+              seq: seqBase + seq,
               conversationId: input.conversationId,
               body: finalBody,
             });
