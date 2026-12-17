@@ -11,8 +11,10 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { sendWithLedger } from "@/lib/agent-engine/edge/crm/send-ledger";
 import {
-  STATUS_QUE_JA_SAIRAM,
-  seqBaseDaNovaTentativa,
+  STATUS_DA_MENSAGEM_QUE_SAIU,
+  STATUS_DO_LIVRO_QUE_SAIU,
+  lerSaidasAnterioresDoJob,
+  seqBaseDaExecucao,
 } from "@/lib/agent-engine/edge/crm/seq-da-nova-tentativa";
 import { SEQ_DO_DIALOGO_DA_PLATAFORMA } from "@/lib/agent-engine/edge/crm/seq-do-dialogo";
 
@@ -69,16 +71,10 @@ function livroEmMemoria(linhas: Linha[]) {
   };
 }
 
-/** Banco falso que aplica os mesmos filtros que o SQL de `seqBaseDaNovaTentativa`. */
-function bancoQueFiltra(linhas: Linha[]) {
-  const query = vi.fn(async (_sql: string, params: unknown[]) => {
-    const [org, job, status, teto] = params as [string, string, string[], number];
-    const seqs = linhas
-      .filter((l) => l.organization_id === org && l.job_id === job && status.includes(l.status) && l.seq < teto)
-      .map((l) => l.seq);
-    return { rows: [{ seq: seqs.length ? Math.max(...seqs) : null }] };
-  });
-  return { query } as unknown as Parameters<typeof seqBaseDaNovaTentativa>[0] & { query: typeof query };
+/** Banco falso que só devolve a linha pronta e guarda SQL e parâmetros (o SQL é provado no invariante). */
+function bancoQueResponde(linha: { maior_seq: number | null; lead_escreveu_depois: boolean | null }) {
+  const query = vi.fn(async (_sql: string, _params: unknown[]) => ({ rows: [linha] }));
+  return { query } as unknown as Parameters<typeof lerSaidasAnterioresDoJob>[0] & { query: typeof query };
 }
 
 const linhaAceita = (seq: number, status = "accepted"): Linha => ({
@@ -106,7 +102,7 @@ describe("PC-083 — nova tentativa não reusa o seq de mensagem já aceita", ()
 
   it("o conserto: a nova tentativa numera depois da já aceita e o texto novo sai", async () => {
     const linhas = [linhaAceita(1)];
-    const base = await seqBaseDaNovaTentativa(bancoQueFiltra(linhas), ORG, JOB);
+    const base = seqBaseDaExecucao({ maiorSeqQueSaiu: 1, leadEscreveuDepois: true });
     expect(base).toBe(1);
     const canal = vi.fn(async (_key: string, id: string) => ({ id, status: "sent" }));
     const r = await sendWithLedger(
@@ -122,31 +118,56 @@ describe("PC-083 — nova tentativa não reusa o seq de mensagem já aceita", ()
     ]);
   });
 
-  it("a base conta só o que o canal aceitou ou enfileirou, fora o recibo do diálogo da plataforma", async () => {
-    expect([...STATUS_QUE_JA_SAIRAM]).toEqual(["accepted", "queued"]);
-    const linhas = [
-      linhaAceita(1),
-      linhaAceita(2, "queued"),
-      linhaAceita(3, "failed"), // dono: reenvio do mesmo texto, pelo MESMO seq
-      linhaAceita(4, "vetoed"), // dono: opt-out, a colisão devolve blocked
-      linhaAceita(5, "requested"), // dono: reconciliação pelo MESMO seq
-      linhaAceita(SEQ_DO_DIALOGO_DA_PLATAFORMA), // não é fala do turno
-    ];
-    const db = bancoQueFiltra(linhas);
-    expect(await seqBaseDaNovaTentativa(db, ORG, JOB)).toBe(2);
-    const [sql, params] = db.query.mock.calls[0]!;
-    expect(sql).toMatch(/organization_id = \$1/);
-    expect(sql).toMatch(/job_id = \$2/);
-    expect(params).toEqual([ORG, JOB, ["accepted", "queued"], SEQ_DO_DIALOGO_DA_PLATAFORMA]);
+  it("a régua: base só quando o lead escreveu depois do que já saiu", () => {
+    expect(seqBaseDaExecucao({ maiorSeqQueSaiu: 2, leadEscreveuDepois: true })).toBe(2);
+    // Sem mensagem nova do lead: base zero, a colisão segue suprimindo a fala repetida.
+    expect(seqBaseDaExecucao({ maiorSeqQueSaiu: 2, leadEscreveuDepois: false })).toBe(0);
+    expect(seqBaseDaExecucao({ maiorSeqQueSaiu: 0, leadEscreveuDepois: true })).toBe(0);
   });
 
-  it("job sem nada aceito: base zero (1ª tentativa ou falha antes do canal)", async () => {
-    expect(await seqBaseDaNovaTentativa(bancoQueFiltra([]), ORG, JOB)).toBe(0);
-    expect(await seqBaseDaNovaTentativa(bancoQueFiltra([linhaAceita(1, "failed")]), ORG, JOB)).toBe(0);
+  it("sem mensagem nova do lead, a 2ª execução que repete a fala segue suprimida (sem envio em dobro)", async () => {
+    const linhas = [linhaAceita(1)];
+    const canal = vi.fn(async (_key: string, id: string) => ({ id, status: "sent" }));
+    const base = seqBaseDaExecucao({ maiorSeqQueSaiu: 1, leadEscreveuDepois: false });
+    const r = await sendWithLedger(
+      livroEmMemoria(linhas),
+      { tenantId: ORG, leadId: null, jobId: JOB, seq: base + 1, body: "Para quando você pretende fazer?" },
+      canal,
+    );
+    expect(r.kind).toBe("already_sent");
+    expect(canal).not.toHaveBeenCalled();
+  });
+
+  it("a leitura filtra por organização, job e conversa, com os status que provam a saída e sem o recibo 101", async () => {
+    expect([...STATUS_DO_LIVRO_QUE_SAIU]).toEqual(["accepted", "queued"]);
+    expect([...STATUS_DA_MENSAGEM_QUE_SAIU]).toEqual(["queued", "sent", "delivered", "read"]);
+    const db = bancoQueResponde({ maior_seq: 3, lead_escreveu_depois: true });
+    const CONV = "00000000-0000-4000-8000-0000000000cc";
+    expect(await lerSaidasAnterioresDoJob(db, ORG, JOB, CONV)).toEqual({ maiorSeqQueSaiu: 3, leadEscreveuDepois: true });
+    const [sql, params] = db.query.mock.calls[0]!;
+    expect(sql).toMatch(/l\.organization_id = \$1/);
+    expect(sql).toMatch(/l\.job_id = \$2/);
+    expect(sql).toMatch(/i\.conversation_id = \$3/);
+    expect(sql).toMatch(/l\.status = 'requested'/);
+    expect(params).toEqual([
+      ORG,
+      JOB,
+      CONV,
+      ["accepted", "queued"],
+      SEQ_DO_DIALOGO_DA_PLATAFORMA,
+      ["queued", "sent", "delivered", "read"],
+    ]);
+  });
+
+  it("job sem nada que saiu: zero e sem mensagem nova", async () => {
+    expect(await lerSaidasAnterioresDoJob(bancoQueResponde({ maior_seq: null, lead_escreveu_depois: false }), ORG, JOB, "c")).toEqual({
+      maiorSeqQueSaiu: 0,
+      leadEscreveuDepois: false,
+    });
   });
 });
 
-describe("PC-083 — o turno usa a base em TODO envio e só na nova tentativa", () => {
+describe("PC-083 — o turno usa a base em TODO envio", () => {
   const fonte = readFileSync(join(process.cwd(), "lib/agent-engine/agent/inbound-turn.ts"), "utf8");
 
   it("todo liveChannel().send do turno leva `seq: seqBase + seq`", () => {
@@ -159,9 +180,9 @@ describe("PC-083 — o turno usa a base em TODO envio e só na nova tentativa", 
     }
   });
 
-  it("a base só é lida na nova tentativa, fora do preview", () => {
+  it("a base é lida em toda execução fora do preview (o job pode voltar à fila sem gastar tentativa)", () => {
     expect(fonte).toMatch(
-      /if \(!preview && liveJob\(\)\.attempts > 1\) \{\s*try \{\s*seqBase = await seqBaseDaNovaTentativa\(pool, tenantId, liveJob\(\)\.id\);/,
+      /if \(!preview\) \{\s*try \{\s*const saidas = await lerSaidasAnterioresDoJob\(pool, tenantId, liveJob\(\)\.id, input\.conversationId\);\s*seqBase = seqBaseDaExecucao\(saidas\);/,
     );
   });
 
