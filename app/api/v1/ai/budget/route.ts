@@ -42,6 +42,7 @@ import {
 } from "@/lib/agent-engine/edge/llm/orcamento";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { empresaVeIaSoEmTokens } from "@/lib/cobranca/so-tokens";
 import { traduzir } from "@/lib/i18n/dicionario";
 
 export const dynamic = "force-dynamic";
@@ -92,6 +93,11 @@ export async function GET(_req: NextRequest): Promise<Response> {
   if (!authz.ok) return authz.response;
   const { org: activeOrg } = authz;
 
+  // Migration 9054: empresa em plano com franquia em tokens não vê o orçamento
+  // (que é em dinheiro). A tela Uso de IA já não mostra o cartão.
+  if (await empresaVeIaSoEmTokens(createAdminClient(), activeOrg.orgId)) {
+    return fail("not_found", "Not found", 404, { requestId });
+  }
   const status = await getBudgetStatus(activeOrg.orgId);
   return ok(status, { requestId });
 }

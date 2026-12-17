@@ -346,7 +346,11 @@ export function AcoesDaAssinatura(p: PropsDasAcoes) {
                   <ul className="mt-2 space-y-1 text-muted-foreground">
                     <li>{t("Pessoas")}: {plano.max_assentos ?? t("sem limite")}</li>
                     <li>{t("Números conectados")}: {plano.max_canais ?? t("sem limite")}</li>
-                    <li>{t("IA por mês")}: {plano.teto_ia_usd_cents === null ? t("sem limite") : dolares(plano.teto_ia_usd_cents)}</li>
+                    {plano.franquia_tokens !== null ? (
+                      <li>{t("IA por ciclo")}: {new Intl.NumberFormat(idioma).format(plano.franquia_tokens)} {t("tokens")}</li>
+                    ) : (
+                      <li>{t("IA por mês")}: {plano.teto_ia_usd_cents === null ? t("sem limite") : dolares(plano.teto_ia_usd_cents)}</li>
+                    )}
                   </ul>
                 </section>
               ))}

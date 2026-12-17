@@ -18,8 +18,9 @@ afterEach(cleanup);
 
 const BASE: ExtratoDeCredito = {
   motivoSemOferta: null,
-  pacotes: [{ id: "p1", nome: "Pacote 100", preco_cents: 10000 }],
+  pacotes: [{ id: "p1", nome: "Pacote 100", preco_cents: 10000, tokens: null }],
   mes: { uso_do_plano_pct: 73, credito_restante_pct: null },
+  tokens: null,
   pendentes: [],
   historico: [],
 };
@@ -51,7 +52,7 @@ describe("Crédito de IA extra na tela da empresa", () => {
           motivoSemOferta: "sem_pacote",
           pacotes: [],
           historico: [
-            { id: "h1", origem: "compra", status: "pago", preco_cents: 10000, pago_em: "2026-11-23T15:00:00Z", vence_em: "2027-01-01T00:00:00Z", criado_em: "2026-11-23T14:00:00Z" },
+            { id: "h1", origem: "compra", status: "pago", preco_cents: 10000, tokens: null, pago_em: "2026-11-23T15:00:00Z", vence_em: "2027-01-01T00:00:00Z", criado_em: "2026-11-23T14:00:00Z" },
           ],
         }}
         fuso="America/Sao_Paulo"
@@ -59,5 +60,39 @@ describe("Crédito de IA extra na tela da empresa", () => {
     );
     expect(screen.getByTestId("credito-de-ia").textContent).toMatch(/R\$\s?100,00/);
     expect(screen.queryByRole("button", { name: "Comprar" })).toBeNull();
+  });
+  it("⭐ 9054: plano em tokens mostra os tokens do ciclo e os pacotes em tokens, nunca dinheiro do uso", () => {
+    render(
+      <CreditoDeIa
+        extrato={{
+          ...BASE,
+          pacotes: [{ id: "p1", nome: "Recarga", preco_cents: 39000, tokens: 100_000_000 }],
+          mes: { uso_do_plano_pct: 54, credito_restante_pct: null },
+          tokens: { franquia: 250_000_000, usados: 135_788_444, credito: 0, restantes: 114_211_556, ciclo_desde: "2026-12-04T03:00:00Z" },
+        }}
+        fuso="America/Sao_Paulo"
+      />,
+    );
+    expect(screen.getByTestId("tokens-usados").textContent).toMatch(/135\.788\.444/);
+    expect(screen.getByTestId("tokens-restantes").textContent).toMatch(/114\.211\.556/);
+    const texto = screen.getByTestId("credito-de-ia").textContent ?? "";
+    expect(texto).toMatch(/100\.000\.000 tokens/);
+    expect(texto).not.toContain("US$");
+    expect(screen.queryByTestId("uso-do-plano")).toBeNull();
+  });
+
+  it("9054: plano em tokens sem compra oferecida ainda mostra o uso do ciclo", () => {
+    render(
+      <CreditoDeIa
+        extrato={{
+          ...BASE,
+          motivoSemOferta: "plano_sem_oferta",
+          pacotes: [],
+          tokens: { franquia: 250_000_000, usados: 10, credito: 0, restantes: 249_999_990, ciclo_desde: "2026-12-04T03:00:00Z" },
+        }}
+        fuso={null}
+      />,
+    );
+    expect(screen.getByTestId("tokens-do-ciclo")).toBeTruthy();
   });
 });

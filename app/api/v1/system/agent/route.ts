@@ -43,6 +43,9 @@ const heartbeat = z.object({
   // "nunca houve release" para todo mundo.
   has_known_release: z.boolean().optional().default(true),
   changelog: z.string().max(CHANGELOG_MAX_BYTES),
+  // PC-082 — uso do disco do host, em %. Opcional: agente antigo não manda, e
+  // ausente NÃO apaga a medição anterior (a coluna só é escrita quando vem).
+  disco_usado_pct: z.number().int().min(0).max(100).optional(),
 });
 
 const runProgress = z.object({
@@ -145,6 +148,9 @@ export async function POST(req: NextRequest): Promise<Response> {
         compare_failed: payload.compare_failed,
         has_known_release: payload.has_known_release,
         changelog_raw: payload.changelog,
+        ...(payload.disco_usado_pct !== undefined
+          ? { disco_usado_pct: payload.disco_usado_pct, disco_medido_em: new Date().toISOString() }
+          : {}),
         agent_last_seen_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       })

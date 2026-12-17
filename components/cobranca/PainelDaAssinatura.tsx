@@ -63,13 +63,28 @@ export function PainelDaAssinatura({ dados, idioma }: { dados: DadosDoPainel; id
         <dd data-uso="assentos">{deLimite(String(uso.assentos), limite(p.max_assentos))}</dd>
         <dt>{t("Números conectados")}</dt>
         <dd data-uso="canais">{deLimite(String(uso.canais), limite(p.max_canais))}</dd>
-        <dt>{t("Uso de IA no mês")}</dt>
-        <dd data-uso="ia">
-          {deLimite(
-            usd.format(dados.gastoIaUsdCents / 100),
-            p.teto_ia_usd_cents === null ? null : usd.format(p.teto_ia_usd_cents / 100),
-          )}
-        </dd>
+        {dados.tokensDoCiclo && p.franquia_tokens !== null ? (
+          <>
+            {/* Migration 9054: plano em tokens — o uso sai em tokens, nunca em dinheiro. */}
+            <dt>{t("Tokens de IA no ciclo")}</dt>
+            <dd data-uso="ia">
+              {deLimite(
+                new Intl.NumberFormat(idioma).format(dados.tokensDoCiclo.usados),
+                new Intl.NumberFormat(idioma).format(p.franquia_tokens),
+              )}
+            </dd>
+          </>
+        ) : (
+          <>
+            <dt>{t("Uso de IA no mês")}</dt>
+            <dd data-uso="ia">
+              {deLimite(
+                usd.format(dados.gastoIaUsdCents / 100),
+                p.teto_ia_usd_cents === null ? null : usd.format(p.teto_ia_usd_cents / 100),
+              )}
+            </dd>
+          </>
+        )}
       </dl>
     </Card>
   );

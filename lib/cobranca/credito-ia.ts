@@ -40,7 +40,10 @@ export interface LinhaDeCredito {
   origem: "compra" | "cortesia";
   status: "pendente" | "pago" | "cancelado";
   preco_cents: number | null;
-  ia_usd_cents: number;
+  /** Nulo no crédito em tokens (migration 9054). */
+  ia_usd_cents: number | null;
+  /** Migration 9054: tokens que o crédito libera (plano em tokens); nulo = crédito em dólar. */
+  tokens: number | null;
   provedor: ProvedorDeCobranca | null;
   pagamento_ref: string | null;
   link_pagamento: string | null;
@@ -50,17 +53,20 @@ export interface LinhaDeCredito {
 }
 
 const COLUNAS_DO_CREDITO =
-  "id, origem, status, preco_cents, ia_usd_cents, provedor, pagamento_ref, link_pagamento, pago_em, vence_em, created_at";
+  "id, origem, status, preco_cents, ia_usd_cents, tokens, provedor, pagamento_ref, link_pagamento, pago_em, vence_em, created_at";
 
 export interface PacoteDeCredito {
   id: string;
   nome: string;
   preco_cents: number;
-  ia_usd_cents: number;
+  /** Nulo no pacote em tokens (migration 9054). */
+  ia_usd_cents: number | null;
+  /** Migration 9054: tokens do pacote (para planos em tokens); nulo = pacote em dólar. */
+  tokens: number | null;
   arquivado_em: string | null;
 }
 
-export const COLUNAS_DO_PACOTE = "id, nome, preco_cents, ia_usd_cents, arquivado_em, created_at, updated_at";
+export const COLUNAS_DO_PACOTE = "id, nome, preco_cents, ia_usd_cents, tokens, arquivado_em, created_at, updated_at";
 
 /** Por que a empresa não vê a compra. `null` = vê. */
 export type MotivoSemOferta =
@@ -108,8 +114,19 @@ export function saldoDoCredito(p: { tetoDoPlano: number; gasto: number; creditoD
 
 export interface ExtratoDeCredito {
   motivoSemOferta: MotivoSemOferta | null;
-  /** Pacotes à venda (só quando `motivoSemOferta` é null). Preço em centavos de real. */
-  pacotes: Array<{ id: string; nome: string; preco_cents: number }>;
+  /** Pacotes à venda (só quando `motivoSemOferta` é null). Preço em centavos de real; `tokens` no plano em tokens. */
+  pacotes: Array<{ id: string; nome: string; preco_cents: number; tokens: number | null }>;
+  /**
+   * Migration 9054: o uso do ciclo em TOKENS, quando o plano tem franquia em
+   * tokens. `null` no plano em dólar (a tela segue em porcentagem). Nunca custo.
+   */
+  tokens: {
+    franquia: number;
+    usados: number;
+    credito: number;
+    restantes: number;
+    ciclo_desde: string;
+  } | null;
   /** Em PORCENTAGEM (nunca dólar nem custo). `null` quando o plano não tem teto de IA. */
   mes: {
     uso_do_plano_pct: number;
@@ -122,6 +139,8 @@ export interface ExtratoDeCredito {
     status: "pendente" | "pago" | "cancelado";
     /** O valor PAGO, em centavos de real; `null` na cortesia. */
     preco_cents: number | null;
+    /** Tokens liberados (crédito em tokens); `null` no crédito em dólar. */
+    tokens: number | null;
     pago_em: string | null;
     vence_em: string | null;
     criado_em: string;
@@ -145,14 +164,15 @@ async function lerAssinatura(admin: SupabaseClient, orgId: string): Promise<Assi
   return (data as Assinatura | null) ?? null;
 }
 
-async function pacotesAtivos(admin: SupabaseClient): Promise<PacoteDeCredito[]> {
+async function pacotesAtivos(admin: SupabaseClient, emTokens: boolean): Promise<PacoteDeCredito[]> {
   const { data, error } = await admin
     .from("cobranca_pacotes_credito_ia")
     .select(COLUNAS_DO_PACOTE)
     .is("arquivado_em", null)
     .order("preco_cents", { ascending: true });
   if (error) throw new Error(`credito_ia: pacotes ilegíveis (${error.code ?? "sem_codigo"})`);
-  return (data ?? []) as PacoteDeCredito[];
+  // Plano em tokens só vê pacote em tokens; plano em dólar, só pacote em dólar.
+  return ((data ?? []) as PacoteDeCredito[]).filter((p) => ((p.tokens ?? null) !== null) === emTokens);
 }
 
 /**
@@ -163,34 +183,78 @@ async function pacotesAtivos(admin: SupabaseClient): Promise<PacoteDeCredito[]> 
 async function lerOferta(
   admin: SupabaseClient,
   orgId: string,
-): Promise<{ motivo: MotivoSemOferta | null; assinatura: Assinatura | null; tetoUsd: number | null; pacotes: PacoteDeCredito[] }> {
+): Promise<{
+  motivo: MotivoSemOferta | null;
+  assinatura: Assinatura | null;
+  tetoUsd: number | null;
+  /** Migration 9054: franquia em tokens do plano; preenchida = o plano é em tokens. */
+  franquiaTokens: number | null;
+  pacotes: PacoteDeCredito[];
+}> {
   const assinatura = await lerAssinatura(admin, orgId);
-  if (!assinatura || assinatura.plano_id === null) return { motivo: "sem_assinatura", assinatura, tetoUsd: null, pacotes: [] };
+  if (!assinatura || assinatura.plano_id === null) {
+    return { motivo: "sem_assinatura", assinatura, tetoUsd: null, franquiaTokens: null, pacotes: [] };
+  }
   const { data: plano, error } = await admin
     .from("cobranca_planos")
-    .select("teto_ia_usd_cents, oferece_credito_ia")
+    .select("teto_ia_usd_cents, franquia_tokens, oferece_credito_ia")
     .eq("id", assinatura.plano_id)
     .maybeSingle();
   if (error) throw new Error(`credito_ia: plano ilegível (${error.code ?? "sem_codigo"})`);
-  const p = plano as { teto_ia_usd_cents: number | null; oferece_credito_ia: boolean | null } | null;
+  const p = plano as {
+    teto_ia_usd_cents: number | null;
+    franquia_tokens: number | string | null;
+    oferece_credito_ia: boolean | null;
+  } | null;
   const tetoUsd = p?.teto_ia_usd_cents ?? null;
-  if (tetoUsd === null) return { motivo: "sem_teto", assinatura, tetoUsd, pacotes: [] };
-  if (p?.oferece_credito_ia !== true) return { motivo: "plano_sem_oferta", assinatura, tetoUsd, pacotes: [] };
-  const pacotes = await pacotesAtivos(admin);
-  if (pacotes.length === 0) return { motivo: "sem_pacote", assinatura, tetoUsd, pacotes };
+  const franquiaTokens = p?.franquia_tokens === null || p?.franquia_tokens === undefined ? null : Number(p.franquia_tokens);
+  const base = { assinatura, tetoUsd, franquiaTokens };
+  if (tetoUsd === null && franquiaTokens === null) return { motivo: "sem_teto", ...base, pacotes: [] };
+  if (p?.oferece_credito_ia !== true) return { motivo: "plano_sem_oferta", ...base, pacotes: [] };
+  const pacotes = await pacotesAtivos(admin, franquiaTokens !== null);
+  if (pacotes.length === 0) return { motivo: "sem_pacote", ...base, pacotes };
   // Teste grátis com o 1º pagamento pendente: a cobrança avulsa paga não pode
   // ser lida como "já pagou" pela leitura da assinatura (e virar suspensão).
-  if (assinatura.estado !== "ativa") return { motivo: "assinatura_nao_ativa", assinatura, tetoUsd, pacotes };
+  if (assinatura.estado !== "ativa") return { motivo: "assinatura_nao_ativa", ...base, pacotes };
   if (assinatura.provedor === null || assinatura.provedor_cliente_id === null) {
-    return { motivo: "sem_cadastro_de_pagamento", assinatura, tetoUsd, pacotes };
+    return { motivo: "sem_cadastro_de_pagamento", ...base, pacotes };
   }
-  return { motivo: null, assinatura, tetoUsd, pacotes };
+  return { motivo: null, ...base, pacotes };
 }
 
 async function numeroDaRpc(admin: SupabaseClient, fn: string, orgId: string): Promise<number> {
   const { data, error } = await admin.rpc(fn, { p_org: orgId });
   if (error) throw new Error(`credito_ia: ${fn} falhou (${error.code ?? "sem_codigo"})`);
   return Number(data ?? 0);
+}
+
+async function textoDaRpc(admin: SupabaseClient, fn: string, orgId: string): Promise<string> {
+  const { data, error } = await admin.rpc(fn, { p_org: orgId });
+  if (error) throw new Error(`credito_ia: ${fn} falhou (${error.code ?? "sem_codigo"})`);
+  return String(data ?? "");
+}
+
+export type TokensDoCiclo = NonNullable<ExtratoDeCredito["tokens"]>;
+
+/** A conta de tokens do ciclo pago (9054): franquia + crédito − usados. Nunca custo. */
+async function contaDeTokensDoCiclo(admin: SupabaseClient, orgId: string, franquia: number): Promise<TokensDoCiclo> {
+  const [usados, credito, desde] = await Promise.all([
+    numeroDaRpc(admin, "fn_tokens_de_ia_do_ciclo", orgId),
+    numeroDaRpc(admin, "fn_credito_em_tokens_disponivel", orgId),
+    textoDaRpc(admin, "fn_inicio_do_ciclo_de_ia", orgId),
+  ]);
+  return { franquia, usados, credito, restantes: Math.max(0, franquia + credito - usados), ciclo_desde: desde };
+}
+
+/**
+ * A conta de tokens do ciclo para a tela Uso de IA: `null` quando o plano não
+ * é em tokens. A mesma conta de Plano e cobrança, para as duas telas dizerem o
+ * mesmo número. Lança quando o banco não responde — quem chama decide a tela.
+ */
+export async function lerTokensDoCiclo(admin: SupabaseClient, orgId: string): Promise<TokensDoCiclo | null> {
+  const franquia = await numeroDaRpc(admin, "fn_franquia_de_tokens_do_plano", orgId);
+  if (!(franquia > 0)) return null;
+  return contaDeTokensDoCiclo(admin, orgId, franquia);
 }
 
 /** O extrato da tela de Plano e cobrança. A organização vem da sessão, nunca do corpo. */
@@ -206,7 +270,12 @@ export async function lerExtratoDeCredito(admin: SupabaseClient, orgId: string):
   const creditos = (linhas ?? []) as LinhaDeCredito[];
 
   let mes: ExtratoDeCredito["mes"] = null;
-  if (oferta.tetoUsd !== null) {
+  let tokens: ExtratoDeCredito["tokens"] = null;
+  if (oferta.franquiaTokens !== null) {
+    // Plano em tokens (9054): a mesma conta do extrato, em tokens e no ciclo pago.
+    tokens = await contaDeTokensDoCiclo(admin, orgId, oferta.franquiaTokens);
+    mes = extratoDoMes({ tetoDoPlano: tokens.franquia, gasto: tokens.usados, creditoDoMes: tokens.credito });
+  } else if (oferta.tetoUsd !== null) {
     const [gasto, creditoDoMes] = await Promise.all([
       numeroDaRpc(admin, "fn_gasto_de_ia_do_mes", orgId),
       numeroDaRpc(admin, "fn_credito_de_ia_disponivel", orgId),
@@ -216,8 +285,12 @@ export async function lerExtratoDeCredito(admin: SupabaseClient, orgId: string):
 
   return {
     motivoSemOferta: oferta.motivo,
-    pacotes: oferta.motivo === null ? oferta.pacotes.map((p) => ({ id: p.id, nome: p.nome, preco_cents: p.preco_cents })) : [],
+    pacotes:
+      oferta.motivo === null
+        ? oferta.pacotes.map((p) => ({ id: p.id, nome: p.nome, preco_cents: p.preco_cents, tokens: (p.tokens ?? null) === null ? null : Number(p.tokens) }))
+        : [],
     mes,
+    tokens,
     pendentes: creditos
       .filter((c) => c.status === "pendente" && c.origem === "compra")
       .map((c) => ({ id: c.id, preco_cents: c.preco_cents ?? 0, link: c.link_pagamento, criado_em: c.created_at })),
@@ -226,6 +299,7 @@ export async function lerExtratoDeCredito(admin: SupabaseClient, orgId: string):
       origem: c.origem,
       status: c.status,
       preco_cents: c.preco_cents,
+      tokens: c.tokens === null || c.tokens === undefined ? null : Number(c.tokens),
       pago_em: c.pago_em,
       vence_em: c.vence_em,
       criado_em: c.created_at,
@@ -322,6 +396,7 @@ export async function iniciarCompraDeCredito(
       status: "pendente",
       preco_cents: pacote.preco_cents,
       ia_usd_cents: pacote.ia_usd_cents,
+      tokens: pacote.tokens ?? null,
       provedor,
       criado_por: p.actorUserId,
     })
@@ -377,6 +452,7 @@ export async function iniciarCompraDeCredito(
     pacote_id: pacote.id,
     preco_cents: pacote.preco_cents,
     ia_usd_cents: pacote.ia_usd_cents,
+    tokens: pacote.tokens,
     provedor,
   }, p.requestId);
   return { ok: true, url: cobranca.url, creditoId };
@@ -443,6 +519,7 @@ export async function conferirCreditosPendentes(
         auditar("cobranca.credito_ia_pago", orgId, c.id, null, {
           preco_cents: c.preco_cents,
           ia_usd_cents: c.ia_usd_cents,
+          tokens: c.tokens,
           provedor: c.provedor,
           vence_em: mudanca.vence_em,
         });

@@ -280,7 +280,25 @@ PIN_CORRIGIDO="$(completar_pin_ausente .env)" || PIN_CORRIGIDO=""
 # do operador e não se toca. Aqui só se avisa.
 PIN_FALTANDO="$(pin_incompleto .env)" || PIN_FALTANDO=""
 
-BODY="{\"kind\":\"heartbeat\",\"current_version\":\"${CURRENT}\",\"current_sha\":\"${CURRENT_SHA}\",\"off_release\":${OFF_RELEASE},\"latest_version\":\"${LATEST_TAG}\",\"compare_failed\":${COMPARE_FAILED},\"has_known_release\":${HAS_KNOWN_RELEASE},\"changelog\":\"$(esc "$CHANGELOG")\"}" || true
+# ── PC-082: o disco ──────────────────────────────────────────────────────────
+# Medido a cada batida (5 min) e mandado ao app, que mostra o aviso na tela de
+# Atualização. Passou do limite (85%): apaga as imagens sem uso com mais de 20
+# dias — a mesma regra do fim do update.sh —, no máximo uma vez por hora, e
+# nunca durante uma atualização (a imagem de rollback não pode sumir no meio).
+DISCO_PCT="$(uso_do_disco_pct)" || DISCO_PCT=""
+case "$DISCO_PCT" in ''|*[!0-9]*) DISCO_PCT="" ;; esac
+MARCA_LIMPEZA="${PROJECT_DIR}/.ultima-limpeza-do-disco"
+if [ -n "$DISCO_PCT" ] && [ "$DISCO_PCT" -ge "$LIMITE_DO_DISCO_PCT" ] && flock -n "$LOCK" true 2>/dev/null \
+  && { [ ! -e "$MARCA_LIMPEZA" ] || [ -n "$(find "$MARCA_LIMPEZA" -mmin +60 2>/dev/null)" ]; }; then
+  : > "$MARCA_LIMPEZA" 2>/dev/null || true
+  log_err "disco em ${DISCO_PCT}% (limite ${LIMITE_DO_DISCO_PCT}%): $(limpar_imagens_antigas 2>/dev/null || echo 'limpeza falhou')"
+  DISCO_PCT="$(uso_do_disco_pct)" || DISCO_PCT=""
+  case "$DISCO_PCT" in ''|*[!0-9]*) DISCO_PCT="" ;; esac
+fi
+DISCO_JSON=""
+[ -n "$DISCO_PCT" ] && DISCO_JSON=",\"disco_usado_pct\":${DISCO_PCT}"
+
+BODY="{\"kind\":\"heartbeat\",\"current_version\":\"${CURRENT}\",\"current_sha\":\"${CURRENT_SHA}\",\"off_release\":${OFF_RELEASE},\"latest_version\":\"${LATEST_TAG}\",\"compare_failed\":${COMPARE_FAILED},\"has_known_release\":${HAS_KNOWN_RELEASE},\"changelog\":\"$(esc "$CHANGELOG")\"${DISCO_JSON}}" || true
 
 # Só no log do host, de propósito. Mandar isto no heartbeat seria inútil: o
 # schema da rota é `z.object` sem `.strict()`, então o Zod DESCARTA chave

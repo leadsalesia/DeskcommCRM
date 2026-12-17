@@ -24,6 +24,8 @@ import type { Json } from "@/lib/database.types";
  * A recusa sai como `ApiError`: a rota a traduz em `fail()`, a tool a traduz
  * para o modelo, e nenhum dos dois reimplementa a decisão.
  */
+import { rotuloDoGrupoDeOrigem } from "@/lib/agenda/grupo-de-origem";
+import { createAdminClient } from "@/lib/supabase/admin";
 import {
   payloadDoAviso,
   type RecorteDoCompromisso,
@@ -1615,6 +1617,12 @@ async function formatoDoEvento(
       if (c?.email?.trim() && modelo.agenda_interna !== true) clienteRecebeOConvite = true;
       dados.nomeDoContato = nomeDoContato(c);
       dados.telefone = c?.phone_number ?? null;
+      // `{grupo}`: só quando o modelo pede, para não ler a abordagem à toa.
+      // Client de serviço porque as tabelas da abordagem não têm policy; a
+      // organização é a do contexto, nunca do corpo.
+      if (modelo.titulo.includes("{grupo}") && dados.telefone) {
+        dados.grupo = await rotuloDoGrupoDeOrigem(createAdminClient(), ctx.organization_id, dados.telefone);
+      }
       const ck = checkpoint as { next_action: string | null; rolling_summary: string | null } | null;
       dados.proximaAcao = ck?.next_action ?? null;
       dados.resumoDaConversa = ck?.rolling_summary ?? null;

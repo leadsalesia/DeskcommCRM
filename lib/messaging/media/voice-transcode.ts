@@ -90,6 +90,19 @@ export interface Transcodificacao {
    * (só a troca de webm para ogg) ou `nenhuma`.
    */
   modo: "formato_whatsapp" | "container" | "nenhuma";
+  /**
+   * PC-082 — a conversão nem começou porque o disco do servidor está cheio
+   * (`ENOSPC` ao criar a pasta temporária ou gravar a entrada). Quem chama
+   * decide: a rota do upload recusa com aviso, em vez de mandar ao canal um
+   * `webm` que o número oficial recusa depois.
+   */
+  semEspaco?: boolean;
+}
+
+/** PC-082 — o erro é "disco cheio"? (`ENOSPC`, ou `EDQUOT` de cota.) */
+export function ehFaltaDeEspaco(erro: unknown): boolean {
+  const code = (erro as { code?: unknown } | null)?.code;
+  return code === "ENOSPC" || code === "EDQUOT";
 }
 
 /**
@@ -203,7 +216,16 @@ export async function transcodificarNotaDeVoz(
   const executar = deps.run ?? runFfmpeg;
   const base = input.mime.split(";")[0]?.trim().toLowerCase() ?? "";
   const ehWebm = base === "audio/webm" || base === "video/webm";
-  const dir = await mkdtemp(join(tmpdir(), "voz-"));
+  // PC-082: a pasta temporária é criada DENTRO da proteção. Fora dela, disco
+  // cheio virava exceção solta, a rota respondia 500 sem corpo JSON e a tela
+  // mostrava "Erro inesperado" (16/12/2026: VPS a 100%, áudio parado em todas
+  // as organizações desde 14/12, imagem e PDF passando).
+  let dir: string;
+  try {
+    dir = await mkdtemp(join(tmpdir(), "voz-"));
+  } catch (erro) {
+    return { ...intacto, semEspaco: ehFaltaDeEspaco(erro) };
+  }
   try {
     const entrada = join(dir, ehWebm ? "in.webm" : "in.ogg");
     await writeFile(entrada, input.buffer);
@@ -231,8 +253,8 @@ export async function transcodificarNotaDeVoz(
     const buffer = await readFile(saida);
     if (buffer.length === 0) return intacto;
     return { buffer, mime: VOICE_MIME, convertido: true, modo: "container" };
-  } catch {
-    return intacto;
+  } catch (erro) {
+    return ehFaltaDeEspaco(erro) ? { ...intacto, semEspaco: true } : intacto;
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
@@ -267,7 +289,7 @@ const TETO_DO_ARQUIVO_MS = 90_000;
 
 export type ResultadoDoArquivoDeAudio =
   | { ok: true; buffer: Buffer; mime: typeof VOICE_MIME }
-  | { ok: false; motivo: "nao_e_audio" | "grande_demais" | "longo_demais" | "falhou" };
+  | { ok: false; motivo: "nao_e_audio" | "grande_demais" | "longo_demais" | "falhou" | "sem_espaco" };
 
 export function ehArquivoDeAudio(mime: string): boolean {
   const base = mime.split(";")[0]?.trim().toLowerCase() ?? "";
@@ -316,7 +338,12 @@ export async function converterArquivoEmNotaDeVoz(
   if (input.buffer.length > MAX_BYTES_DO_ARQUIVO_DE_AUDIO) return { ok: false, motivo: "grande_demais" };
 
   const executar = deps.run ?? ((args: string[], cwd: string) => runFfmpegComTeto(args, cwd, TETO_DO_ARQUIVO_MS));
-  const dir = await mkdtemp(join(tmpdir(), "voz-arq-"));
+  let dir: string;
+  try {
+    dir = await mkdtemp(join(tmpdir(), "voz-arq-"));
+  } catch (erro) {
+    return { ok: false, motivo: ehFaltaDeEspaco(erro) ? "sem_espaco" : "falhou" };
+  }
   try {
     // Sem extensão: o ffmpeg reconhece o formato pelos bytes, não pelo nome
     // (o nome e o mime vêm do navegador do operador e podem mentir).
@@ -344,8 +371,8 @@ export async function converterArquivoEmNotaDeVoz(
     const duracao = duracaoDoOggOpus(buffer);
     if (duracao !== null && duracao > DURACAO_MAXIMA_DO_ARQUIVO_S) return { ok: false, motivo: "longo_demais" };
     return { ok: true, buffer, mime: VOICE_MIME };
-  } catch {
-    return { ok: false, motivo: "falhou" };
+  } catch (erro) {
+    return { ok: false, motivo: ehFaltaDeEspaco(erro) ? "sem_espaco" : "falhou" };
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }

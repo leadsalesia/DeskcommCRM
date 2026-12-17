@@ -4922,6 +4922,15 @@ export const DICIONARIO: Traducoes = {
   "Os leads param de andar sozinhos pelo funil e ficam todos na etapa em que entraram.": {
     es: "Los leads dejan de avanzar solos por el embudo y quedan todos en la etapa en la que entraron.",
   },
+  "Suporte nos grupos dos clientes": {
+    es: "Soporte en los grupos de los clientes",
+  },
+  "Lê a mensagem do cliente no grupo de WhatsApp e decide: dúvida de uso (responde com o passo a passo da ficha do cliente) ou ajuste (avisa que o time está atuando e abre tarefa). Só com a chave da empresa ligada.": {
+    es: "Lee el mensaje del cliente en el grupo de WhatsApp y decide: duda de uso (responde con el paso a paso de la ficha del cliente) o ajuste (avisa que el equipo ya está actuando y abre una tarea). Solo con la llave de la empresa activada.",
+  },
+  "O cliente pergunta no grupo e ninguém responde, ou o pedido de ajuste não vira tarefa para o time.": {
+    es: "El cliente pregunta en el grupo y nadie responde, o el pedido de ajuste no se convierte en tarea para el equipo.",
+  },
   "Medir o clima da conversa": {
     es: "Medir el clima de la conversación",
   },
@@ -11545,6 +11554,16 @@ export const DICIONARIO: Traducoes = {
   "Erro ao remover router.": { es: "Error al eliminar el enrutador." },
   "Erro ao subir a imagem.": { es: "Error al subir la imagen." },
   "Erro ao subir o arquivo.": { es: "Error al subir el archivo." },
+  "Disco do servidor em": { es: "Disco del servidor en" },
+  "Com o disco cheio, o envio de áudio e as atualizações param. O servidor já apaga sozinho as imagens antigas (mais de 20 dias, sem uso). Se o aviso continuar, no servidor rode df -h e docker system df para ver o que ocupa o espaço.": {
+    es: "Con el disco lleno, el envío de audio y las actualizaciones se detienen. El servidor ya borra solo las imágenes antiguas (más de 20 días, sin uso). Si el aviso sigue, en el servidor ejecuta df -h y docker system df para ver qué ocupa el espacio.",
+  },
+  "O servidor está sem espaço em disco para preparar o áudio. Avise o suporte.": {
+    es: "El servidor no tiene espacio en disco para preparar el audio. Avisa al soporte.",
+  },
+  "O servidor não conseguiu receber o arquivo. Tente de novo; se repetir, avise o suporte.": {
+    es: "El servidor no pudo recibir el archivo. Inténtalo de nuevo; si se repite, avisa al soporte.",
+  },
   "Erro ao subir o logo.": { es: "Error al subir el logo." },
   "Erro ao validar agent_id.": { es: "Error al validar agent_id." },
   "Erro ao validar conversa.": { es: "Error al validar la conversación." },
@@ -12183,6 +12202,15 @@ export const DICIONARIO: Traducoes = {
   "Preparando…": { es: "Preparando…" },
   "Guardando…": { es: "Guardando…" },
   "tokens": { es: "tokens" },
+  "Tokens de IA do ciclo": { es: "Tokens de IA del ciclo" },
+  "Ciclo desde": { es: "Ciclo desde" },
+  "Quando os tokens do ciclo acabam, as conversas vão para a equipe até a recarga.": { es: "Cuando se acaban los tokens del ciclo, las conversaciones pasan al equipo hasta la recarga." },
+  "Tokens usados no ciclo": { es: "Tokens usados en el ciclo" },
+  "Franquia do plano": { es: "Franquicia del plan" },
+  "Crédito comprado": { es: "Crédito comprado" },
+  "Usados no ciclo": { es: "Usados en el ciclo" },
+  "Restantes": { es: "Restantes" },
+  "Recarregar em Plano e cobrança": { es: "Recargar en Plan y facturación" },
   "Voltar para": { es: "Volver a" },
   "Ir para outra organização": { es: "Ir a otra organización" },
 
@@ -14987,8 +15015,8 @@ export const DICIONARIO: Traducoes = {
   "Usar um modelo de título e de descrição": { es: "Usar un modelo de título y de descripción" },
   "Desligado, o compromisso nasce com o título de quem marcou (ou o nome do tipo de atendimento), como sempre. Ligado, todo compromisso marcado pela IA ou pela equipe segue o modelo abaixo.":
     { es: "Desactivado, la cita nace con el título de quien la agendó (o el nombre del tipo de atención), como siempre. Activado, toda cita agendada por la IA o por el equipo sigue el modelo de abajo." },
-  "Campos: {tipo}, {primeiro_nome}, {dois_nomes} (primeiro e segundo nome), {nome_completo}, {telefone}, {final_telefone} (os 4 últimos dígitos) e {etapa}.":
-    { es: "Campos: {tipo}, {primeiro_nome}, {dois_nomes} (primer y segundo nombre), {nome_completo}, {telefone}, {final_telefone} (los 4 últimos dígitos) y {etapa}." },
+  "Campos: {tipo}, {primeiro_nome}, {dois_nomes} (primeiro e segundo nome), {nome_completo}, {telefone}, {final_telefone} (os 4 últimos dígitos), {etapa} e {grupo} (o grupo de onde o contato veio, quando veio de um).":
+    { es: "Campos: {tipo}, {primeiro_nome}, {dois_nomes} (primer y segundo nombre), {nome_completo}, {telefone}, {final_telefone} (los 4 últimos dígitos), {etapa} y {grupo} (el grupo del que vino el contacto, cuando vino de uno)." },
   "Exemplo:": { es: "Ejemplo:" },
   "Modelo da Meta para lembrete fora das 24 h (número oficial)": { es: "Plantilla de Meta para el recordatorio fuera de las 24 h (número oficial)" },
   "Idioma do modelo": { es: "Idioma de la plantilla" },
@@ -18337,6 +18365,26 @@ export const DICIONARIO: Traducoes = {
   "Todos os agentes": { es: "Todos los agentes" },
   "O padrão mudou enquanto você mexia nele. Recarregue a página.": { es: "El patrón cambió mientras usted lo editaba. Recargue la página." },
   "A mensagem do cliente que cai num padrão liberado (um oi, um sim, uma despedida) é respondida pelo modelo menor, com as instruções do agente e os exemplos aprovados. O resto segue no modelo do agente.": { es: "El mensaje del cliente que cae en un patrón liberado (un hola, un sí, una despedida) lo responde el modelo menor, con las instrucciones del agente y los ejemplos aprobados. El resto sigue con el modelo del agente." },
+  "Ciclo atual, desde": { es: "Ciclo actual, desde" },
+  "Confira o pacote: nome, preço a partir de R$ 5,00 e IA a partir de US$ 1,00 ou em milhões de tokens.": { es: "Revise el paquete: nombre, precio desde R$ 5,00 e IA desde US$ 1,00 o en millones de tokens." },
+  "Franquia de IA em milhões de tokens por ciclo": { es: "Franquicia de IA en millones de tokens por ciclo" },
+  "IA por ciclo": { es: "IA por ciclo" },
+  "Os tokens de IA do plano chegaram a 80%": { es: "Los tokens de IA del plan llegaron al 80%" },
+  "Ou: milhões de tokens do pacote": { es: "O: millones de tokens del paquete" },
+  "Pacote em tokens aparece só para planos com franquia em tokens; pacote em dólar, só para planos em dólar.": { es: "El paquete en tokens aparece solo para planes con franquicia en tokens; el paquete en dólares, solo para planes en dólares." },
+  "Preenchida, a empresa vê o uso de IA em tokens (nunca em dinheiro), a contagem começa no dia do pagamento e a IA para quando os tokens acabam. Vazia, vale o teto em dólar por mês.": { es: "Completada, la empresa ve el uso de IA en tokens (nunca en dinero), el conteo empieza el día del pago y la IA se detiene cuando se acaban los tokens. Vacía, vale el tope en dólares por mes." },
+  "Quando os tokens de IA do ciclo acabam, as conversas vão para a equipe. Os tokens comprados liberam a IA de novo na hora em que o pagamento é confirmado. O que sobrar vale até o fim do ciclo seguinte.": { es: "Cuando se acaban los tokens de IA del ciclo, las conversaciones pasan al equipo. Los tokens comprados liberan la IA de nuevo en cuanto se confirma el pago. Lo que sobre vale hasta el fin del ciclo siguiente." },
+  "Tokens comprados que valem neste ciclo": { es: "Tokens comprados que valen en este ciclo" },
+  "Tokens de IA no ciclo": { es: "Tokens de IA en el ciclo" },
+  "Tokens incluídos no plano": { es: "Tokens incluidos en el plan" },
+  "Tokens no período": { es: "Tokens en el período" },
+  "Tokens restantes": { es: "Tokens restantes" },
+  "Tokens usados neste ciclo": { es: "Tokens usados en este ciclo" },
+  "texto enviado à IA e recebido dela": { es: "texto enviado a la IA y recibido de ella" },
+  "tokens por ciclo": { es: "tokens por ciclo" },
+  "fim do ciclo seguinte": { es: "fin del ciclo siguiente" },
+  "Quantos tokens a inteligência artificial usou, quantas vezes foi chamada, quantos turnos o agente fez, quanto demora uma chamada e quantas vezes precisou chamar uma pessoa — nos últimos 30 dias.": { es: "Cuántos tokens usó la inteligencia artificial, cuántas veces fue llamada, cuántos turnos hizo el agente, cuánto tarda una llamada y cuántas veces necesitó llamar a una persona — en los últimos 30 días." },
+  "Neste ciclo a empresa já usou {pct}% dos tokens de IA incluídos no plano. Quando acabarem, as conversas passam para a equipe. Para continuar, compre tokens em Plano e cobrança.": { es: "En este ciclo la empresa ya usó el {pct}% de los tokens de IA incluidos en el plan. Cuando se acaben, las conversaciones pasan al equipo. Para continuar, compre tokens en Plan y facturación." },
   "Diálogo do 1º toque deste grupo": { es: "Diálogo del 1.er toque de este grupo" },
   "Diálogo do 1º toque deste grupo (opcional)": { es: "Diálogo del 1.er toque de este grupo (opcional)" },
   "Com um diálogo próprio por grupo, o 1º toque pode etiquetar e anotar de qual grupo a pessoa veio. Sem ele, vale o 1º diálogo da lista.": { es: "Con un diálogo propio por grupo, el 1.er toque puede etiquetar y anotar de qué grupo vino la persona. Sin él, vale el 1.er diálogo de la lista." },

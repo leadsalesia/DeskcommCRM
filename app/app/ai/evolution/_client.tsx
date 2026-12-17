@@ -598,11 +598,13 @@ function Conteudo({ payload }: { payload: NonNullable<ReturnType<typeof useEvolu
             valor={taxaDeAjuda(outcome.handoff_rate, t)}
             significa={t(SIGNIFICA_AJUDA)}
           />
-          <StatCard
-            rotulo={t("Custo da IA no período")}
-            valor={usd.format(outcome.cost_cents / 100)}
-            significa={t("O que você pagou aos provedores de IA para tudo isto acontecer.")}
-          />
+          {!payload.custo_oculto && (
+            <StatCard
+              rotulo={t("Custo da IA no período")}
+              valor={usd.format(outcome.cost_cents / 100)}
+              significa={t("O que você pagou aos provedores de IA para tudo isto acontecer.")}
+            />
+          )}
         </div>
       </Bloco>
 

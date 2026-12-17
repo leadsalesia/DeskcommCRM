@@ -5,6 +5,8 @@ vi.mock('@/lib/auth/require-role', () => ({ requireRole: (...a: unknown[]) => re
 
 const from = vi.fn();
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ from }) }));
+// Plano em dólar: a regra do plano em tokens (9054) não esconde o custo aqui.
+vi.mock('@/lib/cobranca/so-tokens', () => ({ empresaVeIaSoEmTokens: async () => false }));
 
 import { GET } from './route';
 import { NextRequest } from 'next/server';

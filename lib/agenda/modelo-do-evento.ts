@@ -44,6 +44,7 @@ export const CAMPOS_DO_TITULO = [
   "telefone",
   "final_telefone",
   "etapa",
+  "grupo",
 ] as const;
 export type CampoDoTitulo = (typeof CAMPOS_DO_TITULO)[number];
 
@@ -88,6 +89,12 @@ export interface DadosDoEvento {
   etapa?: string | null;
   proximaAcao?: string | null;
   resumoDaConversa?: string | null;
+  /**
+   * O rótulo do grupo de onde o contato veio ("Grupo 5"), quando ele entrou
+   * por um grupo observado (`abordagens_de_grupo`) e o grupo tem rótulo.
+   * Ausente = o contato não veio de grupo, e `{grupo}` some do título.
+   */
+  grupo?: string | null;
   /** A descrição que a IA (ou a pessoa) mandou ao marcar. */
   descricaoDeQuemMarcou?: string | null;
 }
@@ -140,6 +147,8 @@ function valorDoCampo(campo: CampoDoTitulo, d: DadosDoEvento): string {
       return digitos(d.telefone).slice(-4);
     case "etapa":
       return limpo(d.etapa);
+    case "grupo":
+      return limpo(d.grupo);
   }
 }
 

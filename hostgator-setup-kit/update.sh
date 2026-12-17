@@ -902,3 +902,13 @@ if [ -n "$BANCO_INCOMPLETO" ]; then
   c_ylw "  Os avisos completos estão no passo \"Atualizando o banco de dados\", acima."
   orientar_banco_incompleto
 fi
+
+# ── PC-082: limpeza do disco, a ÚLTIMA coisa da atualização ──────────────────
+# As imagens das versões antigas ficavam no disco para sempre e encheram a VPS
+# (16/12/2026). Roda aqui, no fim, e só se a atualização concluiu: qualquer
+# saída diferente de 0 ANTES disto faz o agent.sh voltar para a imagem anterior
+# (um ID local que não se baixa de novo), e ela não pode ter sido apagada.
+# Só imagem sem uso construída há mais de 20 dias; nunca volume nem dado.
+if [ "${UPDATE_STATUS:-}" = "concluído" ]; then
+  c_grn "✓ limpeza do disco: $(limpar_imagens_antigas 2>/dev/null || echo 'não deu para medir')"
+fi

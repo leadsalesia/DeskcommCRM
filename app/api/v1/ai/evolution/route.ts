@@ -24,6 +24,8 @@ import { requireRole } from "@/lib/auth/require-role";
 import { createClient } from "@/lib/supabase/server";
 import { aggregateEvolution, type EvolutionInput } from "@/lib/ai/evolution/aggregate";
 import { traduzir } from "@/lib/i18n/dicionario";
+import { empresaVeIaSoEmTokens } from "@/lib/cobranca/so-tokens";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
@@ -240,5 +242,11 @@ export async function GET(req: NextRequest): Promise<Response> {
     pipelines: [...porPipeline.entries()].map(([name, hints]) => ({ name, hints })),
   };
 
-  return ok(aggregateEvolution(input), { requestId });
+  const evolucao = aggregateEvolution(input);
+  // Migration 9054: empresa em plano com franquia em tokens não recebe custo; a
+  // tela esconde o cartão quando `custo_oculto` vem verdadeiro.
+  if (await empresaVeIaSoEmTokens(createAdminClient(), orgId)) {
+    return ok({ ...evolucao, outcome: { ...evolucao.outcome, cost_cents: 0 }, custo_oculto: true }, { requestId });
+  }
+  return ok(evolucao, { requestId });
 }
