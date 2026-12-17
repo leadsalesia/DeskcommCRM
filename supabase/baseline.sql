@@ -64611,3 +64611,19 @@ comment on column public.system_version.disco_usado_pct is
   'Uso do disco do host (onde o Docker guarda as imagens), em %, medido pelo agent.sh a cada batida. Nulo = agente antigo ou não mediu. A tela de Atualização avisa a partir de 85% (PC-082).';
 comment on column public.system_version.disco_medido_em is
   'Quando o agente mediu o disco pela última vez. Nulo = nunca mediu.';
+
+-- ---- abordagem de grupo: roteiro do 1º toque por grupo (migration 9052) ----
+
+alter table public.abordagem_grupo_config
+  add column if not exists dialogo_por_grupo jsonb not null default '{}'::jsonb;
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'abordagem_grupo_config_dialogo_por_grupo_objeto') then
+    alter table public.abordagem_grupo_config
+      add constraint abordagem_grupo_config_dialogo_por_grupo_objeto
+      check (jsonb_typeof(dialogo_por_grupo) = 'object');
+  end if;
+end $$;
+
+notify pgrst, 'reload schema';

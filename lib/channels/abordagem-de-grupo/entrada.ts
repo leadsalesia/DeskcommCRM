@@ -22,6 +22,9 @@ import { logger } from "@/lib/logger";
 import { hashDoTelefone, lerConfig, lerMovimento } from "./regras";
 import { segredoDoServidor } from "./segredo";
 
+/** Quanto tempo depois da entrada no grupo sai o 1º toque. */
+export const ATRASO_DO_PRIMEIRO_TOQUE_S = 180;
+
 export interface DesfechoDaEntrada {
   tipo: "entrou" | "saiu";
   /** Linhas novas (ou devolvidas à fila). */
@@ -73,7 +76,9 @@ export async function registrarMovimentoNoGrupo(
     }
 
     if (movimento.tipo === "entrou") {
-      const quando = agora.toISOString();
+      // O 1º toque sai ATRASO_DO_PRIMEIRO_TOQUE_S depois da entrada (decisão do
+      // dono, 15/12: 3 minutos), não no minuto em que a pessoa entra.
+      const quando = new Date(agora.getTime() + ATRASO_DO_PRIMEIRO_TOQUE_S * 1000).toISOString();
       const { data: inseridas, error } = await admin
         .from("abordagens_de_grupo")
         .upsert(

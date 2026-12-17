@@ -18385,6 +18385,9 @@ export const DICIONARIO: Traducoes = {
   "fim do ciclo seguinte": { es: "fin del ciclo siguiente" },
   "Quantos tokens a inteligência artificial usou, quantas vezes foi chamada, quantos turnos o agente fez, quanto demora uma chamada e quantas vezes precisou chamar uma pessoa — nos últimos 30 dias.": { es: "Cuántos tokens usó la inteligencia artificial, cuántas veces fue llamada, cuántos turnos hizo el agente, cuánto tarda una llamada y cuántas veces necesitó llamar a una persona — en los últimos 30 días." },
   "Neste ciclo a empresa já usou {pct}% dos tokens de IA incluídos no plano. Quando acabarem, as conversas passam para a equipe. Para continuar, compre tokens em Plano e cobrança.": { es: "En este ciclo la empresa ya usó el {pct}% de los tokens de IA incluidos en el plan. Cuando se acaben, las conversaciones pasan al equipo. Para continuar, compre tokens en Plan y facturación." },
+  "Diálogo do 1º toque deste grupo": { es: "Diálogo del 1.er toque de este grupo" },
+  "Diálogo do 1º toque deste grupo (opcional)": { es: "Diálogo del 1.er toque de este grupo (opcional)" },
+  "Com um diálogo próprio por grupo, o 1º toque pode etiquetar e anotar de qual grupo a pessoa veio. Sem ele, vale o 1º diálogo da lista.": { es: "Con un diálogo propio por grupo, el 1.er toque puede etiquetar y anotar de qué grupo vino la persona. Sin él, vale el 1.er diálogo de la lista." },
 };
 
 /**

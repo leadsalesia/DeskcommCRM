@@ -18,6 +18,8 @@ const GRUPO = "120363000000000001@g.us";
 const D = ["0123456789abcdef01234567", "0123456789abcdef01234568", "0123456789abcdef01234569"];
 const SEGUNDA_10H = new Date("2026-12-14T13:00:00Z"); // 10h em São Paulo
 const TEL = "553187654321";
+/** A entrada no grupo: 3 minutos antes da rodada (o 1º toque espera 3 min). */
+const ENTRADA = new Date(SEGUNDA_10H.getTime() - 180_000);
 const OFICIAL = "00000000-0000-4000-8000-0000000000a2";
 const S = "segredo-do-servidor";
 
@@ -27,6 +29,7 @@ function config(org = ORG, extra: Record<string, unknown> = {}) {
     ligada: true,
     conexao_oficial_id: org === ORG ? OFICIAL : "00000000-0000-4000-8000-0000000000b2",
     dialogos: D,
+    dialogo_por_grupo: {},
     grupos: [GRUPO],
     janela_inicio: 9,
     janela_fim: 19,
@@ -59,13 +62,23 @@ const aviso = (type: string, pn = `${TEL}@c.us`) => ({
   participants: [{ id: "100000000000001@lid", pn }],
 });
 
-function plataforma() {
+/** A plataforma falsa: `dialog_execute` só funciona em chat que existe; `chat_add` cria o chat. */
+function plataforma(existentes: string[] = []) {
+  const chats = new Set(existentes);
+  const todas: Array<Record<string, string>> = [];
+  // `chamadas`: só as que tiveram efeito (a tentativa recusada no chat inexistente não conta).
   const chamadas: Array<Record<string, string>> = [];
   const fetch = vi.fn(async (_url: string, init: { body: string }) => {
-    chamadas.push(Object.fromEntries(new URLSearchParams(init.body)));
+    const p = Object.fromEntries(new URLSearchParams(init.body));
+    todas.push(p);
+    if (p.action === "dialog_execute" && !chats.has(p.chat_number!)) {
+      return new Response(JSON.stringify({ result: "error", code: 400, description: "Chat não encontrado" }), { status: 200 });
+    }
+    if (p.action === "chat_add") chats.add(p.chat_number!);
+    chamadas.push(p);
     return new Response(JSON.stringify({ result: "success", code: 200 }), { status: 200 });
   });
-  return { fetch: fetch as unknown as typeof globalThis.fetch, chamadas };
+  return { fetch: fetch as unknown as typeof globalThis.fetch, chamadas, todas };
 }
 
 const credenciais = (async () => ({
@@ -78,8 +91,8 @@ const credenciais = (async () => ({
 describe("a entrada (aviso do WhatsApp)", () => {
   it("⭐ com a chave e o grupo na lista: uma linha pendente; o mesmo de novo não cria outra", async () => {
     const b = cenario();
-    const r1 = await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), SEGUNDA_10H, S);
-    const r2 = await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join", "5531987654321@c.us"), SEGUNDA_10H, S);
+    const r1 = await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), ENTRADA, S);
+    const r2 = await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join", "5531987654321@c.us"), ENTRADA, S);
     expect(r1?.novas).toBe(1);
     expect(r2?.novas).toBe(0); // o mesmo número com o nono dígito
     expect(b.tabelas.abordagens_de_grupo).toHaveLength(1);
@@ -88,26 +101,26 @@ describe("a entrada (aviso do WhatsApp)", () => {
 
   it("⭐ aviso do número de OUTRA organização nunca alcança esta configuração", async () => {
     const b = cenario();
-    expect(await registrarMovimentoNoGrupo(b.admin, { id: "qr-x", organization_id: OUTRA }, aviso("join"), SEGUNDA_10H, S)).toBeNull();
+    expect(await registrarMovimentoNoGrupo(b.admin, { id: "qr-x", organization_id: OUTRA }, aviso("join"), ENTRADA, S)).toBeNull();
     expect(b.tabelas.abordagens_de_grupo).toHaveLength(0);
   });
 
   it("chave desligada ou grupo fora da lista: nada é escrito", async () => {
     const desligada = cenario({ abordagem_grupo_config: [config(ORG, { ligada: false })] });
-    expect(await registrarMovimentoNoGrupo(desligada.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), SEGUNDA_10H, S)).toBeNull();
+    expect(await registrarMovimentoNoGrupo(desligada.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), ENTRADA, S)).toBeNull();
     const outroGrupo = cenario({ abordagem_grupo_config: [config(ORG, { grupos: ["120363000000000099@g.us"] })] });
-    expect(await registrarMovimentoNoGrupo(outroGrupo.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), SEGUNDA_10H, S)).toBeNull();
+    expect(await registrarMovimentoNoGrupo(outroGrupo.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), ENTRADA, S)).toBeNull();
     expect(desligada.tabelas.abordagens_de_grupo).toHaveLength(0);
     expect(outroGrupo.tabelas.abordagens_de_grupo).toHaveLength(0);
   });
 
   it("saiu do grupo antes do toque: para e apaga o número; voltou: de volta à fila", async () => {
     const b = cenario();
-    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), SEGUNDA_10H, S);
-    const saiu = await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("leave"), SEGUNDA_10H, S);
+    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), ENTRADA, S);
+    const saiu = await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("leave"), ENTRADA, S);
     expect(saiu?.encerradas).toBe(1);
     expect(b.tabelas.abordagens_de_grupo![0]).toMatchObject({ estado: "descartada", motivo: "saiu_do_grupo", telefone: null });
-    const voltou = await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), SEGUNDA_10H, S);
+    const voltou = await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), ENTRADA, S);
     expect(voltou?.novas).toBe(1);
     expect(b.tabelas.abordagens_de_grupo![0]).toMatchObject({ estado: "pendente", motivo: null, telefone: TEL });
   });
@@ -115,7 +128,7 @@ describe("a entrada (aviso do WhatsApp)", () => {
 
 describe("o envio (cron)", () => {
   async function comFila(b: ReturnType<typeof cenario>) {
-    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), SEGUNDA_10H, S);
+    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), ENTRADA, S);
   }
 
   it("⭐ 1º toque: chat_add pela conexão oficial, com o diálogo do 1º toque e o número como o WhatsApp mandou", async () => {
@@ -172,7 +185,7 @@ describe("o envio (cron)", () => {
 
     // Cenário B: sem resposta → dialog_execute com o 2º diálogo.
     const semResposta = cenario({ abordagens_de_grupo: b.tabelas.abordagens_de_grupo!.map((l) => ({ ...l })) });
-    const p2 = plataforma();
+    const p2 = plataforma([TEL]);
     await rodadaDaAbordagem(semResposta.admin, { fetch: p2.fetch, agora: () => terca, credenciais });
     expect(p2.chamadas[0]).toMatchObject({ action: "dialog_execute", chat_number: TEL, dialog_id: D[1] });
 
@@ -241,9 +254,54 @@ describe("o envio (cron)", () => {
   });
 });
 
+describe("o atraso do 1º toque", () => {
+  it("⭐ o 1º toque espera 3 minutos depois da entrada", async () => {
+    const b = cenario();
+    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), SEGUNDA_10H, S);
+    const p = plataforma();
+    await rodadaDaAbordagem(b.admin, { fetch: p.fetch, agora: () => new Date(SEGUNDA_10H.getTime() + 170_000), credenciais });
+    expect(p.todas).toHaveLength(0);
+    await rodadaDaAbordagem(b.admin, { fetch: p.fetch, agora: () => new Date(SEGUNDA_10H.getTime() + 180_000), credenciais });
+    expect(p.chamadas).toHaveLength(1);
+  });
+});
+
+describe("quem já tem conversa na plataforma", () => {
+  it("⭐ o 1º toque roda o diálogo no chat que já existe, sem cadastrar de novo", async () => {
+    const b = cenario();
+    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), ENTRADA, S);
+    const p = plataforma([TEL]);
+    await rodadaDaAbordagem(b.admin, { fetch: p.fetch, agora: () => SEGUNDA_10H, credenciais });
+    expect(p.todas).toHaveLength(1);
+    expect(p.todas[0]).toMatchObject({ action: "dialog_execute", chat_number: TEL, dialog_id: D[0] });
+  });
+
+  it("⭐ erro de rede no 1º toque NÃO cadastra de novo (o diálogo pode ter rodado): falhou, sem chat_add", async () => {
+    const b = cenario();
+    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), ENTRADA, S);
+    const acoes: string[] = [];
+    const fetch = vi.fn(async (_u: string, init: { body: string }) => {
+      acoes.push(new URLSearchParams(init.body).get("action")!);
+      throw new Error("timeout");
+    }) as unknown as typeof globalThis.fetch;
+    const r = await rodadaDaAbordagem(b.admin, { fetch, agora: () => SEGUNDA_10H, credenciais, audit: vi.fn(async () => {}) });
+    expect(acoes).toEqual(["dialog_execute"]);
+    expect(r.falhas).toBe(1);
+  });
+
+  it("⭐ o roteiro do grupo vale no 1º toque", async () => {
+    const proprio = "0123456789abcdef0123456a";
+    const b = cenario({ abordagem_grupo_config: [config(ORG, { dialogo_por_grupo: { [GRUPO]: proprio } })] });
+    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), ENTRADA, S);
+    const p = plataforma();
+    await rodadaDaAbordagem(b.admin, { fetch: p.fetch, agora: () => SEGUNDA_10H, credenciais });
+    expect(p.todas.at(-1)).toMatchObject({ action: "chat_add", dialog_id: proprio });
+  });
+});
+
 describe("a arrumação (o número não fica guardado sem uso)", () => {
   async function comFila(b: ReturnType<typeof cenario>) {
-    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), SEGUNDA_10H, S);
+    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), ENTRADA, S);
   }
 
   it("⭐ linha presa em `enviando` há mais de 10 min vira `falhou`, sem reenvio e sem o número", async () => {
@@ -322,7 +380,7 @@ describe("a arrumação (o número não fica guardado sem uso)", () => {
     await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), antes, S);
     await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("leave"), antes, S);
     Object.assign(b.tabelas.abordagens_de_grupo![0]!, { created_at: antes.toISOString() });
-    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), SEGUNDA_10H, S);
+    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), ENTRADA, S);
     const p = plataforma();
     await rodadaDaAbordagem(b.admin, { fetch: p.fetch, agora: () => SEGUNDA_10H, credenciais });
     expect(p.chamadas).toHaveLength(1);

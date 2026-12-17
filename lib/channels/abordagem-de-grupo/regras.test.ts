@@ -120,6 +120,11 @@ describe("a próxima linha da fila", () => {
   it("1º toque: cadastra o chat já com o 1º diálogo", () => {
     expect(decidir(linha, base)).toEqual({ faz: "enviar", acao: "chat_add", dialogo: D1, toque: 1 });
   });
+  it("⭐ 1º toque usa o roteiro do grupo quando ele existe", () => {
+    const outro = "0123456789abcdef0123456a";
+    expect(decidir(linha, { ...base, config: { ...CONFIG, dialogo_por_grupo: { [GRUPO]: outro } } })).toMatchObject({ dialogo: outro, toque: 1 });
+    expect(decidir({ ...linha, toques: 1 }, { ...base, config: { ...CONFIG, dialogo_por_grupo: { [GRUPO]: outro } } })).toMatchObject({ dialogo: D2 });
+  });
   it("toques seguintes executam o diálogo do toque no chat", () => {
     expect(decidir({ ...linha, toques: 1 }, base)).toEqual({ faz: "enviar", acao: "dialog_execute", dialogo: D2, toque: 2 });
     expect(decidir({ ...linha, toques: 2 }, base)).toEqual({ faz: "enviar", acao: "dialog_execute", dialogo: D3, toque: 3 });
