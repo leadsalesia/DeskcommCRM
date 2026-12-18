@@ -34,6 +34,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { env } from "@/lib/env";
 import { HEADER_ORG_DA_ABA } from "@/lib/auth/org-da-aba";
+import { NOME_DO_COOKIE_DE_SESSAO } from "@/lib/supabase/nome-do-cookie-de-sessao";
 import { fetchDoServidor } from "@/lib/supabase/fetch-do-servidor";
 import { urlDoSupabaseNoServidor } from "@/lib/supabase/url-do-servidor";
 
@@ -232,7 +233,7 @@ export function dependenciasReais(admin: SupabaseClient): DependenciasDaAcao {
             env.NEXT_PUBLIC_SUPABASE_URL,
           ),
         },
-        cookieOptions: { name: "sb-deskcomm-auth" },
+        cookieOptions: { name: NOME_DO_COOKIE_DE_SESSAO },
         cookies: {
           getAll: () => [...jarra].map(([name, value]) => ({ name, value })),
           setAll: (lista) => {

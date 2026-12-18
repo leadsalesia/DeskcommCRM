@@ -1,6 +1,8 @@
 /** PC-087 · ajuste C: o usuário de serviço só anda com o selo interno. */
 import { describe, expect, it } from "vitest";
 
+import { NOME_DO_COOKIE_DE_SESSAO as C } from "@/lib/supabase/nome-do-cookie-de-sessao";
+
 import { ehUsuarioDeServico, emailDoCookieDeSessao, seloConfere, seloInterno } from "./usuario-de-servico";
 
 const SEGREDO = "s".repeat(40);
@@ -33,7 +35,7 @@ describe("emailDoCookieDeSessao (antes das rotas públicas do proxy)", () => {
   const b64 = (t: string) => `base64-${Buffer.from(t).toString("base64url")}`;
 
   it("lê o e-mail do cookie inteiro", () => {
-    expect(emailDoCookieDeSessao([{ name: "sb-deskcomm-auth", value: b64(sessao("claude@agencia-claude.invalid")) }])).toBe(
+    expect(emailDoCookieDeSessao([{ name: C, value: b64(sessao("claude@agencia-claude.invalid")) }])).toBe(
       "claude@agencia-claude.invalid",
     );
   });
@@ -42,13 +44,13 @@ describe("emailDoCookieDeSessao (antes das rotas públicas do proxy)", () => {
     const meio = Math.floor(v.length / 2);
     expect(
       emailDoCookieDeSessao([
-        { name: "sb-deskcomm-auth.1", value: v.slice(meio) },
-        { name: "sb-deskcomm-auth.0", value: v.slice(0, meio) },
+        { name: `${C}.1`, value: v.slice(meio) },
+        { name: `${C}.0`, value: v.slice(0, meio) },
       ]),
     ).toBe("claude@agencia-claude.invalid");
   });
   it("sem cookie ou cookie quebrado = null", () => {
     expect(emailDoCookieDeSessao([])).toBeNull();
-    expect(emailDoCookieDeSessao([{ name: "sb-deskcomm-auth", value: "base64-lixo" }])).toBeNull();
+    expect(emailDoCookieDeSessao([{ name: C, value: "base64-lixo" }])).toBeNull();
   });
 });

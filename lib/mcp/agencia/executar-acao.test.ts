@@ -103,7 +103,7 @@ function deps(admin: unknown, fetchFalso: typeof fetch, selo: string | null = "s
     fetch: fetchFalso,
     base: "http://127.0.0.1:3000",
     selo: async () => selo,
-    abrirSessao: vi.fn(async () => ({ cookie: "sb-deskcomm-auth=abc", sessionId: SESSAO, accessToken: "tok" })),
+    abrirSessao: vi.fn(async () => ({ cookie: "sessao=abc", sessionId: SESSAO, accessToken: "tok" })),
   };
 }
 
@@ -127,7 +127,7 @@ describe("executarAcao", () => {
     const [url, init] = fetchFalso.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("http://127.0.0.1:3000/api/v1/automation-rules");
     expect(init.method).toBe("POST");
-    expect((init.headers as Record<string, string>).cookie).toBe("sb-deskcomm-auth=abc");
+    expect((init.headers as Record<string, string>).cookie).toBe("sessao=abc");
     expect((init.headers as Record<string, string>)["X-Org-Da-Aba"]).toBe(ORG);
     expect((init.headers as Record<string, string>)["x-agencia-claude-selo"]).toBe("selo-hex");
     expect(init.signal).toBeDefined();

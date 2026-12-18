@@ -13,6 +13,8 @@
  * segredo configurado não há selo válido: falha fechada). Usa só Web Crypto,
  * porque o `proxy.ts` roda no Edge.
  */
+import { NOME_DO_COOKIE_DE_SESSAO } from "@/lib/supabase/nome-do-cookie-de-sessao";
+
 export const DOMINIO_DO_USUARIO_DE_SERVICO = "@agencia-claude.invalid";
 export const CABECALHO_DO_SELO = "x-agencia-claude-selo";
 
@@ -52,7 +54,7 @@ export async function seloConfere(recebido: string | null, segredo: string): Pro
  */
 export function emailDoCookieDeSessao(
   cookies: ReadonlyArray<{ name: string; value: string }>,
-  nome = "sb-deskcomm-auth",
+  nome = NOME_DO_COOKIE_DE_SESSAO,
 ): string | null {
   try {
     const inteiro = cookies.find((c) => c.name === nome)?.value;
