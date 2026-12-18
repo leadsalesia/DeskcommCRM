@@ -237,7 +237,8 @@ export function createServidorDaAgencia(
         const metodo = rawArgs.metodo;
         const caminho = String(rawArgs.caminho);
         // Na auditoria vai só método e caminho: o corpo pode levar texto de mensagem ou dado de contato.
-        const argsAudit = { metodo, caminho };
+        // Revisão do PC-087 (ajuste B): sem a query (pode levar telefone ou nome de busca).
+        const argsAudit = { metodo, caminho: caminho.split("?")[0] };
         let ctxDaAuditoria = ctxDe(authDaOrganizacao(chave.organizacaoDaChave));
         try {
           const auth = authDaOrganizacao(organizationId);
@@ -245,7 +246,7 @@ export function createServidorDaAgencia(
           const org = await organizacaoAlvo(supabase, organizationId);
           ctxDaAuditoria = ctxDe(auth);
           const r = await executarAcao(
-            { organizationId: org.id, metodo, caminho, corpo: rawArgs.corpo },
+            { requestId, organizationId: org.id, metodo, caminho, corpo: rawArgs.corpo },
             dependenciasReais(supabase),
           );
           const resposta = { organizacao: { id: org.id, nome: org.nome }, status: r.status, cortada: r.cortada, resposta: r.resposta };

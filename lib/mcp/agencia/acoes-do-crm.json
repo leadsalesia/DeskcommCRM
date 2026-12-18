@@ -1122,42 +1122,6 @@
   ]
  },
  {
-  "caminho": "/api/v1/cobranca/assinatura/cancelar",
-  "metodos": [
-   "POST"
-  ]
- },
- {
-  "caminho": "/api/v1/cobranca/assinatura/checkout",
-  "metodos": [
-   "POST"
-  ]
- },
- {
-  "caminho": "/api/v1/cobranca/assinatura/gerenciar",
-  "metodos": [
-   "POST"
-  ]
- },
- {
-  "caminho": "/api/v1/cobranca/assinatura/plano",
-  "metodos": [
-   "POST"
-  ]
- },
- {
-  "caminho": "/api/v1/cobranca/assinatura/sincronizar",
-  "metodos": [
-   "POST"
-  ]
- },
- {
-  "caminho": "/api/v1/cobranca/credito-ia/compra",
-  "metodos": [
-   "POST"
-  ]
- },
- {
   "caminho": "/api/v1/companies",
   "metodos": [
    "GET",
@@ -1845,12 +1809,6 @@
  },
  {
   "caminho": "/api/v1/imports/[id]",
-  "metodos": [
-   "GET"
-  ]
- },
- {
-  "caminho": "/api/v1/integrations/nuvemshop/callback",
   "metodos": [
    "GET"
   ]
@@ -2720,12 +2678,6 @@
   ]
  },
  {
-  "caminho": "/api/v1/tenants/provision",
-  "metodos": [
-   "POST"
-  ]
- },
- {
   "caminho": "/api/v1/tipos-de-lead",
   "metodos": [
    "GET",
@@ -2830,79 +2782,6 @@
   "caminho": "/api/v1/webhook-sources/[id]/events",
   "metodos": [
    "GET"
-  ]
- },
- {
-  "caminho": "/api/v1/webhooks/assinatura/[token]",
-  "metodos": [
-   "POST"
-  ]
- },
- {
-  "caminho": "/api/v1/webhooks/channel/[token]",
-  "metodos": [
-   "POST"
-  ]
- },
- {
-  "caminho": "/api/v1/webhooks/channel/[token]/[segredo]",
-  "metodos": [
-   "POST"
-  ]
- },
- {
-  "caminho": "/api/v1/webhooks/cobranca/[provedor]",
-  "metodos": [
-   "POST"
-  ]
- },
- {
-  "caminho": "/api/v1/webhooks/in/[token]",
-  "metodos": [
-   "POST"
-  ]
- },
- {
-  "caminho": "/api/v1/webhooks/meta/[token]",
-  "metodos": [
-   "GET",
-   "POST"
-  ]
- },
- {
-  "caminho": "/api/v1/webhooks/nuvemshop/[event]",
-  "metodos": [
-   "POST"
-  ]
- },
- {
-  "caminho": "/api/v1/webhooks/nuvemshop/customer-data-request",
-  "metodos": [
-   "POST"
-  ]
- },
- {
-  "caminho": "/api/v1/webhooks/nuvemshop/customer-redact",
-  "metodos": [
-   "POST"
-  ]
- },
- {
-  "caminho": "/api/v1/webhooks/nuvemshop/store-redact",
-  "metodos": [
-   "POST"
-  ]
- },
- {
-  "caminho": "/api/v1/webhooks/waha",
-  "metodos": [
-   "POST"
-  ]
- },
- {
-  "caminho": "/api/v1/webhooks/waha/[token]",
-  "metodos": [
-   "POST"
   ]
  }
 ]

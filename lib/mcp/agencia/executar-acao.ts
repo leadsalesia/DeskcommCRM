@@ -34,6 +34,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { env } from "@/lib/env";
 import { HEADER_ORG_DA_ABA } from "@/lib/auth/org-da-aba";
+import { fetchDoServidor } from "@/lib/supabase/fetch-do-servidor";
+import { urlDoSupabaseNoServidor } from "@/lib/supabase/url-do-servidor";
+
+import { CABECALHO_DO_SELO, DOMINIO_DO_USUARIO_DE_SERVICO, ehUsuarioDeServico, seloInterno } from "./usuario-de-servico";
 
 import { METODOS, motivoDaRecusa, type Metodo } from "./caminho-da-acao";
 
@@ -54,7 +58,11 @@ export function baseInterna(): string {
   return `http://127.0.0.1:${porta}`;
 }
 
+/** Abaixo dos 5 min do acompanhamento: a rota nunca roda com ele já vencido. */
+export const TEMPO_MAXIMO_DA_ROTA_MS = 240_000;
+
 export interface PedidoDeAcao {
+  requestId?: string;
   organizationId: string;
   metodo: Metodo;
   caminho: string;
@@ -74,6 +82,8 @@ export interface DependenciasDaAcao {
   abrirSessao(email: string): Promise<{ cookie: string; sessionId: string; accessToken: string }>;
   fetch: typeof fetch;
   base: string;
+  /** O selo interno que o `proxy.ts` exige do usuário de serviço (null = sem segredo: recusa). */
+  selo(): Promise<string | null>;
 }
 
 function erro(mensagem: string): Error {
@@ -102,6 +112,9 @@ async function usuarioDaAgencia(admin: SupabaseClient): Promise<{ id: string; em
   }
   const { data: u, error } = await admin.auth.admin.getUserById(id);
   if (error || !u?.user?.email) throw erro("Usuário Agência · Claude não encontrado.");
+  if (!ehUsuarioDeServico(u.user.email)) {
+    throw erro(`O e-mail do usuário Agência · Claude precisa terminar em ${DOMINIO_DO_USUARIO_DE_SERVICO} (sem caixa de entrada).`);
+  }
   return { id, email: u.user.email };
 }
 
@@ -121,6 +134,8 @@ export async function executarAcao(pedido: PedidoDeAcao, deps: DependenciasDaAca
   if (!METODOS.includes(pedido.metodo)) throw erro("Método inválido.");
 
   const usuario = await usuarioDaAgencia(deps.admin);
+  const selo = await deps.selo();
+  if (!selo) throw erro("Segredo interno da instalação ausente (IMPERSONATE_COOKIE_SECRET): ação recusada.");
   const sessao = await deps.abrirSessao(usuario.email);
 
   let acompanhamentoAberto = false;
@@ -144,9 +159,12 @@ export async function executarAcao(pedido: PedidoDeAcao, deps: DependenciasDaAca
     const resposta = await deps.fetch(`${deps.base}${pedido.caminho}`, {
       method: pedido.metodo,
       redirect: "manual",
+      signal: AbortSignal.timeout(TEMPO_MAXIMO_DA_ROTA_MS),
       headers: {
         cookie: sessao.cookie,
         [HEADER_ORG_DA_ABA]: pedido.organizationId,
+        [CABECALHO_DO_SELO]: selo,
+        ...(pedido.requestId ? { "x-request-id": pedido.requestId } : {}),
         accept: "application/json",
         ...(temCorpo ? { "content-type": "application/json" } : {}),
       },
@@ -199,6 +217,7 @@ export function dependenciasReais(admin: SupabaseClient): DependenciasDaAcao {
     admin,
     fetch: (...a) => fetch(...a),
     base: baseInterna(),
+    selo: () => seloInterno(env.IMPERSONATE_COOKIE_SECRET ?? ""),
     async abrirSessao(email) {
       const { data: link, error: erroDoLink } = await admin.auth.admin.generateLink({ type: "magiclink", email });
       const tokenHash = link?.properties?.hashed_token;
@@ -206,6 +225,13 @@ export function dependenciasReais(admin: SupabaseClient): DependenciasDaAcao {
 
       const jarra = new Map<string, string>();
       const ssr = createServerClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
+        // Revisão do PC-087 (ajuste D): o mesmo transporte interno dos outros clientes de servidor.
+        global: {
+          fetch: fetchDoServidor(
+            urlDoSupabaseNoServidor(env.SUPABASE_SERVER_URL, env.NEXT_PUBLIC_SUPABASE_URL),
+            env.NEXT_PUBLIC_SUPABASE_URL,
+          ),
+        },
         cookieOptions: { name: "sb-deskcomm-auth" },
         cookies: {
           getAll: () => [...jarra].map(([name, value]) => ({ name, value })),
@@ -221,6 +247,8 @@ export function dependenciasReais(admin: SupabaseClient): DependenciasDaAcao {
       const accessToken = data?.session?.access_token;
       const sessionId = accessToken ? sessionIdDoJwt(accessToken) : null;
       if (error || !accessToken || !sessionId || jarra.size === 0) {
+        // Revisão do PC-087: sessão que nasceu pela metade é encerrada aqui mesmo.
+        if (accessToken) await admin.auth.admin.signOut(accessToken, "local").catch(() => undefined);
         throw erro("Não foi possível abrir a sessão do usuário Agência · Claude.");
       }
       const cookie = [...jarra].map(([n, v]) => `${n}=${v}`).join("; ");

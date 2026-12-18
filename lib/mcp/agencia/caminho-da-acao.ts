@@ -13,6 +13,12 @@ const PREFIXOS_RECUSADOS = [
   "/api/v1/system",
   "/api/v1/mcp",
   "/api/v1/settings/api-tokens",
+  // Revisão do PC-087: entradas de máquina (token próprio) e callbacks de integração.
+  "/api/v1/webhooks",
+  "/api/v1/integrations",
+  // Revisão do PC-087: cancelar ou trocar a assinatura da empresa não passa pelo conector.
+  "/api/v1/cobranca",
+  "/api/v1/tenants",
 ] as const;
 
 /**
@@ -22,27 +28,17 @@ const PREFIXOS_RECUSADOS = [
  */
 export function motivoDaRecusa(caminho: string): string | null {
   if (typeof caminho !== "string" || !caminho.startsWith("/")) return "O caminho precisa começar com /api/v1/.";
-  if (caminho.includes("..") || caminho.includes("\\") || caminho.includes("//")) {
-    return "Caminho inválido.";
+  const [rota] = caminho.split("?");
+  // Revisão do PC-087 (ajuste A): na ROTA não entra `%` (o roteador decodifica
+  // `%61dmin` em `admin` depois deste filtro), nem maiúscula, barra invertida,
+  // `..` ou barra dupla. A query pode ter de tudo — ela não escolhe a rota.
+  if (!rota || /[%\\A-Z]/.test(rota) || rota.includes("..") || rota.includes("//") || rota.includes("#")) {
+    return "Caminho inválido: use o caminho da rota sem codificação, em minúsculas, como em crm_listar_acoes.";
   }
-  let pathname: string;
-  try {
-    pathname = new URL(caminho, "http://interno").pathname;
-  } catch {
-    return "Caminho inválido.";
-  }
-  const decodificado = (() => {
-    try {
-      return decodeURIComponent(pathname);
-    } catch {
-      return null;
-    }
-  })();
-  if (decodificado === null || decodificado.includes("..") || decodificado.includes("//")) return "Caminho inválido.";
-  if (!pathname.startsWith("/api/v1/")) return "Só rotas /api/v1/ do CRM.";
+  if (!rota.startsWith("/api/v1/")) return "Só rotas /api/v1/ do CRM.";
   for (const prefixo of PREFIXOS_RECUSADOS) {
-    if (pathname === prefixo || pathname.startsWith(`${prefixo}/`)) {
-      return `A rota ${prefixo} é de plataforma ou sistema e não passa pelo conector.`;
+    if (rota === prefixo || rota.startsWith(`${prefixo}/`)) {
+      return `A rota ${prefixo} é de plataforma, sistema ou cobrança e não passa pelo conector.`;
     }
   }
   return null;

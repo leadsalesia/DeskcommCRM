@@ -4,7 +4,9 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/env", () => ({ env: { NEXT_PUBLIC_SUPABASE_URL: "http://sb", NEXT_PUBLIC_SUPABASE_ANON_KEY: "anon" } }));
+vi.mock("@/lib/env", () => ({
+  env: { NEXT_PUBLIC_SUPABASE_URL: "http://sb", NEXT_PUBLIC_SUPABASE_ANON_KEY: "anon", SUPABASE_SERVER_URL: "" },
+}));
 
 const { executarAcao, motivoDaRecusa, sessionIdDoJwt, TTL_DO_ACOMPANHAMENTO_S, CHAVE_DO_USUARIO_DA_AGENCIA } =
   await import("./executar-acao");
@@ -20,6 +22,7 @@ describe("motivoDaRecusa — o que nunca passa pelo conector", () => {
     "/api/v1/message-templates?limit=10",
     "/api/v1/ai/agents/abc",
     "/api/v1/administrador-falso",
+    "/api/v1/leads?search=Jo%C3%A3o%20Silva",
   ])("aceita %s", (c) => expect(motivoDaRecusa(c)).toBeNull());
 
   it.each([
@@ -38,6 +41,15 @@ describe("motivoDaRecusa — o que nunca passa pelo conector", () => {
     "/api/v1/leads/%2e%2e/admin",
     "/api/v1//admin/tenants",
     "http://outro/api/v1/leads",
+    // Revisão do PC-087 (A): o roteador decodifica depois do filtro.
+    "/api/v1/%61dmin/tenants",
+    "/api/v1/settings/%61pi-tokens",
+    "/api/v1/ADMIN/tenants",
+    "/api/v1/Leads",
+    "/api/v1/webhooks/meta",
+    "/api/v1/integrations/nuvemshop/callback",
+    "/api/v1/cobranca/assinatura",
+    "/api/v1/tenants/provision",
   ])("recusa %s", (c) => expect(motivoDaRecusa(c)).not.toBeNull());
 });
 
@@ -49,7 +61,12 @@ describe("sessionIdDoJwt", () => {
   it("token quebrado = null", () => expect(sessionIdDoJwt("lixo")).toBeNull());
 });
 
-function adminFalso(opcoes: { usuario?: string | null; scope?: string | null; inicioFalha?: boolean }) {
+function adminFalso(opcoes: {
+  usuario?: string | null;
+  scope?: string | null;
+  inicioFalha?: boolean;
+  email?: string;
+}) {
   const rpc = vi.fn(async (nome: string) => {
     if (nome === "fn_start_support" && opcoes.inicioFalha) return { data: null, error: { message: "x" } };
     return { data: "ok", error: null };
@@ -72,7 +89,7 @@ function adminFalso(opcoes: { usuario?: string | null; scope?: string | null; in
     rpc,
     auth: {
       admin: {
-        getUserById: async () => ({ data: { user: { email: "agencia@x" } }, error: null }),
+        getUserById: async () => ({ data: { user: { email: opcoes.email ?? "claude@agencia-claude.invalid" } }, error: null }),
         signOut,
       },
     },
@@ -80,11 +97,12 @@ function adminFalso(opcoes: { usuario?: string | null; scope?: string | null; in
   return { admin, rpc, signOut };
 }
 
-function deps(admin: unknown, fetchFalso: typeof fetch) {
+function deps(admin: unknown, fetchFalso: typeof fetch, selo: string | null = "selo-hex") {
   return {
     admin: admin as never,
     fetch: fetchFalso,
     base: "http://127.0.0.1:3000",
+    selo: async () => selo,
     abrirSessao: vi.fn(async () => ({ cookie: "sb-deskcomm-auth=abc", sessionId: SESSAO, accessToken: "tok" })),
   };
 }
@@ -111,6 +129,8 @@ describe("executarAcao", () => {
     expect(init.method).toBe("POST");
     expect((init.headers as Record<string, string>).cookie).toBe("sb-deskcomm-auth=abc");
     expect((init.headers as Record<string, string>)["X-Org-Da-Aba"]).toBe(ORG);
+    expect((init.headers as Record<string, string>)["x-agencia-claude-selo"]).toBe("selo-hex");
+    expect(init.signal).toBeDefined();
     expect(init.body).toBe(JSON.stringify({ nome: "x" }));
     expect(rpc).toHaveBeenCalledWith("fn_end_support", { p_actor: USUARIO, p_session: SESSAO });
     expect(signOut).toHaveBeenCalledWith("tok", "local");
@@ -155,6 +175,20 @@ describe("executarAcao", () => {
   ])("recusa %s", async (_n, opcoes) => {
     const { admin } = adminFalso(opcoes);
     const d = deps(admin, vi.fn() as never);
+    await expect(executarAcao({ organizationId: ORG, metodo: "GET", caminho: "/api/v1/leads" }, d)).rejects.toThrow();
+    expect(d.abrirSessao).not.toHaveBeenCalled();
+  });
+
+  it("usuário com e-mail de caixa real é recusado (só domínio .invalid)", async () => {
+    const { admin } = adminFalso({ usuario: USUARIO, scope: "full", email: "claude@gmail.com" });
+    const d = deps(admin, vi.fn() as never);
+    await expect(executarAcao({ organizationId: ORG, metodo: "GET", caminho: "/api/v1/leads" }, d)).rejects.toThrow(".invalid");
+    expect(d.abrirSessao).not.toHaveBeenCalled();
+  });
+
+  it("sem segredo interno (sem selo) não abre sessão", async () => {
+    const { admin } = adminFalso({ usuario: USUARIO, scope: "full" });
+    const d = deps(admin, vi.fn() as never, null);
     await expect(executarAcao({ organizationId: ORG, metodo: "GET", caminho: "/api/v1/leads" }, d)).rejects.toThrow();
     expect(d.abrirSessao).not.toHaveBeenCalled();
   });
