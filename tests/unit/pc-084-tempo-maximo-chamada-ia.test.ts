@@ -160,9 +160,11 @@ describe("PC-084 — o knob e o caminho do motor", () => {
 });
 
 describe("PC-084 — a busca de conhecimento (embedding) também tem teto", () => {
-  it("embedText passa abortSignal com o teto de 60 s", () => {
+  it("embedText passa o teto de 60 s só na consulta (a indexação fica sem)", () => {
     const fonte = readFileSync(join(process.cwd(), "lib/ai/embed.ts"), "utf8");
-    expect(fonte).toMatch(/abortSignal: AbortSignal\.timeout\(TEMPO_MAXIMO_DO_EMBEDDING_MS\)/);
+    expect(fonte).toMatch(
+      /opts\.ponto === "embedding_consultar"\s*\? \{ abortSignal: AbortSignal\.timeout\(TEMPO_MAXIMO_DO_EMBEDDING_MS\) \}\s*: \{\}/,
+    );
     expect(fonte).toMatch(/TEMPO_MAXIMO_DO_EMBEDDING_MS = 60_000/);
   });
 });

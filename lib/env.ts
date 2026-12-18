@@ -300,7 +300,8 @@ const schema = z.object({
   OPENAI_API_KEY: z.string().optional().default(""),
   // PC-084: tempo máximo de UMA requisição ao provedor de IA (rotas do app que
   // chamam o motor: propostas, Jev). Mesmo knob e mesma régua do worker
-  // (lib/agent-engine/env.ts); quem valida é `llmEdgeConfigFromEnv`.
+  // (lib/agent-engine/env.ts); quem valida é `llmEdgeConfigFromEnv`, na chamada:
+  // aqui um valor inválido passa pelo boot do app, mas o worker (mesmo .env) não sobe.
   LLM_REQUEST_TIMEOUT_MS: z.string().optional().default(""),
   // Esforço de raciocínio dos modelos da OpenAI (o*, gpt-5*, gpt-6*). `z.string()`
   // e NUNCA `z.enum` (motivo mais abaixo, em AGENT_DISPATCH_CONSUMER): quem valida
