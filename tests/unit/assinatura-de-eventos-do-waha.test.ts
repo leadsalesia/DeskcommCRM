@@ -101,6 +101,17 @@ describe("os três composes assinam os mesmos eventos do canal por QR", () => {
     }
   });
 
+  it("todos assinam `poll.vote` (PC-086: sem ele o voto na enquete do grupo nunca chega)", () => {
+    // O voto chega por evento próprio, fora de `message.any`. O `.failed` é o
+    // voto que o canal não conseguiu decifrar (sem o histórico do número
+    // guardado): fica só no arquivo de webhooks, e é o que mostra por que um
+    // voto não entrou na fila.
+    for (const arquivo of COMPOSES) {
+      expect(eventosDe(arquivo), `${arquivo} não assina poll.vote`).toContain("poll.vote");
+      expect(eventosDe(arquivo), `${arquivo} não assina poll.vote.failed`).toContain("poll.vote.failed");
+    }
+  });
+
   it("a lista de eventos é IDÊNTICA nos três (a divergência fica vermelha)", () => {
     const referencia = eventosDe(COMPOSES[0]!);
     for (const arquivo of COMPOSES) {
