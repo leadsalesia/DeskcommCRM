@@ -34,6 +34,7 @@ import type { Logger } from '../../obs/logger';
 import { decidirParaOSeam, marcarEconomicoQueFalhou } from './binding-do-ponto';
 import {
   resolveOrgLlmConfig,
+  TEMPO_MAXIMO_POR_REQUISICAO_MS,
   temChaveDeReserva,
   type LlmEdgeConfig,
   type OrcamentoDaOrg,
@@ -725,7 +726,15 @@ export function cacheDaCauda(
 export async function runModelCall(db: pg.Pool, cfg: LlmEdgeConfig, input: RunModelCallInput, deps: RunModelCallDeps = {}) {
   // O knob do raciocínio da DeepSeek entra pela fábrica: `deepseekThinking` só é
   // lido pela fábrica `deepseek`, então os outros provedores não têm como mudar.
-  const registry = deps.registry ?? createDefaultRegistry({ deepseekThinking: cfg.deepseekThinking });
+  // PC-084: o teto por requisição entra pela mesma fábrica. Config montada na mão
+  // (sem o campo) recebe o padrão; `0` explícito desliga.
+  const tetoPorRequisicao = cfg.requestTimeoutMs ?? TEMPO_MAXIMO_POR_REQUISICAO_MS;
+  const registry =
+    deps.registry ??
+    createDefaultRegistry({
+      deepseekThinking: cfg.deepseekThinking,
+      ...(tetoPorRequisicao > 0 ? { tempoMaximoPorRequisicaoMs: tetoPorRequisicao } : {}),
+    });
   const purpose = input.purpose ?? 'agent_turn';
 
   // A config da org é lida ANTES da decisão porque o resolvedor precisa dela

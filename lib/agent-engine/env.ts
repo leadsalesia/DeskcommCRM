@@ -186,6 +186,10 @@ const envSchema = z.object({
   // 'disabled' injeta o desligamento no corpo das chamadas — e SÓ nas da
   // DeepSeek (a fábrica é dela; ver providers.ts).
   DEEPSEEK_THINKING: z.enum(['provider', 'disabled']).default('provider'),
+  // PC-084: tempo máximo de UMA requisição ao provedor de IA nas chamadas do motor
+  // (não do turno inteiro). Sem ele, uma conexão congelada segurava o turno até o
+  // visibility timeout da fila (10 min) e o modelo era pago de novo. 0 desliga.
+  LLM_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(0).default(90_000),
   // Esforço de raciocínio das chamadas diretas à OpenAI (só modelos o*, gpt-5*,
   // gpt-6*). Opcional; validado AQUI, pela mesma função que o lê em runtime, para
   // um erro de grafia derrubar o boot com o nome da variável — e não cada turno
