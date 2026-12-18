@@ -190,7 +190,7 @@ services:
       # em `webhook_events_log` e não age sobre ele: o roteador do ingest ignora
       # evento que não conhece. É a medição que decide o que fazer depois (o
       # telefone de quem entrou chega ou só o id opaco @lid?).
-      WHATSAPP_HOOK_EVENTS: "message.any,message.ack,message.edited,message.revoked,message.reaction,session.status,state.change,group.v2.participants"
+      WHATSAPP_HOOK_EVENTS: "message.any,message.ack,message.edited,message.revoked,message.reaction,session.status,state.change,group.v2.participants,poll.vote,poll.vote.failed"
       # Nome EXATO da doc do WAHA (events#hmac-authentication): WHATSAPP_HOOK_HMAC
       # não existe nele — sem o _KEY ele ignora e nunca assina.
       WHATSAPP_HOOK_HMAC_KEY: ${WAHA_HMAC_SECRET}

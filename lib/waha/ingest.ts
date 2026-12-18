@@ -43,6 +43,7 @@ import { ackToStatus } from "@/lib/types/messaging";
 import type { WahaEnvelope, WahaPayload } from "@/lib/waha/envelope";
 import { bareWaMessageId, chatIdFromWaMessageId, wahaEchoExternalIds } from "@/lib/waha/message-id";
 import { registrarMovimentoNoGrupo } from "@/lib/channels/abordagem-de-grupo/entrada";
+import { registrarVotoNaEnquete } from "@/lib/channels/abordagem-de-grupo/voto";
 import { logger } from "@/lib/logger";
 import { numeroJaAquecido } from "@/lib/ai/pacing-knobs";
 import { nomeDeArquivoLimpo } from "@/lib/messaging/media/nome-de-arquivo";
@@ -1981,5 +1982,15 @@ export async function dispatchWahaEvent(
     // ligada E o grupo na lista da organização desta sessão; fora disso o
     // aviso fica só no arquivo de webhooks. Nunca lança.
     await registrarMovimentoNoGrupo(admin, session, payload);
+  } else if (eventType === "poll.vote") {
+    // PC-086: voto na enquete do grupo, numa opção cadastrada com "chamar",
+    // entra na mesma fila de quem entra no grupo. Mesmas guardas (chave e
+    // grupo na lista da organização desta sessão). `poll.vote.failed` fica só
+    // no arquivo de webhooks. Nunca lança.
+    const sessionName = session.waha_session_name;
+    const client = sessionName ? getWahaClient() : null;
+    await registrarVotoNaEnquete(admin, session, payload, {
+      resolverLid: client && sessionName ? (lid) => client.resolvePhoneForLid(sessionName, lid) : undefined,
+    });
   }
 }
