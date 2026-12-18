@@ -5,7 +5,12 @@ import { env } from "@/lib/env";
 import { fetchDoServidor } from "@/lib/supabase/fetch-do-servidor";
 import { urlDoSupabaseNoServidor } from "@/lib/supabase/url-do-servidor";
 import { isPublicPath } from "@/lib/auth/public-paths";
-import { CABECALHO_DO_SELO, ehUsuarioDeServico, seloConfere } from "@/lib/mcp/agencia/usuario-de-servico";
+import {
+  CABECALHO_DO_SELO,
+  ehUsuarioDeServico,
+  emailDoCookieDeSessao,
+  seloConfere,
+} from "@/lib/mcp/agencia/usuario-de-servico";
 import { CABECALHO_SEM_CSS, PARAMETRO_SEM_CSS } from "@/lib/branding/sem-css-personalizado";
 import {
   verifyImpersonateCookieEdge,
@@ -54,6 +59,20 @@ export async function proxy(request: NextRequest) {
   // documentation of the intended deploy topology.
   const host = request.headers.get("host") ?? "";
   const isAdminSurface = host.startsWith("admin.") || pathname.startsWith("/admin");
+
+  // PC-087 (2ª volta da revisão): o usuário de serviço "Agência · Claude" sem o
+  // selo interno para AQUI, antes das rotas públicas — várias delas aceitam a
+  // sessão por cookie. Leitura local do cookie, sem rede; a conferência com o
+  // usuário validado se repete abaixo e em `loadAuthUser`.
+  if (
+    ehUsuarioDeServico(emailDoCookieDeSessao(request.cookies.getAll())) &&
+    !(await seloConfere(request.headers.get(CABECALHO_DO_SELO), env.IMPERSONATE_COOKIE_SECRET ?? ""))
+  ) {
+    return new NextResponse(
+      JSON.stringify({ error: { code: "forbidden", message: "Service account." } }),
+      { status: 401, headers: { "content-type": "application/json", "x-request-id": requestId } },
+    );
+  }
 
   if (isPublicPath(pathname)) {
     return response;

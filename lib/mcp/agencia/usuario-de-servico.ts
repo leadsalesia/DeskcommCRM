@@ -41,3 +41,42 @@ export async function seloConfere(recebido: string | null, segredo: string): Pro
   if (!esperado || !recebido) return false;
   return iguais(recebido, esperado);
 }
+
+/**
+ * Revisão do PC-087 (2ª volta): o e-mail que o cookie de sessão DIZ ter, lido
+ * sem rede e sem validar a assinatura — serve só para decidir se o selo é
+ * exigido ANTES das rotas públicas do proxy. Cookie forjado que diga ser o
+ * usuário de serviço só consegue um 401 para si mesmo. Formato do
+ * `@supabase/ssr`: `base64-<base64url(JSON da sessão)>`, às vezes em pedaços
+ * `nome.0`, `nome.1`…
+ */
+export function emailDoCookieDeSessao(
+  cookies: ReadonlyArray<{ name: string; value: string }>,
+  nome = "sb-deskcomm-auth",
+): string | null {
+  try {
+    const inteiro = cookies.find((c) => c.name === nome)?.value;
+    const pedacos = cookies
+      .filter((c) => c.name.startsWith(`${nome}.`) && /^\d+$/.test(c.name.slice(nome.length + 1)))
+      .sort((a, b) => Number(a.name.slice(nome.length + 1)) - Number(b.name.slice(nome.length + 1)))
+      .map((c) => c.value)
+      .join("");
+    let bruto = inteiro ?? pedacos;
+    if (!bruto) return null;
+    if (bruto.startsWith("base64-")) bruto = decodificarBase64Url(bruto.slice("base64-".length));
+    const sessao = JSON.parse(bruto) as { access_token?: unknown; user?: { email?: unknown } };
+    if (typeof sessao.user?.email === "string") return sessao.user.email;
+    if (typeof sessao.access_token !== "string") return null;
+    const carga = JSON.parse(decodificarBase64Url(sessao.access_token.split(".")[1] ?? "")) as { email?: unknown };
+    return typeof carga.email === "string" ? carga.email : null;
+  } catch {
+    return null;
+  }
+}
+
+function decodificarBase64Url(texto: string): string {
+  const base64 = texto.replace(/-/g, "+").replace(/_/g, "/");
+  const completo = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+  const binario = atob(completo);
+  return new TextDecoder().decode(Uint8Array.from(binario, (c) => c.charCodeAt(0)));
+}
