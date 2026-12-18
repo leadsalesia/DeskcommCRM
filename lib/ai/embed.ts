@@ -60,6 +60,9 @@ export class SemChaveDeEmbeddingError extends Error {
   }
 }
 
+/** PC-084: teto de uma requisição de embedding (texto único). */
+export const TEMPO_MAXIMO_DO_EMBEDDING_MS = 60_000;
+
 export async function embedText(
   content: string,
   opts: EmbedOptions,
@@ -116,6 +119,10 @@ export async function embedText(
   const result = await embed({
     model: resolvido,
     value: content,
+    // PC-084: um embedding leva segundos; sem teto, a busca de conhecimento
+    // dentro do laço do agente esperava a conexão congelada até a fila dar o
+    // turno por morto (10 min). Abort não é repetido pelo SDK.
+    abortSignal: AbortSignal.timeout(TEMPO_MAXIMO_DO_EMBEDDING_MS),
     headers: chave.viaGateway
       ? gatewayHeaders({ organizationId: opts.organizationId })
       : undefined,

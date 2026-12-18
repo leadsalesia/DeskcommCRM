@@ -298,6 +298,10 @@ const schema = z.object({
   VERCEL_AI_GATEWAY_URL: z.string().optional().default(""),
   ANTHROPIC_API_KEY: z.string().optional().default(""),
   OPENAI_API_KEY: z.string().optional().default(""),
+  // PC-084: tempo máximo de UMA requisição ao provedor de IA (rotas do app que
+  // chamam o motor: propostas, Jev). Mesmo knob e mesma régua do worker
+  // (lib/agent-engine/env.ts); quem valida é `llmEdgeConfigFromEnv`.
+  LLM_REQUEST_TIMEOUT_MS: z.string().optional().default(""),
   // Esforço de raciocínio dos modelos da OpenAI (o*, gpt-5*, gpt-6*). `z.string()`
   // e NUNCA `z.enum` (motivo mais abaixo, em AGENT_DISPATCH_CONSUMER): quem valida
   // a grafia é o boot do worker, em `lib/agent-engine/env.ts`.

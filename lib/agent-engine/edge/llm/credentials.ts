@@ -94,6 +94,8 @@ export interface LlmEdgeConfig {
  * muito antes dos 10 min do `visibility timeout` da fila.
  */
 export const TEMPO_MAXIMO_POR_REQUISICAO_MS = 90_000;
+/** Abaixo disto o teto derrubaria todo turno (requisições normais levam até ~28 s). */
+export const PISO_DO_TEMPO_MAXIMO_MS = 10_000;
 
 /**
  * ⚠️ `OPENAI_API_KEY` entra aqui, e não entrava antes — o campo `openaiApiKey`
@@ -122,8 +124,10 @@ export function llmEdgeConfigFromEnv(env: {
     env.LLM_REQUEST_TIMEOUT_MS === undefined || env.LLM_REQUEST_TIMEOUT_MS === ''
       ? TEMPO_MAXIMO_POR_REQUISICAO_MS
       : Number(env.LLM_REQUEST_TIMEOUT_MS);
-  if (!Number.isInteger(teto) || teto < 0) {
-    throw new Error('LLM_REQUEST_TIMEOUT_MS inválido — use milissegundos inteiros (0 desliga; default 90000)');
+  if (!Number.isInteger(teto) || teto < 0 || (teto > 0 && teto < PISO_DO_TEMPO_MAXIMO_MS)) {
+    throw new Error(
+      `LLM_REQUEST_TIMEOUT_MS inválido — use milissegundos inteiros, 0 (desliga) ou pelo menos ${PISO_DO_TEMPO_MAXIMO_MS} (default 90000)`,
+    );
   }
   const raciocinio = env.DEEPSEEK_THINKING ?? 'provider';
   if (raciocinio !== 'provider' && raciocinio !== 'disabled') {

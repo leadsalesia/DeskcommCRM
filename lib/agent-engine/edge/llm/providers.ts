@@ -280,6 +280,14 @@ function comEsforcoDeRaciocinio(inner: typeof fetch, esforco: EsforcoDeRaciocini
  * com `TimeoutError`: o SDK não repete abort, `runModelCall` registra a falha em
  * `llm_calls` (`provedor_indisponivel`) e a fila re-tenta o turno no prazo dela
  * — em segundos, não em 10 minutos. O sinal de quem chamou continua valendo.
+ *
+ * ATENÇÃO (revisão independente, 18/12): é tempo TOTAL da requisição, não de
+ * conexão parada. `AbortSignal.timeout` no `fetch` corta também a leitura do
+ * corpo, inclusive de um stream saudável que ainda está chegando. Uma resposta
+ * legítima de mais de 90 s (streaming da assinatura, modelo que raciocina) também
+ * é cortada — na assinatura o corte é lido como falha de rede e pode cair na
+ * chave paga. Antes de BAIXAR o teto, medir o maior `latency_ms` por passada,
+ * por `purpose` e provedor, numa janela longa.
  */
 export function comTempoMaximo(init: RequestInit | undefined, tetoMs: number | undefined): RequestInit | undefined {
   if (tetoMs === undefined || !Number.isFinite(tetoMs) || tetoMs <= 0) return init;
