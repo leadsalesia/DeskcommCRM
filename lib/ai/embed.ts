@@ -60,6 +60,9 @@ export class SemChaveDeEmbeddingError extends Error {
   }
 }
 
+/** PC-084: teto da CONSULTA de embedding (`embedding_consultar`); a indexação não tem. */
+export const TEMPO_MAXIMO_DO_EMBEDDING_MS = 60_000;
+
 export async function embedText(
   content: string,
   opts: EmbedOptions,
@@ -116,6 +119,14 @@ export async function embedText(
   const result = await embed({
     model: resolvido,
     value: content,
+    // PC-084: só a CONSULTA (busca de conhecimento no meio da conversa) tem
+    // teto. Sem ele, a conexão congelada segurava o turno até a fila dá-lo por
+    // morto (10 min). A indexação fica sem: o `abortSignal` do `embed` cobre
+    // também as retentativas e o `retry-after` do provedor (até 60 s), e um 429
+    // no meio de um documento longo falharia a versão inteira (revisão, volta 2).
+    ...(opts.ponto === "embedding_consultar"
+      ? { abortSignal: AbortSignal.timeout(TEMPO_MAXIMO_DO_EMBEDDING_MS) }
+      : {}),
     headers: chave.viaGateway
       ? gatewayHeaders({ organizationId: opts.organizationId })
       : undefined,

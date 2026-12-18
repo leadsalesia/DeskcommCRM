@@ -68,6 +68,12 @@ export interface LlmEdgeConfig {
    */
   deepseekThinking?: RaciocinioDeepseek;
   /**
+   * PC-084 — tempo máximo de UMA requisição ao provedor nas chamadas do motor
+   * (knob LLM_REQUEST_TIMEOUT_MS). Ausente = o padrão `TEMPO_MAXIMO_POR_REQUISICAO_MS`.
+   * `0` desliga o teto (o comportamento antigo).
+   */
+  requestTimeoutMs?: number;
+  /**
    * `AI_BUDGET_ENFORCEMENT` já normalizado — o kill switch do operador da
    * instalação. Ausente = `'on'`, e `'on'` NÃO LIGA NADA: significa apenas
    * "respeite o que cada organização escolheu". A chave só sabe AFROUXAR.
@@ -81,6 +87,15 @@ export interface LlmEdgeConfig {
    */
   budgetEnforcement?: ChaveDeOrcamento;
 }
+
+/**
+ * PC-084 — 90 s por requisição: a maior requisição isolada medida em 14 dias
+ * (18/12/2026) levou 28,5 s; o teto dá folga de 3× e corta a conexão congelada
+ * muito antes dos 10 min do `visibility timeout` da fila.
+ */
+export const TEMPO_MAXIMO_POR_REQUISICAO_MS = 90_000;
+/** Abaixo disto o teto derrubaria todo turno (requisições normais levam até ~28 s). */
+export const PISO_DO_TEMPO_MAXIMO_MS = 10_000;
 
 /**
  * ⚠️ `OPENAI_API_KEY` entra aqui, e não entrava antes — o campo `openaiApiKey`
@@ -99,10 +114,20 @@ export function llmEdgeConfigFromEnv(env: {
   LLM_CACHE_TTL?: string;
   AI_BUDGET_ENFORCEMENT?: string;
   DEEPSEEK_THINKING?: string;
+  LLM_REQUEST_TIMEOUT_MS?: string | number;
 }): LlmEdgeConfig {
   const ttl = env.LLM_CACHE_TTL ?? '1h';
   if (ttl !== '5m' && ttl !== '1h') {
     throw new Error("LLM_CACHE_TTL inválido — use '5m' ou '1h' (default 1h)");
+  }
+  const teto =
+    env.LLM_REQUEST_TIMEOUT_MS === undefined || env.LLM_REQUEST_TIMEOUT_MS === ''
+      ? TEMPO_MAXIMO_POR_REQUISICAO_MS
+      : Number(env.LLM_REQUEST_TIMEOUT_MS);
+  if (!Number.isInteger(teto) || teto < 0 || (teto > 0 && teto < PISO_DO_TEMPO_MAXIMO_MS)) {
+    throw new Error(
+      `LLM_REQUEST_TIMEOUT_MS inválido — use milissegundos inteiros, 0 (desliga) ou pelo menos ${PISO_DO_TEMPO_MAXIMO_MS} (default 90000)`,
+    );
   }
   const raciocinio = env.DEEPSEEK_THINKING ?? 'provider';
   if (raciocinio !== 'provider' && raciocinio !== 'disabled') {
@@ -114,6 +139,7 @@ export function llmEdgeConfigFromEnv(env: {
     ...(env.OPENROUTER_API_KEY ? { openrouterApiKey: env.OPENROUTER_API_KEY } : {}),
     cacheTtl: ttl,
     deepseekThinking: raciocinio,
+    requestTimeoutMs: teto,
     // Sem `if` de valor vazio, ao contrário das chaves acima: aqui o ausente
     // TEM um significado ('on'), e o normalizador é quem o dá. Um campo
     // opcional que some faria o seam ter de repetir o default, e dois defaults

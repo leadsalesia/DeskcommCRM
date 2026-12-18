@@ -265,6 +265,38 @@ function comEsforcoDeRaciocinio(inner: typeof fetch, esforco: EsforcoDeRaciocini
 }
 
 /**
+ * PC-084 — UMA REQUISIÇÃO AO PROVEDOR NÃO ESPERA PARA SEMPRE.
+ *
+ * O `fetch` do SDK não tem tempo máximo, e nenhuma chamada do turno passava
+ * `abortSignal`. Quando a conexão com o provedor congelava (sem resposta e sem
+ * erro), o turno esperava até a fila dá-lo por morto pelo `visibility timeout`
+ * (10 min) e rodá-lo de novo do zero — pagando o modelo outra vez. Medido em
+ * 18/12/2026, 14 dias: 149 turnos travados em duas organizações, todos parados
+ * numa chamada de IA que nunca terminou (nenhuma linha em `llm_calls`), com a
+ * maior requisição isolada concluída em 28,5 s.
+ *
+ * O teto vale por requisição HTTP, não pelo laço do agente (que soma passadas e
+ * ferramentas e passa de 200 s sem defeito nenhum). Estourado, o fetch aborta
+ * com `TimeoutError`: o SDK não repete abort, `runModelCall` registra a falha em
+ * `llm_calls` (`provedor_indisponivel`) e a fila re-tenta o turno no prazo dela
+ * — em segundos, não em 10 minutos. O sinal de quem chamou continua valendo.
+ *
+ * ATENÇÃO (revisão independente, 18/12): é tempo TOTAL da requisição, não de
+ * conexão parada. `AbortSignal.timeout` no `fetch` corta também a leitura do
+ * corpo, inclusive de um stream saudável que ainda está chegando. Uma resposta
+ * legítima de mais de 90 s (streaming da assinatura, modelo que raciocina) também
+ * é cortada — na assinatura o corte é lido como falha de rede e pode cair na
+ * chave paga. Antes de BAIXAR o teto, medir o maior `latency_ms` por passada,
+ * por `purpose` e provedor, numa janela longa.
+ */
+export function comTempoMaximo(init: RequestInit | undefined, tetoMs: number | undefined): RequestInit | undefined {
+  if (tetoMs === undefined || !Number.isFinite(tetoMs) || tetoMs <= 0) return init;
+  const tempo = AbortSignal.timeout(tetoMs);
+  const sinal = init?.signal ? AbortSignal.any([init.signal, tempo]) : tempo;
+  return { ...init, signal: sinal };
+}
+
+/**
  * Providers reais do lançamento. Sonnet (Anthropic) é o default RECOMENDADO —
  * recomendação vive em .env.example/docs; o id do modelo é sempre config da org.
  *
@@ -284,15 +316,22 @@ export function createDefaultRegistry(opts?: {
   deepseekThinking?: RaciocinioDeepseek;
   /** Knob OPENAI_REASONING_EFFORT; ausente = lido do ambiente. `null` = não injeta. */
   openaiReasoningEffort?: EsforcoDeRaciocinioOpenAI | null;
+  /**
+   * PC-084 — tempo máximo de UMA requisição HTTP ao provedor (não do turno
+   * inteiro). Ausente = sem teto, como antes (transcrição e derivação de mídia,
+   * que têm pedidos legítimos de minutos). Ver `comTempoMaximo`.
+   */
+  tempoMaximoPorRequisicaoMs?: number;
 }): ProviderRegistry {
   const extra = opts?.allowedHosts ?? [];
   const esforcoOpenAI =
     opts?.openaiReasoningEffort !== undefined ? opts.openaiReasoningEffort : esforcoDeRaciocinioOpenAI();
+  const teto = opts?.tempoMaximoPorRequisicaoMs;
   const contain = (endpoint: string): typeof fetch => {
     const allow = buildAllowlist([endpoint, ...extra]);
     return (input, init) => {
       const url = typeof input === 'string' || input instanceof URL ? input : input.url;
-      return allowlistedFetch(url, init, { allowlist: allow });
+      return allowlistedFetch(url, comTempoMaximo(init, teto), { allowlist: allow });
     };
   };
   return {
