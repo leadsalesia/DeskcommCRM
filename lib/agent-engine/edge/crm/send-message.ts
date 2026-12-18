@@ -71,7 +71,7 @@ export interface SendMessageInput {
    * (#2734), que o operador aponta direto e o handler confere antes de buscar.
    */
   media?:
-    | { storagePath: string; mime: string }
+    | { storagePath: string; mime: string; type?: 'image' | 'audio' }
     | { url: string; mime: string; type: 'image' | 'document' | 'audio' };
 }
 
@@ -103,7 +103,9 @@ export function corpoDoEnvio(
               media_mime: input.media.mime,
             }
           : {
-              type: 'image' as const,
+              // Sem `type` = a foto do catálogo, como sempre; `audio` = a fala
+              // gravada do áudio pronto (PC-084), que sai como nota de voz.
+              type: input.media.type ?? ('image' as const),
               media_storage_path: input.media.storagePath,
               media_mime: input.media.mime,
             }

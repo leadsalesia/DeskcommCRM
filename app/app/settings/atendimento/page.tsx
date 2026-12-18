@@ -32,6 +32,7 @@ import { AjustePelaConversaForm } from "./_ajuste-pela-conversa-form";
 import { configAjustePelaConversa } from "@/lib/ai/ajustes-pela-conversa/config";
 import { ehAdminDaInstalacao } from "@/lib/ai/ajustes-pela-conversa/permissao";
 import { PadroesDeRespostaForm, type AgenteDaTela } from "./_padroes-de-resposta-form";
+import { AudioProntoForm } from "./_audio-pronto-form";
 import { configPadroesNoModeloMenor } from "@/lib/ai/padroes-de-resposta/config";
 import { notaDeVozNoFormatoWhatsapp } from "@/lib/messaging/media/nota-de-voz-config";
 import { fraseDaFilaDaOrg } from "@/lib/escalacao/aviso-ao-lead";
@@ -136,6 +137,8 @@ export default async function AtendimentoSettingsPage() {
       {ehAdminDaInstalacao(user) ? (
         <PadroesDeRespostaForm inicial={configPadroesNoModeloMenor(settings)} agentes={agentesDosPadroes} />
       ) : null}
+      {/* PC-084: idem — o áudio pronto da IA (ElevenLabs). */}
+      {ehAdminDaInstalacao(user) ? <AudioProntoForm /> : null}
       <FraseSeguraForm inicial={fraseInicial} padrao={frasePadrao} />
       <HorarioDaEquipeForm inicial={horarioDaEquipeDaOrg(settings)} />
       <NinguemRespondeuForm inicial={ninguemRespondeuInicial} funis={funis} />

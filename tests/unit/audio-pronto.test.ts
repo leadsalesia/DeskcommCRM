@@ -1,0 +1,134 @@
+import { describe, expect, it } from "vitest";
+
+import { corpoDoEnvio } from "@/lib/agent-engine/edge/crm/send-message";
+import { SEQ_DO_DIALOGO_DA_PLATAFORMA } from "@/lib/agent-engine/edge/crm/seq-do-dialogo";
+import { configAudioPronto } from "@/lib/voz/config";
+import { ErroDaElevenLabs, gerarFala, listarVozes } from "@/lib/voz/elevenlabs";
+import { hashDaFrase, normalizarFrase } from "@/lib/voz/frase";
+import { argumentosDaConversao } from "@/lib/voz/nota-de-voz";
+import { SEQ_BASE_DO_AUDIO, bolhaPodeVirarAudio } from "@/lib/voz/no-turno";
+import { caminhoDaFala, caminhoNaConversa } from "@/lib/voz/servidor";
+import { isMediaPathOwnedBy } from "@/lib/messaging/media/upload-validation";
+
+/**
+ * PC-084 — áudio pronto da IA. Nenhuma chamada real à ElevenLabs nem ffmpeg:
+ * o `fetch` é dublê e a conversão só confere os argumentos.
+ */
+
+const ORG = "11111111-1111-4111-8111-111111111111";
+const CONVERSA = "22222222-2222-4222-8222-222222222222";
+
+describe("a chave da organização", () => {
+  it("nasce desligada: ausente, inválida ou qualquer coisa que não seja ligado:true", () => {
+    expect(configAudioPronto(undefined).ligado).toBe(false);
+    expect(configAudioPronto({}).ligado).toBe(false);
+    expect(configAudioPronto({ audio_pronto: { ligado: "sim" } }).ligado).toBe(false);
+    expect(configAudioPronto({ audio_pronto: { ligado: true, extra: 1 } }).ligado).toBe(false);
+    expect(configAudioPronto({ audio_pronto: { ligado: true } }).ligado).toBe(true);
+  });
+});
+
+describe("a identidade da frase", () => {
+  it("ignora espaços, quebras de linha e maiúsculas", () => {
+    expect(hashDaFrase("Oi, tudo certo?  Eu sou a Alice.")).toBe(hashDaFrase(" oi, tudo certo?\nEU sou a Alice. "));
+    expect(normalizarFrase("  A  B\n c ")).toBe("a b c");
+  });
+
+  it("pontuação, acento e nome contam: frases diferentes nunca trocam de áudio", () => {
+    expect(hashDaFrase("Oi, Ana!")).not.toBe(hashDaFrase("Oi Ana"));
+    expect(hashDaFrase("Oi, Beatriz!")).not.toBe(hashDaFrase("Oi, Beatris!"));
+    expect(hashDaFrase("você")).not.toBe(hashDaFrase("voce"));
+  });
+});
+
+describe("o turno", () => {
+  const bolha = { tenantId: ORG, conversationId: CONVERSA, seq: 1, body: "Oi" };
+
+  it("só texto livre do modelo vira áudio", () => {
+    expect(bolhaPodeVirarAudio(bolha)).toBe(true);
+    expect(bolhaPodeVirarAudio({ ...bolha, template: { name: "x" } })).toBe(false);
+    expect(bolhaPodeVirarAudio({ ...bolha, media: { storagePath: "x", mime: "image/png" } })).toBe(false);
+    expect(bolhaPodeVirarAudio({ ...bolha, body: "  " })).toBe(false);
+    // O aviso de escalação (seq 0) e o diálogo da plataforma (101) não viram áudio.
+    expect(bolhaPodeVirarAudio({ ...bolha, seq: 0 })).toBe(false);
+    expect(bolhaPodeVirarAudio({ ...bolha, seq: SEQ_DO_DIALOGO_DA_PLATAFORMA })).toBe(false);
+  });
+
+  it("o seq do áudio fica acima do diálogo da plataforma e cabe no smallint do ledger", () => {
+    expect(SEQ_BASE_DO_AUDIO + 1).toBeGreaterThan(SEQ_DO_DIALOGO_DA_PLATAFORMA);
+    expect(SEQ_BASE_DO_AUDIO + 99).toBeLessThan(32_767);
+  });
+
+  it("a cópia na conversa é aceita pelo envio; o original não", () => {
+    expect(isMediaPathOwnedBy(caminhoNaConversa(ORG, CONVERSA, "a".repeat(64)), ORG, CONVERSA)).toBe(true);
+    expect(isMediaPathOwnedBy(caminhoDaFala(ORG, "a".repeat(64)), ORG, CONVERSA)).toBe(false);
+  });
+
+  it("o corpo do envio leva a fala como áudio (nota de voz) e a foto segue como imagem", () => {
+    const base = { tenantId: ORG, leadId: null, jobId: "j", seq: 1001, conversationId: CONVERSA, body: "" };
+    const audio = corpoDoEnvio(
+      { ...base, media: { storagePath: "p", mime: "audio/ogg;codecs=opus", type: "audio" } },
+      "k",
+    ) as { type: string; body?: string };
+    expect(audio.type).toBe("audio");
+    expect(audio.body).toBeUndefined();
+    const foto = corpoDoEnvio({ ...base, media: { storagePath: "p", mime: "image/png" } }, "k") as { type: string };
+    expect(foto.type).toBe("image");
+  });
+});
+
+describe("a ElevenLabs", () => {
+  it("a chave vai no cabeçalho, nunca na URL, e a fala sai em MP3", async () => {
+    let url = "";
+    let headers: Record<string, string> = {};
+    let corpo = "";
+    const buscar = (async (u: string, init: RequestInit) => {
+      url = u;
+      headers = init.headers as Record<string, string>;
+      corpo = String(init.body);
+      return new Response(new Uint8Array([1, 2, 3]), { status: 200 });
+    }) as unknown as typeof fetch;
+    const mp3 = await gerarFala({ chave: "sk_segredo", voiceId: "abc123", modelId: "eleven_multilingual_v2", texto: "Oi" }, buscar);
+    expect(mp3.length).toBe(3);
+    expect(url).not.toContain("sk_segredo");
+    expect(url).toContain("/v1/text-to-speech/abc123");
+    expect(headers["xi-api-key"]).toBe("sk_segredo");
+    expect(JSON.parse(corpo)).toEqual({ text: "Oi", model_id: "eleven_multilingual_v2" });
+  });
+
+  it("conta sem crédito e chave recusada têm motivos diferentes", async () => {
+    const resposta = (status: number, texto: string) =>
+      (async () => new Response(texto, { status })) as unknown as typeof fetch;
+    await expect(listarVozes("k", resposta(401, '{"detail":{"status":"invalid_api_key"}}'))).rejects.toMatchObject({
+      codigo: "chave_recusada",
+    });
+    await expect(
+      gerarFala({ chave: "k", voiceId: "v", modelId: "m", texto: "t" }, resposta(401, '{"detail":{"status":"quota_exceeded"}}')),
+    ).rejects.toBeInstanceOf(ErroDaElevenLabs);
+    await expect(
+      gerarFala({ chave: "k", voiceId: "v", modelId: "m", texto: "t" }, resposta(401, "quota_exceeded")),
+    ).rejects.toMatchObject({ codigo: "sem_credito" });
+  });
+
+  it("lista só vozes com id e nome", async () => {
+    const buscar = (async () =>
+      Response.json({
+        voices: [
+          { voice_id: "a", name: "Ana", category: "premade", labels: { gender: "female", language: "pt" } },
+          { name: "sem id" },
+        ],
+      })) as unknown as typeof fetch;
+    expect(await listarVozes("k", buscar)).toEqual([
+      { voice_id: "a", nome: "Ana", categoria: "premade", idioma: "pt", genero: "female", amostra_url: null },
+    ]);
+  });
+});
+
+describe("a nota de voz", () => {
+  it("converte para opus mono, o formato que o WhatsApp aceita como nota de voz", () => {
+    const a = argumentosDaConversao("e.mp3", "s.ogg");
+    expect(a).toContain("libopus");
+    expect(a.join(" ")).toContain("-ac 1");
+    expect(a.at(-1)).toBe("s.ogg");
+  });
+});

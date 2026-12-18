@@ -907,6 +907,11 @@ const HOSTS_DECLARADOS: Record<string, EntradaDeHost> = {
     motivo:
       "endpoint do System One (`lib/ai/decisao/cliente.ts`) — o modelo que devolve decisão tipada em vez de texto, usado hoje no medidor de clima da conversa e na validação da chave dele (`GET /v1/models`, em lib/ai/provider-validators.ts). É o destino do request, com a chave da PRÓPRIA organização: trocar pelo domínio do revendedor faria a chamada não chegar a lugar nenhum. Mesma razão das outras entradas de FORNECEDOR, e vale registrar que a allowlist de egress deriva DESTA base (`baseDaApiDoJev()`), então esconder o nome aqui quebraria também a contenção de saída.",
   },
+  "api.elevenlabs.io": {
+    categoria: "FORNECEDOR",
+    motivo:
+      "endpoint da ElevenLabs no áudio pronto da IA (`lib/voz/elevenlabs.ts`, PC-084): listar as vozes e gravar as falas, com a chave da PRÓPRIA organização. Só a tela chama; o turno nunca. É o destino do request, não texto de interface.",
+  },
   "api.anthropic.com": {
     categoria: "FORNECEDOR",
     motivo:
