@@ -18,13 +18,17 @@
  * `attempts` intacto, e a mensagem nova do lead entra nesse job pendente. Por
  * isso a leitura vale para TODA execução, não só para `attempts > 1`.
  *
+ * Vale só para o `inbound_turn` (quem chama decide): no follow-up e na
+ * resposta de caso a mensagem nova do lead já tem o próprio job de resposta, e
+ * numerar depois mandaria uma fala a mais por cima dela. Nesses tipos a base é
+ * sempre zero e a colisão no livro segue suprimindo a repetição.
+ *
  * A régua, nas duas direções:
  *   - o lead escreveu DEPOIS da primeira mensagem que já saiu deste job → as
  *     mensagens novas numeram depois da maior que saiu: elas respondem a algo
  *     que a execução anterior não viu, e precisam chegar;
  *   - o lead NÃO escreveu → base zero, como antes: a colisão com o seq já
- *     aceito segue suprimindo a fala repetida (job retomado sem nada novo,
- *     follow-up retentado). A mesma régua de `lead_escreveu_depois` do
+ *     aceito segue suprimindo a fala repetida (job retomado sem nada novo). A mesma régua de `lead_escreveu_depois` do
  *     reenvio do mesmo texto (`reenvio-do-mesmo-texto.ts`).
  *
  * "Já saiu" = `accepted` ou `queued` no livro, ou `requested` cuja mensagem

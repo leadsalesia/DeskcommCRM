@@ -3158,8 +3158,12 @@ async function executarTurnoDoAgente(
   // fala repetida, como antes (`seq-da-nova-tentativa.ts`).
   // `seq` continua contando só as mensagens DESTA execução: é ele que mede o
   // teto `maxSendsPerTurn`. A base entra apenas na identidade do envio.
+  // Só no `inbound_turn`: é o único tipo em que a mensagem nova do lead não tem
+  // outro dono. No follow-up e na resposta de caso, a mensagem do lead já ganha o
+  // próprio job de resposta (que não fica calado por eles), e a base mandaria
+  // uma fala a mais por cima dela (revisão independente, volta 2).
   let seqBase = 0;
-  if (!preview) {
+  if (!preview && liveJob().kind === 'inbound_turn') {
     try {
       const saidas = await lerSaidasAnterioresDoJob(pool, tenantId, liveJob().id, input.conversationId);
       seqBase = seqBaseDaExecucao(saidas);

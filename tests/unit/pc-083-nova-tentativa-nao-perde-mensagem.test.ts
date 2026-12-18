@@ -180,10 +180,19 @@ describe("PC-083 — o turno usa a base em TODO envio", () => {
     }
   });
 
-  it("a base é lida em toda execução fora do preview (o job pode voltar à fila sem gastar tentativa)", () => {
+  it("a base é lida em toda execução de inbound_turn fora do preview (o job pode voltar à fila sem gastar tentativa)", () => {
     expect(fonte).toMatch(
-      /if \(!preview\) \{\s*try \{\s*const saidas = await lerSaidasAnterioresDoJob\(pool, tenantId, liveJob\(\)\.id, input\.conversationId\);\s*seqBase = seqBaseDaExecucao\(saidas\);/,
+      /if \(!preview && liveJob\(\)\.kind === 'inbound_turn'\) \{\s*try \{\s*const saidas = await lerSaidasAnterioresDoJob\(pool, tenantId, liveJob\(\)\.id, input\.conversationId\);\s*seqBase = seqBaseDaExecucao\(saidas\);/,
     );
+  });
+
+  it("follow-up e resposta de caso nunca ganham base: a mensagem do lead já tem o próprio job de resposta", () => {
+    const i = fonte.indexOf("let seqBase = 0;");
+    const bloco = fonte.slice(i, fonte.indexOf("// O que o modelo de fato mandou neste turno", i));
+    // A única atribuição da base está dentro do ramo de inbound_turn.
+    const atribuicoes = [...bloco.matchAll(/^\s+seqBase = /gm)];
+    expect(atribuicoes).toHaveLength(1);
+    expect(bloco.indexOf("liveJob().kind === 'inbound_turn'")).toBeLessThan(atribuicoes[0]!.index!);
   });
 
   it("o teto de envios por turno segue contando só as mensagens desta tentativa", () => {
