@@ -133,6 +133,23 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "(fork, PC-073).",
   },
   {
+    tabela: "ai_voz_da_organizacao",
+    razao:
+      "tests/invariants/audio-pronto.test.ts (\"⭐ só o service_role\") — só do servidor, sem policy " +
+      "e sem grant a anon/authenticated: com a linha da própria organização existindo (controle " +
+      "positivo), o admin dessa organização por JWT e o anon recebem `permission denied` em SELECT, " +
+      "INSERT, UPDATE e DELETE. Guarda a chave da ElevenLabs cifrada; a tela lê e grava pela rota, " +
+      "com a organização da sessão. Migration 9057 (fork, PC-084).",
+  },
+  {
+    tabela: "ai_audios_prontos",
+    razao:
+      "tests/invariants/audio-pronto.test.ts (\"⭐ só o service_role\" e \"⭐ a busca do turno\") — só " +
+      "do servidor, sem policy e sem grant a anon/authenticated; a busca do turno só acha a fala " +
+      "ativa da própria organização pelo hash. A tela lê e grava pela rota, com a organização da " +
+      "sessão. Migration 9057 (fork, PC-084).",
+  },
+  {
     tabela: "enquetes_votos",
     razao:
       "tests/invariants/enquete-do-grupo.test.ts (\"⭐ só o service_role\") — só do servidor, sem " +

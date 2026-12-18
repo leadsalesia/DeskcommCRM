@@ -40,6 +40,7 @@ import { configAssinatura } from "@/lib/messaging/assinatura";
 import { configClienteQueVolta } from "@/lib/leads/cliente-que-volta-config";
 import { configAjustePelaConversa } from "@/lib/ai/ajustes-pela-conversa/config";
 import { configPadroesNoModeloMenor } from "@/lib/ai/padroes-de-resposta/config";
+import { configAudioPronto } from "@/lib/voz/config";
 
 /** Quem decide: o servidor inteiro, a empresa, cada agente, ou o arquivo do servidor. */
 export type NivelDoRecurso = "instalacao" | "organizacao" | "agente" | "servidor";
@@ -433,6 +434,17 @@ const DA_EMPRESA: RecursoOpcional[] = [
     quemDecide: "dono_do_servidor",
     href: "/app/settings/atendimento",
     ler: peloSettings((s) => configPadroesNoModeloMenor(s).ligado),
+  },
+  {
+    id: "audio_pronto",
+    nome: "Áudio pronto da IA (ElevenLabs)",
+    oQueFaz: "Quando a IA escreve exatamente uma frase gravada na ElevenLabs, a nota de voz sai antes do texto. Gravar custa crédito da ElevenLabs; mandar não custa nada.",
+    nivel: "organizacao",
+    padrao: "desligado",
+    // Como os padrões: decide o que sai na conversa com o cliente — quem liga é o dono da instalação.
+    quemDecide: "dono_do_servidor",
+    href: "/app/settings/atendimento",
+    ler: peloSettings((s) => configAudioPronto(s).ligado),
   },
   {
     id: "etapa_move_o_card",

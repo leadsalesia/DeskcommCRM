@@ -1303,6 +1303,14 @@ export const AUDIT_ACTIONS = [
   // Metadata sem o texto do padrão: código, alcance, versão e de/para.
   "ai.padrao_de_resposta_criado",
   "ai.padrao_de_resposta_alterado",
+  // PC-084: a chave e a conta do "áudio pronto da IA" (Configurações ›
+  // Atendimento, só o administrador da instalação). Metadata sem a chave da
+  // ElevenLabs: ligado de/para, se trocou a chave, voz e modelo.
+  "settings.audio_pronto_atualizado",
+  // PC-084: falas gravadas na ElevenLabs (quantas, caracteres cobrados, falhas;
+  // sem o texto) e uma fala desativada ou reativada.
+  "ai.audio_pronto_gravado",
+  "ai.audio_pronto_alterado",
   "ai.padrao_de_resposta_estado_alterado",
   // v3 §1.1: Configurações › Valor por tipo de lead — criar, mudar o valor médio,
   // marcar "confirmado pelo cliente" ou desativar um tipo de lead do catálogo.

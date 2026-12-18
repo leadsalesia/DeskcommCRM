@@ -21,7 +21,11 @@ import type {
   ChannelSessionHealth,
 } from '../../channel-adapter';
 
+import { AgendaDeferredError } from '@/lib/agenda/protecao-followup';
+import { StaleServiceBoundaryError } from '@/lib/atendimento/fronteira';
 import { sinalizarDigitando } from '@/lib/messaging/presenca';
+import { logger } from '@/lib/logger';
+import { JOBS_COM_AUDIO_PRONTO, audioAntesDaBolha } from '@/lib/voz/no-turno';
 
 import { CrmTransportError, type CrmEdgeConfig } from '../crm/mcp-client';
 import { sendTurnMessage, SendToolError } from '../crm/send-message';
@@ -43,6 +47,7 @@ export class WahaChannelAdapter implements ChannelAdapter {
   }
 
   async send(input: ChannelSendInput): Promise<ChannelSendResult> {
+    await this.audioProntoAntes(input);
     try {
       const outcome = await sendTurnMessage(this.db, this.crmCfg, input);
       switch (outcome.kind) {
@@ -66,6 +71,40 @@ export class WahaChannelAdapter implements ChannelAdapter {
         return { kind: 'unavailable', reason: err.name };
       }
       throw err;
+    }
+  }
+
+  /**
+   * PC-084 — a nota de voz gravada antes da bolha cujo texto é uma fala pronta.
+   * Chave da organização desligada (o padrão) ou fala não encontrada = não faz
+   * nada. Falha do áudio nunca segura a bolha: o texto sai de qualquer jeito.
+   */
+  private async audioProntoAntes(input: ChannelSendInput): Promise<void> {
+    try {
+      const audio = await audioAntesDaBolha(this.crmCfg.supabase, input);
+      if (!audio) return;
+      // Só no turno de atendimento: follow-up, resposta aprovada e entrega de
+      // reunião têm regras próprias de corpo e de horário, e saem só em texto.
+      const { rows } = await this.db.query<{ kind: string }>(
+        'select kind from job_queue where id = $1 and organization_id = $2',
+        [input.jobId, input.tenantId],
+      );
+      if (!JOBS_COM_AUDIO_PRONTO.includes(rows[0]?.kind ?? '')) return;
+      await sendTurnMessage(this.db, this.crmCfg, {
+        ...input,
+        seq: audio.seq,
+        body: "",
+        template: undefined,
+        media: { storagePath: audio.storagePath, mime: audio.mime, type: "audio" },
+      });
+      // O ritmo de uma pessoa: a nota de voz e o texto não saem colados.
+      await new Promise((r) => setTimeout(r, 1200 + Math.floor(Math.random() * 800)));
+    } catch (err) {
+      if (err instanceof AgendaDeferredError || err instanceof StaleServiceBoundaryError) throw err;
+      // O texto segue; o erro fica no log do worker sem corpo de mensagem.
+      logger.warn('audio-pronto: o áudio não saiu, segue só o texto', {
+        erro: err instanceof Error ? err.name : 'desconhecido',
+      });
     }
   }
 

@@ -210,6 +210,9 @@ const SITES: { arquivo: string; fronteira: string; papel?: "gerador" | "validado
   { arquivo: "app/api/v1/ai/knowledge/sources/route.ts", fronteira: "storage.chave-de-objeto" },
   // O PDF da proposta comercial (#1832): `<org>/<proposta>.pdf`, dois uuids.
   { arquivo: "lib/propostas/storage.ts", fronteira: "storage.chave-de-objeto" },
+  // PC-085: a fala gravada do áudio pronto em `<org>/_audios_prontos/<hash>.ogg`
+  // (uuid + sha-256 hex), sem texto livre na chave.
+  { arquivo: "lib/voz/servidor.ts", fronteira: "storage.chave-de-objeto" },
   // O contrato do negócio (fork, 9008): o original e a via assinada em
   // `contratos/<org>/<contrato>[-assinado].pdf` (dois uuids), e a cópia que sai
   // ao cliente em `whatsapp-media/<org>/<conversa>/contrato-<id>/<Nome>.pdf`,
