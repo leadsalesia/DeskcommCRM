@@ -18428,6 +18428,16 @@ export const DICIONARIO: Traducoes = {
   "Mandar a nota de voz quando a IA escrever uma frase gravada": { es: "Enviar la nota de voz cuando la IA escriba una frase grabada" },
   "Áudio pronto da IA (ElevenLabs)": { es: "Audio listo de la IA (ElevenLabs)" },
   "Quando a IA escreve exatamente uma frase gravada na ElevenLabs, a nota de voz sai antes do texto. Gravar custa crédito da ElevenLabs; mandar não custa nada.": { es: "Cuando la IA escribe exactamente una frase grabada en ElevenLabs, la nota de voz sale antes del texto. Grabar cuesta crédito de ElevenLabs; enviar no cuesta nada." },
+  "A franquia de IA não tem tokens suficientes para gravar estas frases. Faça uma recarga.": { es: "La franquicia de IA no tiene tokens suficientes para grabar estas frases. Haz una recarga." },
+  "Essas frases já estão gravadas.": { es: "Esas frases ya están grabadas." },
+  "frases novas": { es: "frases nuevas" },
+  "tokens da franquia": { es: "tokens de la franquicia" },
+  "restam": { es: "quedan" },
+  "Gravar agora?": { es: "¿Grabar ahora?" },
+  "Gravar as falas do áudio pronto": { es: "Grabar las frases del audio listo" },
+  "Grava na ElevenLabs, uma vez só, as frases que a IA manda também como nota de voz. Cada gravação desconta da franquia de tokens; mandar a fala gravada não custa nada.": { es: "Graba en ElevenLabs, una sola vez, las frases que la IA también envía como nota de voz. Cada grabación descuenta de la franquicia de tokens; enviar la frase grabada no cuesta nada." },
+  "A frase não é gravada: a IA segue mandando só o texto, sem a nota de voz.": { es: "La frase no se graba: la IA sigue enviando solo el texto, sin la nota de voz." },
+  "Quem grava é a conta da ElevenLabs da própria organização, com a voz escolhida em Configurações › Atendimento. Não há modelo de conversa a escolher aqui, e a chamada só acontece quando alguém grava uma frase na tela.": { es: "Quien graba es la cuenta de ElevenLabs de la propia organización, con la voz elegida en Configuración › Atención. No hay modelo de conversación que elegir aquí, y la llamada solo ocurre cuando alguien graba una frase en la pantalla." },
 };
 
 /**

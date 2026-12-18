@@ -7,7 +7,10 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { registrarChamadaDeIa } from "@/lib/ai/usage/registrar-chamada";
 import { bufToBytea, byteaToBuffer, decryptKey, encryptKey } from "@/lib/crypto/aes_gcm";
+import type { createAdminClient } from "@/lib/supabase/admin";
+import { custoDaGravacaoCentavos, tokensDaGravacao } from "@/lib/voz/cobranca";
 import { configAudioPronto } from "@/lib/voz/config";
 import { gerarFala, type Buscar } from "@/lib/voz/elevenlabs";
 import { hashDaFrase } from "@/lib/voz/frase";
@@ -126,6 +129,34 @@ export async function gravarVoz(
   if (error) throw new Error(error.message);
 }
 
+/**
+ * Das frases pedidas, as que vão de fato à ElevenLabs (e gastam): as que ainda
+ * não estão gravadas, ou todas quando `substituir`. Repetidas no mesmo pedido
+ * contam uma vez.
+ */
+export async function frasesQueGastam(
+  admin: SupabaseClient,
+  orgId: string,
+  textos: string[],
+  substituir: boolean,
+): Promise<{ textos: string[]; caracteres: number; tokens: number }> {
+  const porHash = new Map<string, string>();
+  for (const t of textos) porHash.set(hashDaFrase(t), t.trim());
+  let novas = [...porHash.entries()];
+  if (!substituir && novas.length > 0) {
+    const { data, error } = await admin
+      .from(TABELA_DOS_AUDIOS)
+      .select("frase_hash")
+      .eq("organization_id", orgId)
+      .in("frase_hash", novas.map(([h]) => h));
+    if (error) throw new Error(error.message);
+    const ja = new Set(((data ?? []) as Array<{ frase_hash: string }>).map((r) => r.frase_hash));
+    novas = novas.filter(([h]) => !ja.has(h));
+  }
+  const caracteres = novas.reduce((soma, [, t]) => soma + t.length, 0);
+  return { textos: novas.map(([, t]) => t), caracteres, tokens: tokensDaGravacao(caracteres) };
+}
+
 export type ResultadoDaGravacao =
   | { ok: true; audio: AudioProntoDaTela; jaExistia: boolean }
   | { ok: false; motivo: "sem_chave" | "sem_voz"; };
@@ -160,7 +191,20 @@ export async function gravarFala(
   if (!linha?.voice_id) return { ok: false, motivo: "sem_voz" };
   const modelId = linha.model_id ?? MODELO_PADRAO;
 
+  const inicio = Date.now();
   const mp3 = await gerarFala({ chave, voiceId: linha.voice_id, modelId, texto: texto.trim() }, opcoes.buscar);
+  // A gravação entra na conta de IA da organização (franquia de tokens, painel
+  // de uso, orçamento), como uma resposta da IA. Ver `lib/voz/cobranca.ts`.
+  await registrarChamadaDeIa(admin as unknown as ReturnType<typeof createAdminClient>, {
+    organization_id: orgId,
+    purpose: "voz_audio_pronto",
+    provider: "elevenlabs",
+    model: modelId,
+    input_tokens: tokensDaGravacao(texto.trim().length),
+    output_tokens: 0,
+    cost_cents: custoDaGravacaoCentavos(texto.trim().length),
+    latency_ms: Date.now() - inicio,
+  });
   const ogg = await mp3ParaNotaDeVoz(mp3, opcoes.rodarFfmpeg);
   const caminho = caminhoDaFala(orgId, hash);
   const { error: upErr } = await admin.storage

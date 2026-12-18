@@ -22,8 +22,16 @@ import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ErroDaElevenLabs } from "@/lib/voz/elevenlabs";
+import { tokensDaGravacao } from "@/lib/voz/cobranca";
 import { MAX_CARACTERES_DA_FALA } from "@/lib/voz/frase";
-import { COLUNAS_DO_AUDIO, TABELA_DOS_AUDIOS, gravarFala, type AudioProntoDaTela } from "@/lib/voz/servidor";
+import { lerTokensDoCiclo } from "@/lib/cobranca/credito-ia";
+import {
+  COLUNAS_DO_AUDIO,
+  TABELA_DOS_AUDIOS,
+  frasesQueGastam,
+  gravarFala,
+  type AudioProntoDaTela,
+} from "@/lib/voz/servidor";
 
 export const dynamic = "force-dynamic";
 // Até 25 gravações em sequência: dá tempo à ElevenLabs e ao ffmpeg.
@@ -35,6 +43,8 @@ const MAX_POR_VEZ = 25;
 const pedidoSchema = z.strictObject({
   textos: z.array(z.string().trim().min(1).max(MAX_CARACTERES_DA_FALA)).min(1).max(MAX_POR_VEZ),
   substituir: z.boolean().optional(),
+  // Só a conta (quantas frases novas, caracteres e tokens), sem gravar nada.
+  estimar: z.boolean().optional(),
 });
 
 export async function GET(): Promise<Response> {
@@ -73,6 +83,31 @@ export async function POST(req: NextRequest): Promise<Response> {
   }
 
   const admin = createAdminClient();
+  const substituir = parsed.data.substituir === true;
+
+  // A gravação desconta da franquia de tokens (`lib/voz/cobranca.ts`). Plano em
+  // tokens sem saldo para TODAS as frases novas: não grava nenhuma (nada no fiado).
+  let conta: Awaited<ReturnType<typeof frasesQueGastam>>;
+  let restantes: number | null;
+  try {
+    conta = await frasesQueGastam(admin, org.orgId, parsed.data.textos, substituir);
+    restantes = (await lerTokensDoCiclo(admin, org.orgId))?.restantes ?? null;
+  } catch (e) {
+    return fail("internal_error", e instanceof Error ? e.message : "erro", 500, { requestId });
+  }
+  if (parsed.data.estimar) {
+    return ok(
+      { frases_novas: conta.textos.length, caracteres: conta.caracteres, tokens: conta.tokens, tokens_restantes: restantes },
+      { requestId },
+    );
+  }
+  if (restantes !== null && conta.tokens > restantes) {
+    return fail("validation_failed", t("A franquia de IA não tem tokens suficientes para gravar estas frases. Faça uma recarga."), 422, {
+      requestId,
+      details: { tokens_necessarios: conta.tokens, tokens_restantes: restantes },
+    });
+  }
+
   const gravados: AudioProntoDaTela[] = [];
   let novos = 0;
   let caracteres = 0;
@@ -80,7 +115,7 @@ export async function POST(req: NextRequest): Promise<Response> {
 
   for (const texto of parsed.data.textos) {
     try {
-      const r = await gravarFala(admin, org.orgId, user.id, texto, { substituir: parsed.data.substituir });
+      const r = await gravarFala(admin, org.orgId, user.id, texto, { substituir });
       if (!r.ok) {
         return fail(
           "validation_failed",
@@ -120,9 +155,12 @@ export async function POST(req: NextRequest): Promise<Response> {
       resourceId: org.orgId,
       requestId,
       // Sem o texto das falas: quantas, quantos caracteres (o que a ElevenLabs cobra) e falhas.
-      metadata: { novos, caracteres, falhas: falhas.length, substituir: parsed.data.substituir === true },
+      metadata: { novos, caracteres, tokens: tokensDaGravacao(caracteres), falhas: falhas.length, substituir },
     });
   }
 
-  return ok({ gravados, novos, caracteres, falhas }, { requestId, status: novos > 0 ? 201 : 200 });
+  return ok(
+    { gravados, novos, caracteres, tokens: tokensDaGravacao(caracteres), falhas },
+    { requestId, status: novos > 0 ? 201 : 200 },
+  );
 }

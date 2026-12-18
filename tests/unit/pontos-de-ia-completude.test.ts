@@ -115,6 +115,11 @@ const FORA_DO_SEAM: Record<string, { arquivo: string; marcador: string }> = {
     arquivo: "lib/messaging/media/transcription.ts",
     marcador: "/v1/audio/transcriptions",
   },
+  // PC-084: a gravação das falas na ElevenLabs (só pela tela; o turno nunca chama).
+  voz_audio_pronto: {
+    arquivo: "lib/voz/servidor.ts",
+    marcador: "gerarFala(",
+  },
   contagem_de_tokens: {
     arquivo: "lib/agent-engine/edge/llm/count-tokens.ts",
     marcador: "count_tokens",

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { corpoDoEnvio } from "@/lib/agent-engine/edge/crm/send-message";
 import { SEQ_DO_DIALOGO_DA_PLATAFORMA } from "@/lib/agent-engine/edge/crm/seq-do-dialogo";
+import { TOKENS_POR_CARACTERE, custoDaGravacaoCentavos, tokensDaGravacao } from "@/lib/voz/cobranca";
 import { configAudioPronto } from "@/lib/voz/config";
 import { ErroDaElevenLabs, gerarFala, listarVozes } from "@/lib/voz/elevenlabs";
 import { hashDaFrase, normalizarFrase } from "@/lib/voz/frase";
@@ -137,5 +138,14 @@ describe("a nota de voz", () => {
     expect(a).toContain("libopus");
     expect(a.join(" ")).toContain("-ac 1");
     expect(a.at(-1)).toBe("s.ogg");
+  });
+});
+
+describe("a cobrança da gravação (decisão de 18/12)", () => {
+  it("1.000 caracteres = 280 mil tokens da franquia e US$ 0,10 de custo (margem de 100%)", () => {
+    expect(TOKENS_POR_CARACTERE).toBe(280);
+    expect(tokensDaGravacao(1000)).toBe(280_000);
+    expect(custoDaGravacaoCentavos(1000)).toBeCloseTo(10);
+    expect(tokensDaGravacao(-5)).toBe(0);
   });
 });

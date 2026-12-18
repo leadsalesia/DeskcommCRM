@@ -96,6 +96,20 @@ export function AudioProntoForm() {
     if (textos.length === 0) return;
     startTransition(async () => {
       try {
+        // A gravação desconta da franquia de tokens: mostra a conta antes.
+        const { data: conta } = await apiClient.post<{
+          data: { frases_novas: number; tokens: number; tokens_restantes: number | null };
+        }>("/api/v1/ai/audios-prontos", { textos, substituir, estimar: true });
+        if (conta.frases_novas === 0) {
+          toast.success(t("Essas frases já estão gravadas."));
+          return;
+        }
+        const aviso =
+          `${conta.frases_novas} ${t("frases novas")} · ${conta.tokens.toLocaleString("pt-BR")} ${t("tokens da franquia")}` +
+          (conta.tokens_restantes !== null
+            ? ` (${t("restam")} ${conta.tokens_restantes.toLocaleString("pt-BR")})`
+            : "");
+        if (!window.confirm(`${t("Gravar agora?")}\n${aviso}`)) return;
         const { data } = await apiClient.post<{ data: RespostaDaGravacao }>("/api/v1/ai/audios-prontos", {
           textos,
           substituir,

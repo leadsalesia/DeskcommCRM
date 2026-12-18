@@ -795,6 +795,22 @@ export const PONTOS_DE_IA: readonly PontoDeIa[] = [
     registraEm: "ai_agent_runs",
   },
   {
+    id: "voz_audio_pronto",
+    rotulo: "Gravar as falas do áudio pronto",
+    oQueFaz:
+      "Grava na ElevenLabs, uma vez só, as frases que a IA manda também como nota de voz. Cada gravação desconta da franquia de tokens; mandar a fala gravada não custa nada.",
+    papel: "atender",
+    exige: {},
+    emissor: "lib/voz/servidor.ts",
+    fixo: {
+      razao:
+        "Quem grava é a conta da ElevenLabs da própria organização, com a voz escolhida em Configurações › Atendimento. Não há modelo de conversa a escolher aqui, e a chamada só acontece quando alguém grava uma frase na tela.",
+    },
+    sintomaDeFalha:
+      "A frase não é gravada: a IA segue mandando só o texto, sem a nota de voz.",
+    registraEm: "llm_calls",
+  },
+  {
     id: "contagem_de_tokens",
     rotulo: "Medir o tamanho do contexto",
     oQueFaz:
