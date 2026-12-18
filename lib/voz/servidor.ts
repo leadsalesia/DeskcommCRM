@@ -125,7 +125,7 @@ export async function gravarVoz(
   if (m.voice_id !== undefined) linha.voice_id = m.voice_id;
   if (m.voice_nome !== undefined) linha.voice_nome = m.voice_nome;
   if (m.model_id !== undefined) linha.model_id = m.model_id;
-  const { error } = await admin.from(TABELA_DA_VOZ).upsert(linha, { onConflict: "organization_id" });
+  const { error } = await admin.from("ai_voz_da_organizacao").upsert(linha, { onConflict: "organization_id" });
   if (error) throw new Error(error.message);
 }
 
@@ -213,7 +213,7 @@ export async function gravarFala(
   if (upErr) throw new Error(`storage_upload_failed: ${upErr.message}`);
 
   const { data, error } = await admin
-    .from(TABELA_DOS_AUDIOS)
+    .from("ai_audios_prontos")
     .upsert(
       {
         organization_id: orgId,

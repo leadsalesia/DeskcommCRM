@@ -122,7 +122,7 @@ describe("áudio pronto (9057)", () => {
          values ('${ORG}', 'x', 'curto', 'p', 1, 1, 'v', 'm')`,
       ),
     ).rejects.toThrow(/ai_audios_prontos_frase_hash_check/);
-    await expect(pool.query(`insert into ai_audios_prontos (organization_id, texto, frase_hash, storage_path, bytes, caracteres, voice_id, model_id) values ${FALA(ORG, HASH)}`)).rejects.toThrow(
+    await expect(pool.query(`insert into ai_audios_prontos (organization_id, texto, frase_hash, storage_path, bytes, caracteres, voice_id, model_id, ativo) values ${FALA(ORG, HASH)}`)).rejects.toThrow(
       /ai_audios_prontos_frase_unica/,
     );
   });
