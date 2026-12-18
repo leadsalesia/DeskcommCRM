@@ -5,6 +5,12 @@ import { env } from "@/lib/env";
 import { fetchDoServidor } from "@/lib/supabase/fetch-do-servidor";
 import { urlDoSupabaseNoServidor } from "@/lib/supabase/url-do-servidor";
 import { isPublicPath } from "@/lib/auth/public-paths";
+import {
+  CABECALHO_DO_SELO,
+  ehUsuarioDeServico,
+  emailDoCookieDeSessao,
+  seloConfere,
+} from "@/lib/mcp/agencia/usuario-de-servico";
 import { CABECALHO_SEM_CSS, PARAMETRO_SEM_CSS } from "@/lib/branding/sem-css-personalizado";
 import {
   verifyImpersonateCookieEdge,
@@ -54,6 +60,20 @@ export async function proxy(request: NextRequest) {
   const host = request.headers.get("host") ?? "";
   const isAdminSurface = host.startsWith("admin.") || pathname.startsWith("/admin");
 
+  // PC-087 (2ª volta da revisão): o usuário de serviço "Agência · Claude" sem o
+  // selo interno para AQUI, antes das rotas públicas — várias delas aceitam a
+  // sessão por cookie. Leitura local do cookie, sem rede; a conferência com o
+  // usuário validado se repete abaixo e em `loadAuthUser`.
+  if (
+    ehUsuarioDeServico(emailDoCookieDeSessao(request.cookies.getAll())) &&
+    !(await seloConfere(request.headers.get(CABECALHO_DO_SELO), env.IMPERSONATE_COOKIE_SECRET ?? ""))
+  ) {
+    return new NextResponse(
+      JSON.stringify({ error: { code: "forbidden", message: "Service account." } }),
+      { status: 401, headers: { "content-type": "application/json", "x-request-id": requestId } },
+    );
+  }
+
   if (isPublicPath(pathname)) {
     return response;
   }
@@ -96,6 +116,20 @@ export async function proxy(request: NextRequest) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
+
+  // PC-087 (ajuste C): o usuário de serviço "Agência · Claude" só anda com o
+  // selo interno que `crm_executar_acao` põe no fetch para 127.0.0.1. Sessão
+  // dele sem o selo (tela, link de e-mail, cookie roubado) = 401, sempre.
+  if (
+    user &&
+    ehUsuarioDeServico(user.email) &&
+    !(await seloConfere(request.headers.get(CABECALHO_DO_SELO), env.IMPERSONATE_COOKIE_SECRET ?? ""))
+  ) {
+    return new NextResponse(
+      JSON.stringify({ error: { code: "forbidden", message: "Service account." } }),
+      { status: 401, headers: { "content-type": "application/json", "x-request-id": requestId } },
+    );
+  }
 
   if (!user) {
     // API routes must respond with JSON envelope (contract: {error:{code,message}})

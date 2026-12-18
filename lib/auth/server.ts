@@ -9,7 +9,9 @@ import { combinarInterfaces } from "@/lib/navigation/interface";
  * and then filter by `user_id` (a trusted source).
  */
 import { readSupportContext } from "@/lib/impersonate/support";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { env } from "@/lib/env";
+import { CABECALHO_DO_SELO, ehUsuarioDeServico, seloConfere } from "@/lib/mcp/agencia/usuario-de-servico";
 import { redirect } from "next/navigation";
 import { logger } from "@/lib/logger";
 import { createClient } from "@/lib/supabase/server";
@@ -178,6 +180,12 @@ export const loadAuthUser = cache(async (): Promise<AuthUser | null> => {
     });
   }
   if (!user) return null;
+  // PC-087: o usuário de serviço "Agência · Claude" só existe dentro de
+  // `crm_executar_acao` (selo interno). Em qualquer outro caminho, é ninguém.
+  if (ehUsuarioDeServico(user.email)) {
+    const recebido = (await headers()).get(CABECALHO_DO_SELO);
+    if (!(await seloConfere(recebido, env.IMPERSONATE_COOKIE_SECRET ?? ""))) return null;
+  }
 
   // Platform admin e Org memberships consultados em paralelo no Supabase:
   // elimina round-trip sequencial a cada requisição.

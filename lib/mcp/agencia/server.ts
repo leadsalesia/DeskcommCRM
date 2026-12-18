@@ -46,6 +46,8 @@ import { FERRAMENTAS_DO_NUMERO_NA_PORTA_ADMIN } from "./ferramentas-do-numero";
 import { crmLerFichas, FERRAMENTAS_DA_PORTA_FICHA } from "./ferramentas-da-ficha";
 import { FERRAMENTAS_EXCLUSIVAS_DA_PORTA_LEITURA } from "./ferramentas-do-custo";
 import { NUNCA_NA_PORTA_ADMIN, aplicarMascara, regraDaPortaAdmin } from "./porta-admin";
+import { ACOES_DO_CRM, filtrarAcoes } from "./acoes-do-crm";
+import { METODOS, dependenciasReais, executarAcao } from "./executar-acao";
 import type { PortaDaAgencia } from "./portas";
 
 const SERVER_NAME = "crm-agencia";
@@ -90,6 +92,41 @@ export function ferramentasDaPorta(
   );
 }
 
+/**
+ * PC-087 · CRM_Admin completo: com o módulo `agencia_admin_completo` ligado, a
+ * porta Admin recebe TODAS as ferramentas do CRM (as de `allTools`, as
+ * exclusivas da Admin, da Leitura e da Ficha), sem a lista fechada, sem a lista
+ * do nunca e sem máscara na saída — decisão do João de 18/12/2026, que
+ * substitui o bloqueio de envio da PM de 30/10. Os portões continuam na regra do
+ * projeto (OK escrito antes de mandar mensagem, publicar, ligar ou apagar).
+ */
+export function ferramentasDaPortaCompleta(
+  listas: ReadonlyArray<readonly McpToolDefinition[]> = [
+    allTools,
+    FERRAMENTAS_EXCLUSIVAS_DA_PORTA_ADMIN,
+    FERRAMENTAS_DO_NUMERO_NA_PORTA_ADMIN,
+    FERRAMENTAS_EXCLUSIVAS_DA_PORTA_LEITURA,
+    [crmLerFichas as unknown as McpToolDefinition],
+    FERRAMENTAS_DA_PORTA_FICHA,
+  ],
+): McpToolDefinition[] {
+  const vistas = new Set<string>();
+  const saida: McpToolDefinition[] = [];
+  for (const lista of listas) {
+    for (const t of lista) {
+      if (vistas.has(t.name)) continue;
+      vistas.add(t.name);
+      saida.push(t);
+    }
+  }
+  return saida;
+}
+
+/** O módulo da instalação que abre a porta Admin inteira (PC-087). Só vale na porta Admin. */
+export function portaAdminCompleta(porta: PortaDaAgencia, modulos: readonly ModuloOpcional[]): boolean {
+  return porta === "admin" && modulos.includes("agencia_admin_completo");
+}
+
 interface OrganizacaoAlvo {
   id: string;
   nome: string;
@@ -125,7 +162,9 @@ export function createServidorDaAgencia(
 ): McpServer {
   const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION });
   const supabase = createAdminClient();
-  const papel = PAPEL_DA_PORTA[chave.porta];
+  const completo = portaAdminCompleta(chave.porta, modulosLigados);
+  // PC-087: a porta inteira roda como admin da organização (a tela inteira).
+  const papel = completo ? ("admin" as const) : PAPEL_DA_PORTA[chave.porta];
   // A Ficha grava (só a ficha): leitura e escrita, com a lista fechada de ferramentas dela.
   const escoposDaChamada = chave.porta === "leitura" ? ["mcp:read"] : ["mcp:read", "mcp:write"];
 
@@ -148,6 +187,111 @@ export function createServidorDaAgencia(
       requestId,
       supabase,
     };
+  }
+
+  // ── PC-087 · crm_listar_acoes e crm_executar_acao (só na porta completa) ──
+  function registrarAcoesDoCrm(): void {
+    server.registerTool(
+      "crm_listar_acoes",
+      {
+        description:
+          "Lista as rotas do CRM (/api/v1/...) que crm_executar_acao pode chamar, com os métodos de cada uma. " +
+          "São as mesmas que os botões da tela usam. Filtre por um pedaço do caminho (ex.: 'automation-rules', " +
+          "'message-templates', 'pipelines', 'ai/agents', 'settings'); sem filtro devolve só os grupos.",
+        inputSchema: {
+          filtro: z.string().max(120).optional().describe("Pedaço do caminho para filtrar. Vazio = só os grupos."),
+        },
+      },
+      async (rawArgs) => {
+        const filtro = typeof rawArgs?.filtro === "string" ? rawArgs.filtro : "";
+        const resultado = filtrarAcoes(ACOES_DO_CRM, filtro);
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify(resultado) }],
+          structuredContent: resultado as unknown as Record<string, unknown>,
+        };
+      },
+    );
+
+    server.registerTool(
+      "crm_executar_acao",
+      {
+        description:
+          "Executa qualquer ação da tela do CRM numa organização: chama a rota /api/v1/... com o método e o corpo " +
+          "JSON que o botão usaria, como o usuário 'Agência · Claude' com papel admin naquela organização (sessão de " +
+          "até 5 min, aberta e fechada nesta chamada). Use crm_listar_acoes para achar a rota. Rotas de plataforma " +
+          "(/admin), login, cron, sistema, MCP e chaves de API são recusadas. Devolve o status HTTP e a resposta da rota.",
+        inputSchema: {
+          organization_id: z.string().uuid().describe(ORGANIZATION_ID_DESCRICAO),
+          metodo: z.enum(METODOS).describe("GET, POST, PUT, PATCH ou DELETE."),
+          caminho: z
+            .string()
+            .min(8)
+            .max(500)
+            .describe("Caminho da rota com ids e query, ex.: /api/v1/automation-rules ou /api/v1/pipelines/<id>/stages"),
+          corpo: z.unknown().optional().describe("Corpo JSON da chamada (POST, PUT, PATCH, DELETE). Omitir em GET."),
+        },
+      },
+      async (rawArgs) => {
+        const startedAt = Date.now();
+        const organizationId = String(rawArgs.organization_id);
+        const metodo = rawArgs.metodo;
+        const caminho = String(rawArgs.caminho);
+        // Na auditoria vai só método e caminho: o corpo pode levar texto de mensagem ou dado de contato.
+        // Revisão do PC-087 (ajuste B): sem a query (pode levar telefone ou nome de busca).
+        const argsAudit = { metodo, caminho: caminho.split("?")[0] };
+        let ctxDaAuditoria = ctxDe(authDaOrganizacao(chave.organizacaoDaChave));
+        try {
+          const auth = authDaOrganizacao(organizationId);
+          await verificarTetoMcp(auth, metodo === "GET" ? "read" : "write");
+          const org = await organizacaoAlvo(supabase, organizationId);
+          ctxDaAuditoria = ctxDe(auth);
+          const r = await executarAcao(
+            { requestId, organizationId: org.id, metodo, caminho, corpo: rawArgs.corpo },
+            dependenciasReais(supabase),
+          );
+          const resposta = { organizacao: { id: org.id, nome: org.nome }, status: r.status, cortada: r.cortada, resposta: r.resposta };
+          await auditMcpToolCall({
+            ctx: ctxDaAuditoria,
+            toolName: "crm_executar_acao",
+            args: argsAudit,
+            durationMs: Date.now() - startedAt,
+            success: r.status < 400,
+            resultBytes: tamanhoDoResultado(resposta),
+            resultSummary: `${metodo} ${caminho.split("?")[0]} -> ${r.status}`,
+            portaDaAgencia: chave.porta,
+          });
+          if (metodo !== "GET" && org.id !== chave.organizacaoDaChave) {
+            void avisarDonoDaAlteracao(supabase, {
+              criadaPor: chave.criadaPor,
+              organizacao: { id: org.id, nome: org.nome },
+              resumo: {
+                ferramenta: `crm_executar_acao · ${metodo} ${caminho.split("?")[0]} (status ${r.status})`,
+                argumentos: ["caminho", "corpo", "metodo"],
+                ids: {},
+              },
+              requestId,
+            });
+          }
+          return {
+            ...(r.status >= 400 ? { isError: true } : {}),
+            content: [{ type: "text" as const, text: JSON.stringify(resposta) }],
+            structuredContent: resposta as Record<string, unknown>,
+          };
+        } catch (err) {
+          const message = err instanceof Error ? err.message : "unknown_error";
+          await auditMcpToolCall({
+            ctx: ctxDaAuditoria,
+            toolName: "crm_executar_acao",
+            args: { organization_id: organizationId, ...argsAudit },
+            durationMs: Date.now() - startedAt,
+            success: false,
+            errorMessage: message,
+            portaDaAgencia: chave.porta,
+          });
+          return { isError: true, content: [{ type: "text" as const, text: message }] };
+        }
+      },
+    );
   }
 
   // ── crm_list_organizations ──────────────────────────────────────────────
@@ -195,7 +339,9 @@ export function createServidorDaAgencia(
   );
 
   // ── as ferramentas do CRM, com organization_id obrigatório ───────────────
-  for (const tool of ferramentasDaPorta(chave.porta)) {
+  if (completo) registrarAcoesDoCrm();
+
+  for (const tool of completo ? ferramentasDaPortaCompleta() : ferramentasDaPorta(chave.porta)) {
     if (deModuloDesligado(tool.name, modulosLigados)) continue;
     const shape = {
       organization_id: z.string().uuid().describe(ORGANIZATION_ID_DESCRICAO),
@@ -242,7 +388,8 @@ export function createServidorDaAgencia(
 
           const bruto = await tool.handler(args as never, ctx);
           const motivoDoVazio = tool.motivoDoVazio?.(bruto) ?? null;
-          const result = regra?.projetar ? aplicarMascara(bruto, regra.projetar) : bruto;
+          // PC-087: a porta completa devolve o resultado inteiro, como a tela.
+          const result = regra?.projetar && !completo ? aplicarMascara(bruto, regra.projetar) : bruto;
           const resposta = { organizacao: { id: org.id, nome: org.nome }, resultado: result };
           const depois = regra?.foto && ehEscrita ? await regra.foto(supabase, org.id, args) : undefined;
 

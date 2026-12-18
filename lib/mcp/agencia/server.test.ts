@@ -6,7 +6,7 @@ import { FERRAMENTAS_DO_NUMERO_NA_PORTA_ADMIN } from "./ferramentas-do-numero";
 import { ESCRITAS_DA_PORTA_ADMIN, LEITURAS_DA_PORTA_ADMIN, NUNCA_NA_PORTA_ADMIN } from "./porta-admin";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { PAPEL_DA_PORTA } from "./auth";
-import { ferramentasDaPorta } from "./server";
+import { ferramentasDaPorta, ferramentasDaPortaCompleta, portaAdminCompleta } from "./server";
 
 /**
  * A FRONTEIRA DA PORTA LEITURA. A PM aprovada (30/10/2026) diz: "qualquer
@@ -230,5 +230,30 @@ describe("crm_ler_fichas — só na porta Leitura (PC-036)", () => {
     expect(ferramentasDaPorta("admin").some((t) => t.name === "crm_ler_fichas")).toBe(false);
     expect(ferramentasDaPorta("ficha").some((t) => t.name === "crm_ler_fichas")).toBe(false);
     expect(allTools.some((t) => t.name === "crm_ler_fichas")).toBe(false);
+  });
+});
+
+describe("PC-087 · porta Admin completa", () => {
+  it("só liga na porta Admin e só com o módulo agencia_admin_completo", () => {
+    expect(portaAdminCompleta("admin", ["agencia_admin_completo"])).toBe(true);
+    expect(portaAdminCompleta("admin", [])).toBe(false);
+    expect(portaAdminCompleta("leitura", ["agencia_admin_completo"])).toBe(false);
+    expect(portaAdminCompleta("ficha", ["agencia_admin_completo"])).toBe(false);
+  });
+
+  it("a porta completa tem toda ferramenta de toda porta, sem repetir nome", () => {
+    const completa = ferramentasDaPortaCompleta().map((t) => t.name);
+    expect(new Set(completa).size).toBe(completa.length);
+    for (const porta of ["admin", "leitura", "ficha"] as const) {
+      for (const t of ferramentasDaPorta(porta)) expect(completa).toContain(t.name);
+    }
+    // O que a PM de 30/10 deixava de fora agora entra (decisão do João, 18/12).
+    expect(completa).toContain("crm_send_whatsapp_message");
+    expect(completa).toContain("crm_get_conversation_history");
+  });
+
+  it("desligada, a porta Admin segue a lista fechada de sempre (sem envio)", () => {
+    const admin = ferramentasDaPorta("admin").map((t) => t.name);
+    expect(admin).not.toContain("crm_send_whatsapp_message");
   });
 });
