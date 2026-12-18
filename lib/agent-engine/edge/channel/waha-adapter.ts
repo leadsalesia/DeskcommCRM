@@ -25,7 +25,7 @@ import { AgendaDeferredError } from '@/lib/agenda/protecao-followup';
 import { StaleServiceBoundaryError } from '@/lib/atendimento/fronteira';
 import { sinalizarDigitando } from '@/lib/messaging/presenca';
 import { logger } from '@/lib/logger';
-import { audioAntesDaBolha } from '@/lib/voz/no-turno';
+import { JOBS_COM_AUDIO_PRONTO, audioAntesDaBolha } from '@/lib/voz/no-turno';
 
 import { CrmTransportError, type CrmEdgeConfig } from '../crm/mcp-client';
 import { sendTurnMessage, SendToolError } from '../crm/send-message';
@@ -83,6 +83,13 @@ export class WahaChannelAdapter implements ChannelAdapter {
     try {
       const audio = await audioAntesDaBolha(this.crmCfg.supabase, input);
       if (!audio) return;
+      // Só no turno de atendimento: follow-up, resposta aprovada e entrega de
+      // reunião têm regras próprias de corpo e de horário, e saem só em texto.
+      const { rows } = await this.db.query<{ kind: string }>(
+        'select kind from job_queue where id = $1 and organization_id = $2',
+        [input.jobId, input.tenantId],
+      );
+      if (!JOBS_COM_AUDIO_PRONTO.includes(rows[0]?.kind ?? '')) return;
       await sendTurnMessage(this.db, this.crmCfg, {
         ...input,
         seq: audio.seq,
@@ -90,6 +97,8 @@ export class WahaChannelAdapter implements ChannelAdapter {
         template: undefined,
         media: { storagePath: audio.storagePath, mime: audio.mime, type: "audio" },
       });
+      // O ritmo de uma pessoa: a nota de voz e o texto não saem colados.
+      await new Promise((r) => setTimeout(r, 1200 + Math.floor(Math.random() * 800)));
     } catch (err) {
       if (err instanceof AgendaDeferredError || err instanceof StaleServiceBoundaryError) throw err;
       // O texto segue; o erro fica no log do worker sem corpo de mensagem.

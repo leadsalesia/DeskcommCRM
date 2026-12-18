@@ -6,7 +6,7 @@ import { configAudioPronto } from "@/lib/voz/config";
 import { ErroDaElevenLabs, gerarFala, listarVozes } from "@/lib/voz/elevenlabs";
 import { hashDaFrase, normalizarFrase } from "@/lib/voz/frase";
 import { argumentosDaConversao } from "@/lib/voz/nota-de-voz";
-import { SEQ_BASE_DO_AUDIO, bolhaPodeVirarAudio } from "@/lib/voz/no-turno";
+import { JOBS_COM_AUDIO_PRONTO, SEQ_BASE_DO_AUDIO, bolhaPodeVirarAudio } from "@/lib/voz/no-turno";
 import { caminhoDaFala, caminhoNaConversa } from "@/lib/voz/servidor";
 import { isMediaPathOwnedBy } from "@/lib/messaging/media/upload-validation";
 
@@ -54,13 +54,20 @@ describe("o turno", () => {
     expect(bolhaPodeVirarAudio({ ...bolha, seq: SEQ_DO_DIALOGO_DA_PLATAFORMA })).toBe(false);
   });
 
+  it("só o turno de atendimento manda áudio: follow-up e resposta aprovada saem só em texto", () => {
+    expect(JOBS_COM_AUDIO_PRONTO).toContain("inbound_turn");
+    expect(JOBS_COM_AUDIO_PRONTO).not.toContain("followup_turn");
+    expect(JOBS_COM_AUDIO_PRONTO).not.toContain("approved_reply");
+    expect(JOBS_COM_AUDIO_PRONTO).not.toContain("transactional_delivery");
+  });
+
   it("o seq do áudio fica acima do diálogo da plataforma e cabe no smallint do ledger", () => {
     expect(SEQ_BASE_DO_AUDIO + 1).toBeGreaterThan(SEQ_DO_DIALOGO_DA_PLATAFORMA);
     expect(SEQ_BASE_DO_AUDIO + 99).toBeLessThan(32_767);
   });
 
   it("a cópia na conversa é aceita pelo envio; o original não", () => {
-    expect(isMediaPathOwnedBy(caminhoNaConversa(ORG, CONVERSA, "a".repeat(64)), ORG, CONVERSA)).toBe(true);
+    expect(isMediaPathOwnedBy(caminhoNaConversa(ORG, CONVERSA, "a".repeat(64), "1734480000000"), ORG, CONVERSA)).toBe(true);
     expect(isMediaPathOwnedBy(caminhoDaFala(ORG, "a".repeat(64)), ORG, CONVERSA)).toBe(false);
   });
 

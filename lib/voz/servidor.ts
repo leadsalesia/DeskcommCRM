@@ -47,8 +47,9 @@ export function caminhoDaFala(orgId: string, hash: string): string {
 }
 
 /** A cópia dentro da pasta da conversa — é o que o envio aceita (`isMediaPathOwnedBy`). */
-export function caminhoNaConversa(orgId: string, conversationId: string, hash: string): string {
-  return `${orgId}/${conversationId}/audio-pronto/${hash}.ogg`;
+export function caminhoNaConversa(orgId: string, conversationId: string, hash: string, versao: string): string {
+  // A versão no nome: fala regravada (outra voz) não reaproveita a cópia antiga.
+  return `${orgId}/${conversationId}/audio-pronto/${hash}-${versao}.ogg`;
 }
 
 interface LinhaDaVoz {
@@ -193,6 +194,8 @@ export async function gravarFala(
 
 export interface FalaDoTurno {
   id: string;
+  /** Muda quando a fala é regravada (`updated_at`). */
+  versao: string;
   hash: string;
   storagePath: string;
   mime: string;
@@ -215,14 +218,22 @@ export async function falaParaATurno(
     const hash = hashDaFrase(texto);
     const { data } = await admin
       .from(TABELA_DOS_AUDIOS)
-      .select("id, frase_hash, storage_path, mime, bytes")
+      .select("id, frase_hash, storage_path, mime, bytes, updated_at")
       .eq("organization_id", orgId)
       .eq("frase_hash", hash)
       .eq("ativo", true)
       .maybeSingle();
     if (!data) return null;
-    const d = data as { id: string; frase_hash: string; storage_path: string; mime: string; bytes: number };
-    return { id: d.id, hash: d.frase_hash, storagePath: d.storage_path, mime: d.mime, bytes: d.bytes };
+    const d = data as {
+      id: string;
+      frase_hash: string;
+      storage_path: string;
+      mime: string;
+      bytes: number;
+      updated_at: string;
+    };
+    const versao = String(new Date(d.updated_at).getTime() || d.bytes);
+    return { id: d.id, versao, hash: d.frase_hash, storagePath: d.storage_path, mime: d.mime, bytes: d.bytes };
   } catch {
     return null;
   }
@@ -235,7 +246,7 @@ export async function prepararNaConversa(
   conversationId: string,
   fala: FalaDoTurno,
 ): Promise<string> {
-  const destino = caminhoNaConversa(orgId, conversationId, fala.hash);
+  const destino = caminhoNaConversa(orgId, conversationId, fala.hash, fala.versao);
   const { error } = await admin.storage.from(BUCKET_DOS_AUDIOS).copy(fala.storagePath, destino);
   // Já copiado num turno anterior da mesma conversa: o arquivo é o mesmo.
   if (error && !/exist/i.test(error.message)) throw new Error(`storage_copy_failed: ${error.message}`);

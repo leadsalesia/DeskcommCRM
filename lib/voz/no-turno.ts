@@ -20,6 +20,13 @@ import { falaParaATurno, prepararNaConversa } from "@/lib/voz/servidor";
 
 export const SEQ_BASE_DO_AUDIO = 1000;
 
+/**
+ * Os jobs em que a fala gravada pode sair: o turno de atendimento. Follow-up,
+ * resposta aprovada (que confere o corpo exato) e entrega de reunião saem só em
+ * texto.
+ */
+export const JOBS_COM_AUDIO_PRONTO: readonly string[] = ["inbound_turn", "case_reply_turn"];
+
 export interface BolhaDoTurno {
   tenantId: string;
   conversationId: string;
