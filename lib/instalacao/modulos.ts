@@ -62,6 +62,8 @@ export const MODULOS_OPCIONAIS = [
   "financeiro",
   "cobranca",
   "login_codex",
+  // PC-087: a porta Admin da agência inteira (todas as ferramentas + qualquer rota /api/v1).
+  "agencia_admin_completo",
 ] as const;
 export type ModuloOpcional = (typeof MODULOS_OPCIONAIS)[number];
 
@@ -83,6 +85,7 @@ export const MODULOS_OPCIONAIS_POR_FLAG = [
   "crm_b2b",
   "cobranca",
   "login_codex",
+  "agencia_admin_completo",
 ] as const satisfies readonly ModuloOpcional[];
 
 /** A linha de cada módulo por FLAG em `platform_config`. O formato é o da CHECK da 0341.
@@ -110,6 +113,9 @@ export const CHAVE_DO_MODULO: Record<(typeof MODULOS_OPCIONAIS_POR_FLAG)[number]
   // que o mantenedor pôs (02/10): só quem administra a instalação liga, e
   // ligar libera o painel de conexão em /admin/sistema.
   login_codex: "MODULO_LOGIN_CODEX",
+  // PC-087 (João, 18/12/2026): o conector CRM_Admin da agência passa a fazer tudo
+  // o que a tela faz. Desligado = a porta Admin de sempre (lista fechada).
+  agencia_admin_completo: "MODULO_AGENCIA_ADMIN_COMPLETO",
 };
 
 const LIGADO = "ligado";
@@ -256,7 +262,7 @@ export const MODULOS_AINDA_NAO_LIGAVEIS: readonly ModuloOpcional[] = [];
  * Desligado por quem administra o servidor" diria à empresa que ela pode pedir
  * para ser cobrada (spec da cobrança §9).
  */
-export const MODULOS_SO_DA_INSTALACAO: readonly ModuloOpcional[] = ["cobranca"];
+export const MODULOS_SO_DA_INSTALACAO: readonly ModuloOpcional[] = ["cobranca", "agencia_admin_completo"];
 
 /**
  * Grava a escolha de quem administra a instalação. `semeado_do_env = false`

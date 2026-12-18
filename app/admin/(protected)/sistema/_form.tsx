@@ -319,6 +319,14 @@ export const MODULOS_NA_TELA: ReadonlyArray<{
     foraDoMenu: "Não cria porta no menu do CRM: ele libera um painel em",
     painelEm: "/app/ai/credentials",
   },
+  {
+    modulo: "agencia_admin_completo",
+    id: "modulo-agencia-admin-completo",
+    rotulo: "Conector da agência completo",
+    descricao:
+      "Ligado, a chave Admin da agência passa a fazer tudo o que a tela do CRM faz, em qualquer empresa desta instalação: todas as ferramentas, inclusive mandar mensagem, ler conversa e publicar agente, e qualquer botão do CRM pelo usuário Agência · Claude. Desligado, a chave Admin volta à lista fechada de sempre.",
+    foraDoMenu: "Não cria porta no menu do CRM: vale só para a chave Admin da agência.",
+  },
 ];
 
 /**

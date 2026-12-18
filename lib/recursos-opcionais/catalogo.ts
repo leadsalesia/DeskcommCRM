@@ -138,6 +138,11 @@ const TEXTO_DO_MODULO: Record<ModuloOpcional, { nome: string; oQueFaz: string }>
     oQueFaz:
       "Conecta a assinatura do ChatGPT (o mesmo login do Codex): cada empresa conecta a própria conta, em Credenciais, com a chave de API da mesma empresa como reserva. Desligado por padrão.",
   },
+  agencia_admin_completo: {
+    nome: "Conector da agência completo",
+    oQueFaz:
+      "A chave Admin da agência passa a fazer tudo o que a tela do CRM faz, em qualquer empresa desta instalação, inclusive mandar mensagem e publicar agente. Desligado por padrão.",
+  },
 };
 
 /**

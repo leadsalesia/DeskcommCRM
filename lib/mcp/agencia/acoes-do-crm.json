@@ -1,0 +1,2908 @@
+[
+ {
+  "caminho": "/api/v1/ads/meta/accounts",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ads/meta/campaigns",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/agenda/agendamentos",
+  "metodos": [
+   "GET",
+   "POST",
+   "PATCH",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/agenda/agendamentos/[id]",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/agenda/agendamentos/[id]/google/meet/deliver",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/agenda/agendamentos/[id]/google/meet/resend",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/agenda/agendamentos/[id]/google/meet/retry",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/agenda/agendamentos/[id]/google/resolver",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/agenda/agendamentos/[id]/google/retry",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/agenda/configuracao",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/agenda/enderecos",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/agenda/excecoes",
+  "metodos": [
+   "GET",
+   "POST",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/agenda/google/calendarios",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/agenda/google/calendarios/atualizar",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/agenda/google/callback",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/agenda/google/connect",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/agenda/google/desconectar",
+  "metodos": [
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/agenda/horarios-livres",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/agenda/midia",
+  "metodos": [
+   "GET",
+   "POST",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/agenda/pessoas",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/agenda/sequencia",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/agenda/tipos",
+  "metodos": [
+   "GET",
+   "POST",
+   "PATCH",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/agenda/tipos/reativar",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/agenda/vinculos",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/agents",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/agents/[id]",
+  "metodos": [
+   "GET",
+   "PATCH",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/agents/[id]/duplicate",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/agents/[id]/pause",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/agents/[id]/proposals",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/agents/[id]/proposals/[pid]/apply",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/agents/[id]/publish",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/agents/[id]/reconcile",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/agents/[id]/recusas",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/agents/[id]/runs",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/agents/[id]/tool-usage",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/agents/[id]/versions",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/agents/[id]/versions/[vid]",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/agents/[id]/versions/[vid]/test",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/agents/assignable",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/ajustes",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/ajustes/[id]",
+  "metodos": [
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/audios-prontos",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/audios-prontos/[id]",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/automatico-ativo",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/budget",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/cases",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/cases/[id]",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/cases/[id]/chat",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/cases/[id]/reply",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/cases/alerta",
+  "metodos": [
+   "GET",
+   "PUT"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/cases/alerta/teste",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/credentials",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/credentials/[id]",
+  "metodos": [
+   "PATCH",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/credentials/[id]/revalidate",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/credentials/test",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/evolution",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/followup-flows",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/followup-flows/[id]",
+  "metodos": [
+   "GET",
+   "PATCH",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/followup-flows/[id]/disable",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/followup-flows/[id]/duplicate",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/followup-flows/[id]/export",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/followup-flows/[id]/publish",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/followup-flows/[id]/rollback",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/followup-flows/from-model",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/followup-flows/import",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/followup-flows/modelos-aprovados",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/followups/enrollments",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/followups/enrollments/[id]",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/followups/enrollments/[id]/cancel",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/followups/enrollments/[id]/pause",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/followups/enrollments/[id]/resume",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/followups/enrollments/[id]/skip",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/followups/enrollments/[id]/snooze",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/followups/media",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/followups/promises/[id]/cancel",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/followups/queue",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/guardrail-layers",
+  "metodos": [
+   "GET",
+   "PUT"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/inbox",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/inbox/[id]",
+  "metodos": [
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/inbox/resolve-all",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/jev",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/knowledge/busca",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/knowledge/chave",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/knowledge/provedor",
+  "metodos": [
+   "PUT"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/knowledge/reindex-all",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/knowledge/sources",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/knowledge/sources/[id]",
+  "metodos": [
+   "GET",
+   "PATCH",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/knowledge/sources/[id]/reindex",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/knowledge/sources/[id]/trechos",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/knowledge/sources/upload",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/leitor",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/mapas",
+  "metodos": [
+   "GET",
+   "PUT",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/mapas/testar",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/memory",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/memory/entries",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/memory/entries/[id]",
+  "metodos": [
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/memory/versions/[id]",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/operator-metrics",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/pacing",
+  "metodos": [
+   "GET",
+   "PUT"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/padroes",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/padroes/[id]",
+  "metodos": [
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/passagens",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/providers",
+  "metodos": [
+   "GET",
+   "PUT",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/providers/[provider]/models",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/replies/[id]",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/routers",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/routers/[id]",
+  "metodos": [
+   "GET",
+   "PATCH",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/routers/[id]/members",
+  "metodos": [
+   "PUT"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/routers/[id]/test",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/routing-results",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/routing-results/[id]",
+  "metodos": [
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/runs",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/skills",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/skills/[name]",
+  "metodos": [
+   "GET",
+   "PUT",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/skills/[name]/install",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/skills/[name]/restore",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/skills/[name]/versions",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/skills/import",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/style-adjustments",
+  "metodos": [
+   "GET",
+   "PUT"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/tempos-de-resposta",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/usage",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/ai/voz/vozes",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/anuncios/google/[org]",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/anuncios/meta/[org]",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/attendants/availability",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/attendants/availability/[user_id]",
+  "metodos": [
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/attendants/presence",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/audit",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/audit/export",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/automation-rules",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/automation-rules/[id]",
+  "metodos": [
+   "PATCH",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/automation-rules/[id]/runs",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/automation-rules/runs",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/automation-rules/runs/[runId]/resend",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/calls",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/campaign-suppressions",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/campaign-suppressions/[id]",
+  "metodos": [
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/campaign-templates",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/campaign-templates/[id]",
+  "metodos": [
+   "PATCH",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/campaigns",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/campaigns/[id]",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/campaigns/[id]/[acao]",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/campaigns/[id]/metrics",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/campaigns/[id]/recipients",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/campaigns/preview",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channel-schedules",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channel-schedules/[id]",
+  "metodos": [
+   "PATCH",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channel-sessions",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channel-sessions/[id]",
+  "metodos": [
+   "GET",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channel-sessions/[id]/acervo",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channel-sessions/[id]/ai-access",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channel-sessions/[id]/disabled",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channel-sessions/[id]/funil",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channel-sessions/[id]/groups",
+  "metodos": [
+   "GET",
+   "POST",
+   "PUT",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channel-sessions/[id]/importar-historico",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channel-sessions/[id]/name",
+  "metodos": [
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channel-sessions/[id]/pairing-code",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channel-sessions/[id]/qr",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channel-sessions/[id]/reconnect",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channel-sessions/[id]/responsavel",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channel-sessions/disabled",
+  "metodos": [
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channels/atendimento-externo",
+  "metodos": [
+   "GET",
+   "POST",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channels/atendimento-externo/abordagem-de-grupo",
+  "metodos": [
+   "GET",
+   "PUT"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channels/atendimento-externo/enquetes",
+  "metodos": [
+   "GET",
+   "PUT"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channels/graph-partner",
+  "metodos": [
+   "GET",
+   "POST",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channels/graph-partner/templates",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channels/official",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channels/official/webhook",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channels/partner",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channels/partner/templates",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channels/partner/templates/media",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channels/social",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/channels/templates",
+  "metodos": [
+   "GET",
+   "POST",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/cobranca/assinatura/cancelar",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/cobranca/assinatura/checkout",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/cobranca/assinatura/gerenciar",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/cobranca/assinatura/plano",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/cobranca/assinatura/sincronizar",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/cobranca/credito-ia/compra",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/companies",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/companies/[id]",
+  "metodos": [
+   "GET",
+   "PATCH",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/companies/[id]/enrich",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/companies/lookup",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/company-people",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/company-people/[id]",
+  "metodos": [
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contact-tags",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contacts",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contacts/[id]",
+  "metodos": [
+   "GET",
+   "PATCH",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contacts/[id]/always-human",
+  "metodos": [
+   "POST",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contacts/[id]/avatar",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contacts/[id]/carteira",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contacts/[id]/crm-summary",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contacts/[id]/hierarquia-do-anuncio",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contacts/[id]/passagem-entre-agentes",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contacts/[id]/person",
+  "metodos": [
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contacts/[id]/personal",
+  "metodos": [
+   "POST",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contacts/[id]/proposals",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contacts/[id]/proposals/[proposal_id]",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contacts/[id]/registro-da-conversa",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contacts/[id]/roteiros",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contacts/[id]/timeline",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contacts/[id]/unblock",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contacts/[id]/vinculos",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contacts/bulk",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contacts/duplicates",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contacts/export",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contacts/import",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contacts/merge",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contracts/[id]/arquivo",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contracts/[id]/decide",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contracts/[id]/send",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contratos/modelos",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contratos/modelos/[id]",
+  "metodos": [
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/contratos/modelos/[id]/aprovar",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversation-tags",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/[id]",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/[id]/agentes-para-devolver",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/[id]/aviso-de-mensagem",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/[id]/claim",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/[id]/close",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/[id]/draft-reply",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/[id]/drafts",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/[id]/drafts/consume",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/[id]/export",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/[id]/mark-read",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/[id]/media",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/[id]/messages",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/[id]/notes",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/[id]/notes/[noteId]",
+  "metodos": [
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/[id]/notes/[noteId]/media",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/[id]/notes/media",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/[id]/passagens",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/[id]/pause-ai",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/[id]/reactivate-bot",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/[id]/release",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/[id]/retention",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/[id]/scheduled-messages",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/[id]/snooze",
+  "metodos": [
+   "POST",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/[id]/transfer",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/[id]/usable-for-rag",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/bulk",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/counts",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/conversations/open-with-contact",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/dados/agendamentos",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/dados/consultar",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/dados/esperando-a-equipe",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/dados/paineis",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/dados/paineis/[id]",
+  "metodos": [
+   "PATCH",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/dados/parou-antes",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/dados/perdas",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/dados/qualidade",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/dados/qualidade/atualizar",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/demandas/[id]",
+  "metodos": [
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/extensions",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/extensions/[id]",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/extensions/[id]/configuration",
+  "metodos": [
+   "PUT"
+  ]
+ },
+ {
+  "caminho": "/api/v1/extensions/[id]/open",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/extensions/[id]/remove",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/extensions/[id]/revert",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/extensions/catalogs",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/extensions/install",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/extensions/operations/[id]",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/extensions/operations/[id]/cancel",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/external-db/connections",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/external-db/connections/[id]",
+  "metodos": [
+   "GET",
+   "PATCH",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/external-db/connections/[id]/catalog",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/external-db/connections/[id]/schemas",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/external-db/connections/[id]/sources",
+  "metodos": [
+   "GET",
+   "PUT"
+  ]
+ },
+ {
+  "caminho": "/api/v1/external-db/connections/[id]/tables/[schema]/[tabela]",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/external-db/connections/[id]/test",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/financeiro/catalogo/[tipo]",
+  "metodos": [
+   "GET",
+   "POST",
+   "PATCH",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/financeiro/comandas",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/financeiro/comandas/[id]",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/financeiro/comandas/[id]/estornar",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/financeiro/comandas/[id]/finalizar",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/financeiro/comandas/[id]/itens",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/financeiro/comandas/[id]/itens/[itemId]",
+  "metodos": [
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/financeiro/comandas/faturar-lote",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/financeiro/comandas/pendentes",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/financeiro/fidelidade",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/financeiro/lancamentos",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/financeiro/lancamentos/[id]",
+  "metodos": [
+   "PATCH",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/health",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/honorarios/contratos",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/honorarios/contratos/[id]/parcelas",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/honorarios/parcelas/[id]/pagar",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/imports",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/imports/[id]",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/integrations/nuvemshop/callback",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/lead-captures",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/leads",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/leads/[id]",
+  "metodos": [
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/leads/[id]/assinatura-confirmada",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/leads/[id]/clone",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/leads/[id]/contatos-relacionados",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/leads/[id]/contracts",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/leads/[id]/contracts/do-modelo",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/leads/[id]/conversion/retry",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/leads/[id]/lose",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/leads/[id]/move",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/leads/[id]/next-action",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/leads/[id]/reactivation",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/leads/[id]/retomar",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/leads/[id]/timeline",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/leads/[id]/win",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/leads/at-risk",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/leads/bulk",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/leads/import",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/leads/lost",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/leads/proposals",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/leads/reactivations",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/lgpd/anonymize",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/lgpd/requests",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/lgpd/requests/[id]",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/lgpd/requests/[id]/approve",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/lgpd/requests/[id]/preview",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/marca/logo",
+  "metodos": [
+   "POST",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/message-templates",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/message-templates/[id]",
+  "metodos": [
+   "PATCH",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/message-templates/[id]/midias",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/message-templates/[id]/midias/[indice]",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/messages",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/messages/[id]",
+  "metodos": [
+   "PATCH",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/messages/[id]/hide",
+  "metodos": [
+   "POST",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/messages/[id]/media",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/metrics/atrito",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/metrics/attendants",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/metrics/channels",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/metrics/funil",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/metrics/lost",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/modulos",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/modulos/[modulo]/[objeto]",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/modulos/instalar",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/notifications/push",
+  "metodos": [
+   "GET",
+   "PUT",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/onboarding/whatsapp/qr",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/onboarding/whatsapp/session",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/people",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/people/[id]",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/phone-numbers",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/phone-numbers/[id]",
+  "metodos": [
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/pipelines",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/pipelines/[id]",
+  "metodos": [
+   "PATCH",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/pipelines/[id]/agent-mapping",
+  "metodos": [
+   "GET",
+   "PUT"
+  ]
+ },
+ {
+  "caminho": "/api/v1/pipelines/[id]/board",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/pipelines/[id]/export",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/pipelines/[id]/forecast",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/pipelines/[id]/stages",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/pipelines/[id]/stages/[stageId]",
+  "metodos": [
+   "PATCH",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/pipelines/[id]/stages/win-rates",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/pipelines/default",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/plataformas-de-anuncio/google/callback",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/plataformas-de-anuncio/google/connect",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/products",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/products/[id]",
+  "metodos": [
+   "PATCH",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/products/[id]/fotos",
+  "metodos": [
+   "POST",
+   "PUT"
+  ]
+ },
+ {
+  "caminho": "/api/v1/products/import",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/proposals",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/proposals/[id]",
+  "metodos": [
+   "GET",
+   "PATCH",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/proposals/[id]/assistant",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/proposals/[id]/assistant/apply",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/proposals/[id]/assistant/disponibilidade",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/proposals/[id]/decide",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/proposals/[id]/documento",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/proposals/[id]/modelo",
+  "metodos": [
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/proposals/[id]/preencher-com-conversa",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/proposals/[id]/previa",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/proposals/[id]/revise",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/proposals/[id]/send",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/prospecting",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/prospecting/agents",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/prospecting/agents/chat",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/prospecting/agents/prepare",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/prospecting/agents/session",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/rastreio/[id]",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/reports/activities",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/reports/financeiro",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/reports/tags",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/scheduled-messages/[id]",
+  "metodos": [
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/settings/ajuste-pela-conversa",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/settings/alcance-do-leitor",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/settings/art15",
+  "metodos": [
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/settings/assinatura",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/settings/assinatura-eletronica",
+  "metodos": [
+   "GET",
+   "PUT"
+  ]
+ },
+ {
+  "caminho": "/api/v1/settings/assinatura-webhook",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/settings/audio-pronto",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/settings/campanhas",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/settings/cliente-que-volta",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/settings/conversa",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/settings/fila-e-irritacao",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/settings/frase-segura",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/settings/horario-da-equipe",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/settings/ninguem-respondeu",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/settings/nota-de-voz",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/settings/padroes-de-resposta",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/settings/proposal-templates",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/settings/proposal-templates/[slug]",
+  "metodos": [
+   "GET",
+   "PATCH",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/settings/proposal-templates/importar",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/settings/proposals",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/settings/routing",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/settings/routing/channels",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/settings/sons",
+  "metodos": [
+   "GET",
+   "POST",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/settings/task-plans",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/tags/cores",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/tags/vocabulario",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/tasks",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/tasks/[id]",
+  "metodos": [
+   "PATCH",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/team",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/team-chat/messages",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/team-chat/read",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/team-chat/rooms",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/team/[user_id]",
+  "metodos": [
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/team/[user_id]/cargo",
+  "metodos": [
+   "PUT"
+  ]
+ },
+ {
+  "caminho": "/api/v1/team/[user_id]/interface",
+  "metodos": [
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/team/[user_id]/reactivate",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/team/[user_id]/revoke",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/team/[user_id]/role",
+  "metodos": [
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/team/assignable",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/team/cargos",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/team/cargos/[id]",
+  "metodos": [
+   "PATCH",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/team/invite",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/team/invites",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/team/invites/[id]/resend",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/team/invites/[id]/revoke",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/tenants/provision",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/tipos-de-lead",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/tipos-de-lead/[id]",
+  "metodos": [
+   "PATCH"
+  ]
+ },
+ {
+  "caminho": "/api/v1/voice/calls",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/voice/calls/[id]",
+  "metodos": [
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/voice/calls/[id]/accept",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/voice/calls/[id]/reject",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/voice/calls/[id]/webrtc",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/voice/calls/history",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/voice/events",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/voice/opt-in",
+  "metodos": [
+   "GET",
+   "PUT"
+  ]
+ },
+ {
+  "caminho": "/api/v1/voice/sessions",
+  "metodos": [
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/voice/sessions/pair",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/voice/sessions/status",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/voip/trunk",
+  "metodos": [
+   "GET",
+   "PUT"
+  ]
+ },
+ {
+  "caminho": "/api/v1/webhook-sources",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/webhook-sources/[id]",
+  "metodos": [
+   "PATCH",
+   "DELETE"
+  ]
+ },
+ {
+  "caminho": "/api/v1/webhook-sources/[id]/events",
+  "metodos": [
+   "GET"
+  ]
+ },
+ {
+  "caminho": "/api/v1/webhooks/assinatura/[token]",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/webhooks/channel/[token]",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/webhooks/channel/[token]/[segredo]",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/webhooks/cobranca/[provedor]",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/webhooks/in/[token]",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/webhooks/meta/[token]",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/webhooks/nuvemshop/[event]",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/webhooks/nuvemshop/customer-data-request",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/webhooks/nuvemshop/customer-redact",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/webhooks/nuvemshop/store-redact",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/webhooks/waha",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/webhooks/waha/[token]",
+  "metodos": [
+   "POST"
+  ]
+ }
+]
