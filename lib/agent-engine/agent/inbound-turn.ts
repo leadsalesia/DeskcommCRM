@@ -56,6 +56,7 @@ import { reenviarOMesmoTexto } from './reenvio-do-mesmo-texto';
 // applySendOutcome é disposição de FILA (cancel/reschedule + cache de opt-out), não
 // egress de canal — o envio em si vai pelo adapter (ChannelAdapter). Ver F2-25.
 import { applySendOutcome } from '../edge/crm/send-message';
+import { lerSaidasAnterioresDoJob, seqBaseDaExecucao } from '../edge/crm/seq-da-nova-tentativa';
 import {
   LlmBudgetExceededError,
   runModelCall,
@@ -3148,6 +3149,41 @@ async function executarTurnoDoAgente(
 
   // Estado do RUN — vive só neste closure (isolamento por construção, acc 3).
   let seq = 0;
+  // PC-083: o MESMO job rodando de novo (o reaper o deu por morto, ou voltou à
+  // fila sem gastar tentativa — saldo do provedor, agenda) e o lead escreveu
+  // DEPOIS de uma mensagem que este job já mandou: as mensagens novas numeram
+  // depois dela. Sem isto a 1ª colidia com a já aceita no livro
+  // (`already_sent`) e o texto novo não saía, com o modelo lendo "enviada".
+  // Sem mensagem nova do lead, a base é zero e a colisão segue suprimindo a
+  // fala repetida, como antes (`seq-da-nova-tentativa.ts`).
+  // `seq` continua contando só as mensagens DESTA execução: é ele que mede o
+  // teto `maxSendsPerTurn`. A base entra apenas na identidade do envio.
+  // Só no `inbound_turn`: é o único tipo em que a mensagem nova do lead não tem
+  // outro dono. No follow-up e na resposta de caso, a mensagem do lead já ganha o
+  // próprio job de resposta (que não fica calado por eles), e a base mandaria
+  // uma fala a mais por cima dela (revisão independente, volta 2).
+  let seqBase = 0;
+  if (!preview && liveJob().kind === 'inbound_turn') {
+    try {
+      const saidas = await lerSaidasAnterioresDoJob(pool, tenantId, liveJob().id, input.conversationId);
+      seqBase = seqBaseDaExecucao(saidas);
+      if (saidas.maiorSeqQueSaiu > 0) {
+        runLog.info('job já tinha mensagem enviada: numeração das novas decidida', {
+          job_id: liveJob().id,
+          tentativa: liveJob().attempts,
+          maior_seq_que_saiu: saidas.maiorSeqQueSaiu,
+          lead_escreveu_depois: saidas.leadEscreveuDepois,
+          seq_base: seqBase,
+        });
+      }
+    } catch (err) {
+      // Sem a leitura o turno segue como antes (seq a partir de 1): pior que o
+      // conserto, nunca pior que o comportamento anterior.
+      runLog.warn('saídas anteriores do job não lidas — seq segue sem base', {
+        error: (err instanceof Error ? err.message : String(err)).slice(0, 120),
+      });
+    }
+  }
   // O que o modelo de fato mandou neste turno (depois da cadeia). A trava "a
   // pergunta saiu?" do roteiro de atendimento lê daqui.
   const corposEnviados: string[] = [];
@@ -3886,7 +3922,7 @@ async function executarTurnoDoAgente(
               jobId: liveJob().id,
               jobClaim: claimOfJob(liveJob()),
               agentOperation,
-              seq,
+              seq: seqBase + seq,
               conversationId: input.conversationId,
               body: finalBody,
               template: { name: template_name, language, values },
@@ -4482,7 +4518,7 @@ async function executarTurnoDoAgente(
                   jobId: liveJob().id,
                   jobClaim: claimOfJob(liveJob()),
                   agentOperation,
-                  seq,
+                  seq: seqBase + seq,
                   conversationId: input.conversationId,
                   body: corpo,
                   ...(media ? { media } : {}),
@@ -6504,7 +6540,7 @@ async function executarTurnoDoAgente(
                   jobId: liveJob().id,
                   jobClaim: claimOfJob(liveJob()),
                   agentOperation,
-                  seq,
+                  seq: seqBase + seq,
                   conversationId: input.conversationId,
                   body: finalBody,
                 });
@@ -6633,7 +6669,7 @@ async function executarTurnoDoAgente(
               jobId: liveJob().id,
               jobClaim: claimOfJob(liveJob()),
               agentOperation,
-              seq,
+              seq: seqBase + seq,
               conversationId: input.conversationId,
               body: finalBody,
             });
