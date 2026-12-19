@@ -23,7 +23,12 @@ describe("o que vai ao grupo", () => {
   it("dúvida responde o passo a passo", () => {
     expect(textoParaOGrupo({ tipo: "duvida", resposta: "Abra o Inbox.", proposta_de_ajuste: "" }, [])).toBe("Abra o Inbox.");
   });
-  it("ajuste avisa que o time está atuando e marca o time", () => {
+  it("ajuste usa o aviso natural da IA e marca o time", () => {
+    expect(
+      textoParaOGrupo({ tipo: "ajuste", resposta: "Vi aqui, já estamos olhando.", proposta_de_ajuste: "p" }, ["5531999990000"]),
+    ).toBe("Vi aqui, já estamos olhando. @5531999990000");
+  });
+  it("ajuste sem aviso da IA cai no texto padrão e marca o time", () => {
     expect(textoParaOGrupo({ tipo: "ajuste", resposta: "", proposta_de_ajuste: "p" }, ["5531999990000"])).toBe(
       `${RESPOSTA_DO_AJUSTE} @5531999990000`,
     );

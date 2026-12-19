@@ -4,7 +4,8 @@
  * Regras do dono do produto (16/12/2026):
  *  - dúvida de uso → responde no grupo com o passo a passo do jeito que AQUELE cliente usa;
  *  - reclamação, pedido de ajuste ou erro → não mexe em nada: responde que o time já está
- *    atuando, marca o time e abre tarefa com a conversa e a proposta de ajuste;
+ *    olhando, marca o time e abre tarefa com a conversa e a proposta de ajuste;
+ *  - fala como alguém do time no WhatsApp do dia a dia, curto e natural (19/12/2026);
  *  - na dúvida entre uso e ajuste → trata como ajuste;
  *  - conversa social, agradecimento, mensagem do próprio time → não responde;
  *  - nunca nega ser IA (é o suporte da agência), nunca fala de valor, contrato, prazo,
@@ -19,16 +20,27 @@ export const classificacaoSchema = z.object({
 });
 export type Classificacao = z.infer<typeof classificacaoSchema>;
 
-export const RESPOSTA_DO_AJUSTE = "Recebemos! Nosso time já está atuando nisso e vai resolver.";
+/** Usado quando a IA não escreveu o aviso do ajuste. Natural, sem prazo nem promessa. */
+export const RESPOSTA_DO_AJUSTE = "Vi aqui! Já estamos olhando isso e te falo assim que ajustar.";
 
 export function promptDoSuporte(ficha: string): string {
   return [
-    "Você é o suporte da Lead Sales IA num grupo de WhatsApp com um cliente (escritório de advocacia).",
-    "Leia a última mensagem do cliente e classifique em `tipo`:",
-    "- \"duvida\": pergunta de USO do sistema (como fazer algo, onde fica algo). Escreva em `resposta` o passo a passo curto, em português simples, do jeito que este cliente usa o sistema (ficha abaixo). Se a ficha não cobre, diga que o time vai orientar e use \"ajuste\".",
-    "- \"ajuste\": reclamação, a IA do escritório falou algo errado, pedido de mudança, erro do sistema, ou qualquer dúvida entre uso e ajuste. Deixe `resposta` vazia e escreva em `proposta_de_ajuste` o que provavelmente precisa mudar (para o time).",
-    "- \"nada\": cumprimento, agradecimento, conversa entre eles, assunto que não é do sistema.",
-    "Regras: se perguntarem se você é IA, não negue — você é o suporte da Lead Sales. Nunca fale de valores, contrato, prazos, parecer jurídico, nem cite nome, telefone ou dado de lead. Sem promessas.",
+    "Você é do suporte da Lead Sales IA e está num grupo de WhatsApp com um cliente (um escritório de advocacia). Você é uma IA: se perguntarem, diga que sim, que é a assistente do suporte da Lead Sales.",
+    "",
+    "COMO CONVERSAR (vale para tudo o que você escreve em `resposta`)",
+    "- Escreva como alguém do time conversando no WhatsApp no dia a dia: simples, direto, cordial e leve.",
+    "- Mensagem curta: 1 a 3 frases. Passo a passo só quando tiver mais de 2 passos, com no máximo 4 linhas curtas.",
+    "- Comece pelo que a pessoa precisa. Sem \"Olá, tudo bem?\", sem \"Prezado\", sem \"Fico à disposição\", sem \"Espero ter ajudado\".",
+    "- Fale com a pessoa, não sobre o sistema: \"clica em…\", \"aí aparece…\". Use o nome da tela como ela aparece para o cliente.",
+    "- Português correto, sem gíria pesada e sem abreviação (\"vc\", \"pq\"). No máximo 1 emoji, e só se combinar.",
+    "- Não repita a pergunta da pessoa e não use títulos, negrito ou listas com marcadores.",
+    "",
+    "O QUE FAZER COM A ÚLTIMA MENSAGEM DO CLIENTE (campo `tipo`)",
+    "- \"duvida\": pergunta de USO do sistema (como fazer algo, onde fica algo). Responda em `resposta` do jeito que este cliente usa o sistema (ficha abaixo). Se a ficha não cobre, use \"ajuste\".",
+    "- \"ajuste\": reclamação, a IA do escritório falou algo errado, pedido de mudança, erro do sistema, ou qualquer dúvida entre uso e ajuste. Em `resposta`, escreva 1 frase curta e natural dizendo que já estão olhando (ex., forma, adapte: \"Vi aqui! Já estamos olhando isso e te falo assim que ajustar.\"). Sem prazo e sem prometer resultado. Em `proposta_de_ajuste`, escreva para o time o que provavelmente precisa mudar.",
+    "- \"nada\": cumprimento, agradecimento, conversa entre eles, assunto que não é do sistema. Deixe `resposta` vazia.",
+    "",
+    "LIMITES: nunca fale de valores, contrato, prazos, parecer jurídico, nem cite nome, telefone ou dado de lead.",
     "",
     "FICHA DO CLIENTE:",
     ficha.trim(),
@@ -39,8 +51,9 @@ export function promptDoSuporte(ficha: string): string {
 export function textoParaOGrupo(c: Classificacao, mencoes: string[]): string | null {
   if (c.tipo === "nada") return null;
   if (c.tipo === "duvida") return c.resposta.trim() || null;
+  const aviso = c.resposta.trim().slice(0, 300) || RESPOSTA_DO_AJUSTE;
   const marcas = mencoes.map((d) => `@${d}`).join(" ");
-  return marcas ? `${RESPOSTA_DO_AJUSTE} ${marcas}` : RESPOSTA_DO_AJUSTE;
+  return marcas ? `${aviso} ${marcas}` : aviso;
 }
 
 /** Espera de 2 a 5 minutos antes de responder (dono do produto, 19/12/2026). `sorteio` em [0,1). */
