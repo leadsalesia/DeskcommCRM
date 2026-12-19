@@ -31,10 +31,10 @@ describe("o que vai ao grupo", () => {
   it("nada não responde", () => {
     expect(textoParaOGrupo({ tipo: "nada", resposta: "x", proposta_de_ajuste: "" }, [])).toBeNull();
   });
-  it("espera fica entre 4 e 7 minutos", () => {
-    expect(esperaEmMs(0)).toBe(240_000);
-    expect(esperaEmMs(1)).toBeLessThanOrEqual(420_000);
-    expect(esperaEmMs(0.5)).toBe(330_000);
+  it("espera fica entre 2 e 5 minutos", () => {
+    expect(esperaEmMs(0)).toBe(120_000);
+    expect(esperaEmMs(1)).toBeLessThanOrEqual(300_000);
+    expect(esperaEmMs(0.5)).toBe(210_000);
   });
 });
 

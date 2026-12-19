@@ -43,9 +43,9 @@ export function textoParaOGrupo(c: Classificacao, mencoes: string[]): string | n
   return marcas ? `${RESPOSTA_DO_AJUSTE} ${marcas}` : RESPOSTA_DO_AJUSTE;
 }
 
-/** Espera de 4 a 7 minutos antes de responder. `sorteio` em [0,1). */
+/** Espera de 2 a 5 minutos antes de responder (dono do produto, 19/12/2026). `sorteio` em [0,1). */
 export function esperaEmMs(sorteio: number): number {
-  const min = 4 * 60_000;
-  const max = 7 * 60_000;
+  const min = 2 * 60_000;
+  const max = 5 * 60_000;
   return Math.round(min + Math.min(Math.max(sorteio, 0), 0.999999) * (max - min));
 }
