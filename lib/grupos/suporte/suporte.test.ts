@@ -28,6 +28,10 @@ describe("o que vai ao grupo", () => {
       textoParaOGrupo({ tipo: "ajuste", resposta: "Vi aqui, já estamos olhando.", proposta_de_ajuste: "p" }, ["5531999990000"]),
     ).toBe("Vi aqui, já estamos olhando. @5531999990000");
   });
+  it("aviso longo ou de várias linhas cai no texto padrão", () => {
+    expect(textoParaOGrupo({ tipo: "ajuste", resposta: "x".repeat(201), proposta_de_ajuste: "" }, [])).toBe(RESPOSTA_DO_AJUSTE);
+    expect(textoParaOGrupo({ tipo: "ajuste", resposta: "linha 1\nlinha 2", proposta_de_ajuste: "" }, [])).toBe(RESPOSTA_DO_AJUSTE);
+  });
   it("ajuste sem aviso da IA cai no texto padrão e marca o time", () => {
     expect(textoParaOGrupo({ tipo: "ajuste", resposta: "", proposta_de_ajuste: "p" }, ["5531999990000"])).toBe(
       `${RESPOSTA_DO_AJUSTE} @5531999990000`,

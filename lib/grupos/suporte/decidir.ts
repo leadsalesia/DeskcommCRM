@@ -21,7 +21,7 @@ export const classificacaoSchema = z.object({
 export type Classificacao = z.infer<typeof classificacaoSchema>;
 
 /** Usado quando a IA não escreveu o aviso do ajuste. Natural, sem prazo nem promessa. */
-export const RESPOSTA_DO_AJUSTE = "Vi aqui! Já estamos olhando isso e te falo assim que ajustar.";
+export const RESPOSTA_DO_AJUSTE = "Vi aqui! Já estamos olhando isso.";
 
 export function promptDoSuporte(ficha: string): string {
   return [
@@ -37,10 +37,10 @@ export function promptDoSuporte(ficha: string): string {
     "",
     "O QUE FAZER COM A ÚLTIMA MENSAGEM DO CLIENTE (campo `tipo`)",
     "- \"duvida\": pergunta de USO do sistema (como fazer algo, onde fica algo). Responda em `resposta` do jeito que este cliente usa o sistema (ficha abaixo). Se a ficha não cobre, use \"ajuste\".",
-    "- \"ajuste\": reclamação, a IA do escritório falou algo errado, pedido de mudança, erro do sistema, ou qualquer dúvida entre uso e ajuste. Em `resposta`, escreva 1 frase curta e natural dizendo que já estão olhando (ex., forma, adapte: \"Vi aqui! Já estamos olhando isso e te falo assim que ajustar.\"). Sem prazo e sem prometer resultado. Em `proposta_de_ajuste`, escreva para o time o que provavelmente precisa mudar.",
+    "- \"ajuste\": reclamação, a IA do escritório falou algo errado, pedido de mudança, erro do sistema, ou qualquer dúvida entre uso e ajuste. Em `resposta`, escreva 1 frase curta e natural dizendo que já estão olhando (exemplo de tom, adapte: \"Vi aqui! Já estamos olhando isso.\"). Sem prazo e sem prometer resultado. Em `proposta_de_ajuste`, escreva para o time o que provavelmente precisa mudar.",
     "- \"nada\": cumprimento, agradecimento, conversa entre eles, assunto que não é do sistema. Deixe `resposta` vazia.",
     "",
-    "LIMITES: nunca fale de valores, contrato, prazos, parecer jurídico, nem cite nome, telefone ou dado de lead.",
+    "LIMITES: nunca fale de valores, contrato, prazos, parecer jurídico, nem cite nome, telefone ou dado de lead. Não prometa resultado nem prazo e não diga que algo foi alterado.",
     "",
     "FICHA DO CLIENTE:",
     ficha.trim(),
@@ -51,7 +51,9 @@ export function promptDoSuporte(ficha: string): string {
 export function textoParaOGrupo(c: Classificacao, mencoes: string[]): string | null {
   if (c.tipo === "nada") return null;
   if (c.tipo === "duvida") return c.resposta.trim() || null;
-  const aviso = c.resposta.trim().slice(0, 300) || RESPOSTA_DO_AJUSTE;
+  // O aviso da IA só passa se for curto e de uma linha; senão vai o texto padrão.
+  const r = c.resposta.trim();
+  const aviso = r && r.length <= 200 && !r.includes("\n") ? r : RESPOSTA_DO_AJUSTE;
   const marcas = mencoes.map((d) => `@${d}`).join(" ");
   return marcas ? `${aviso} ${marcas}` : aviso;
 }
