@@ -26,6 +26,7 @@ import { loadChannelRoutingSettings } from "@/lib/routing/channel-policies";
 import { configAssinatura } from "@/lib/messaging/assinatura";
 import { AssinaturaForm } from "./_assinatura-form";
 import { NotaDeVozForm } from "./_nota-de-voz-form";
+import { AudioDaEquipeForm } from "./_audio-da-equipe-form";
 import { ClienteQueVoltaForm } from "./_cliente-que-volta-form";
 import { configClienteQueVolta } from "@/lib/leads/cliente-que-volta-config";
 import { AjustePelaConversaForm } from "./_ajuste-pela-conversa-form";
@@ -35,6 +36,7 @@ import { PadroesDeRespostaForm, type AgenteDaTela } from "./_padroes-de-resposta
 import { AudioProntoForm } from "./_audio-pronto-form";
 import { configPadroesNoModeloMenor } from "@/lib/ai/padroes-de-resposta/config";
 import { notaDeVozNoFormatoWhatsapp } from "@/lib/messaging/media/nota-de-voz-config";
+import { naoTranscreverAudioDaEquipe } from "@/lib/messaging/media/audio-da-equipe-config";
 import { fraseDaFilaDaOrg } from "@/lib/escalacao/aviso-ao-lead";
 import { acaoDaIrritacao } from "@/lib/escalacao/irritacao";
 
@@ -130,6 +132,7 @@ export default async function AtendimentoSettingsPage() {
       <ChannelRoutingForm initial={channels} />
       <AssinaturaForm initial={assinaturaInicial} />
       <NotaDeVozForm inicial={notaDeVozNoFormatoWhatsapp(settings)} />
+      <AudioDaEquipeForm inicial={naoTranscreverAudioDaEquipe(settings)} />
       <ClienteQueVoltaForm inicial={configClienteQueVolta(settings)} />
       {/* PC-069: só o administrador da instalação liga; para os demais a chave nem aparece. */}
       {ehAdminDaInstalacao(user) ? <AjustePelaConversaForm inicial={configAjustePelaConversa(settings)} /> : null}

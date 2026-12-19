@@ -1284,6 +1284,9 @@ export const AUDIT_ACTIONS = [
   // PC-043: a chave "nota de voz no formato do WhatsApp" da organização
   // (Configurações › Atendimento). Metadata com o valor gravado.
   "settings.nota_de_voz_atualizada",
+  // A chave "não transcrever o áudio da equipe" (Configurações › Atendimento).
+  // Metadata com o valor gravado.
+  "settings.audio_da_equipe_atualizado",
   // PC-068: a chave "cliente que volta não abre card novo" (Configurações ›
   // Atendimento). Metadata com ligado e quantos motivos voltam à entrada.
   "settings.cliente_que_volta_atualizado",

@@ -17489,6 +17489,13 @@ export const DICIONARIO: Traducoes = {
   "Nota de voz no formato do WhatsApp": { es: "Nota de voz en el formato de WhatsApp" },
   "Formato da nota de voz salvo.": { es: "Formato de la nota de voz guardado." },
   "Salvar formato da nota de voz": { es: "Guardar formato de la nota de voz" },
+  "Não transcrever o áudio da equipe": { es: "No transcribir el audio del equipo" },
+  "Transcrição do áudio da equipe salva.": { es: "Transcripción del audio del equipo guardada." },
+  "Salvar transcrição do áudio da equipe": { es: "Guardar transcripción del audio del equipo" },
+  "Ligada, o áudio que a equipe manda ao cliente pelo celular do número conectado não vira texto. O áudio continua na conversa e toca normalmente; a IA só fica sabendo que a equipe mandou um áudio, sem saber o que foi dito. O áudio do cliente continua sendo transcrito sempre. Economiza a transcrição paga de cada áudio da equipe.":
+    {
+      es: "Activada, el audio que el equipo envía al cliente desde el celular del número conectado no se convierte en texto. El audio sigue en la conversación y se reproduce normalmente; la IA solo sabe que el equipo envió un audio, sin saber qué se dijo. El audio del cliente se sigue transcribiendo siempre. Ahorra la transcripción pagada de cada audio del equipo.",
+    },
   "Regra de quem volta a escrever salva.": { es: "Regla de quien vuelve a escribir guardada." },
   "Quem já tem história não volta para o começo do funil": {
     es: "Quien ya tiene historia no vuelve al comienzo del embudo",
