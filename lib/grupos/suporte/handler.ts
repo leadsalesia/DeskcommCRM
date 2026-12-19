@@ -7,7 +7,7 @@
  *     de qual cliente é o grupo; a ficha do cliente vem de `fichas[<nome da etapa>]`;
  *  2. sem card ou sem ficha: não fala (registra o motivo);
  *  3. pergunta à IA (ponto `grupo_suporte`) se é dúvida de uso, ajuste ou nada;
- *  4. agenda a resposta em `scheduled_messages` para daqui a 4–7 minutos (o cron de
+ *  4. agenda a resposta em `scheduled_messages` para daqui a 2–5 minutos (o cron de
  *     mensagens agendadas envia, nunca em dobro);
  *  5. ajuste: abre tarefa para o time com a mensagem e a proposta. Não mexe na IA de ninguém.
  *

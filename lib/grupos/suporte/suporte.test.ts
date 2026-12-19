@@ -23,7 +23,16 @@ describe("o que vai ao grupo", () => {
   it("dúvida responde o passo a passo", () => {
     expect(textoParaOGrupo({ tipo: "duvida", resposta: "Abra o Inbox.", proposta_de_ajuste: "" }, [])).toBe("Abra o Inbox.");
   });
-  it("ajuste avisa que o time está atuando e marca o time", () => {
+  it("ajuste usa o aviso natural da IA e marca o time", () => {
+    expect(
+      textoParaOGrupo({ tipo: "ajuste", resposta: "Vi aqui, já estamos olhando.", proposta_de_ajuste: "p" }, ["5531999990000"]),
+    ).toBe("Vi aqui, já estamos olhando. @5531999990000");
+  });
+  it("aviso longo ou de várias linhas cai no texto padrão", () => {
+    expect(textoParaOGrupo({ tipo: "ajuste", resposta: "x".repeat(201), proposta_de_ajuste: "" }, [])).toBe(RESPOSTA_DO_AJUSTE);
+    expect(textoParaOGrupo({ tipo: "ajuste", resposta: "linha 1\nlinha 2", proposta_de_ajuste: "" }, [])).toBe(RESPOSTA_DO_AJUSTE);
+  });
+  it("ajuste sem aviso da IA cai no texto padrão e marca o time", () => {
     expect(textoParaOGrupo({ tipo: "ajuste", resposta: "", proposta_de_ajuste: "p" }, ["5531999990000"])).toBe(
       `${RESPOSTA_DO_AJUSTE} @5531999990000`,
     );
@@ -31,10 +40,10 @@ describe("o que vai ao grupo", () => {
   it("nada não responde", () => {
     expect(textoParaOGrupo({ tipo: "nada", resposta: "x", proposta_de_ajuste: "" }, [])).toBeNull();
   });
-  it("espera fica entre 4 e 7 minutos", () => {
-    expect(esperaEmMs(0)).toBe(240_000);
-    expect(esperaEmMs(1)).toBeLessThanOrEqual(420_000);
-    expect(esperaEmMs(0.5)).toBe(330_000);
+  it("espera fica entre 2 e 5 minutos", () => {
+    expect(esperaEmMs(0)).toBe(120_000);
+    expect(esperaEmMs(1)).toBeLessThanOrEqual(300_000);
+    expect(esperaEmMs(0.5)).toBe(210_000);
   });
 });
 
