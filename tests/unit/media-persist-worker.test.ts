@@ -11,7 +11,12 @@ const messageRow = {
   media_mime: "image/jpeg",
   media_storage_path: null as string | null,
   metadata: { raw_type: "image" } as Record<string, unknown>,
+  type: "image" as string | null,
+  direction: "inbound" as string | null,
 };
+
+// Chave `transcrever_audio_dos_grupos` da organização (desligada de fábrica).
+const orgRow = { settings: {} as Record<string, unknown> };
 
 // Grupo nunca deriva (Task 8, controller A): a IA não serve grupos, e a
 // derivação (visão/transcrição paga) não pode ser pedida para eles.
@@ -48,7 +53,8 @@ vi.mock("@/lib/supabase/admin", () => ({
             }),
           };
         }
-        const linha = tabela === "channel_sessions" ? sessionRow : messageRow;
+        const linha =
+          tabela === "channel_sessions" ? sessionRow : tabela === "organizations" ? orgRow : messageRow;
         const resolvido = { maybeSingle: async () => ({ data: linha, error: null }) };
         return { eq: () => ({ ...resolvido, eq: () => resolvido }) };
       },
@@ -165,6 +171,43 @@ describe("persistMessageMedia", () => {
       "emit_event",
       expect.objectContaining({ p_event_type: "media.derive_requested" }),
     );
+  });
+
+  it("grupo com a chave ligada: áudio que chega de fora da equipe pede a transcrição", async () => {
+    conversationRow.is_group = true;
+    messageRow.type = "audio";
+    messageRow.metadata = { raw_type: "audio", group_sender: { phone: "5531988887777" } };
+    orgRow.settings = { transcrever_audio_dos_grupos: { ligado: true, ignorar_telefones: ["5531999990000"] } };
+    try {
+      const result = await persistMessageMedia(eventRow());
+      expect(result.status).toBe("ok");
+      expect(rpcMock).toHaveBeenCalledWith(
+        "emit_event",
+        expect.objectContaining({ p_event_type: "media.derive_requested", p_entity_id: "msg1" }),
+      );
+    } finally {
+      messageRow.type = "image";
+      messageRow.metadata = { raw_type: "image" };
+      orgRow.settings = {};
+    }
+  });
+
+  it("grupo com a chave ligada: áudio de telefone da equipe NÃO pede a transcrição", async () => {
+    conversationRow.is_group = true;
+    messageRow.type = "audio";
+    messageRow.metadata = { raw_type: "audio", group_sender: { phone: "5531999990000" } };
+    orgRow.settings = { transcrever_audio_dos_grupos: { ligado: true, ignorar_telefones: ["5531999990000"] } };
+    try {
+      await persistMessageMedia(eventRow());
+      expect(rpcMock).not.toHaveBeenCalledWith(
+        "emit_event",
+        expect.objectContaining({ p_event_type: "media.derive_requested" }),
+      );
+    } finally {
+      messageRow.type = "image";
+      messageRow.metadata = { raw_type: "image" };
+      orgRow.settings = {};
+    }
   });
 
   it("erro ao ler conversations.is_group: fecha FECHADO — NÃO pede derivação, avisa com organização/conversa/causa", async () => {

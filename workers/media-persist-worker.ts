@@ -10,6 +10,7 @@
  * "failed"` na própria mensagem antes do dead-letter (Onda 3 poderá
  * reprocessar).
  */
+import { deveTranscreverAudioDeGrupo, lerConfigAudioDosGrupos } from "@/lib/grupos/transcrever-audio";
 import type { EventRow, HandlerResult } from "@/lib/event-log/dispatcher";
 import {
   CHANNEL_SESSION_REF_COLUMNS,
@@ -41,6 +42,8 @@ interface MessageMediaRow {
   media_mime: string | null;
   media_storage_path: string | null;
   metadata: Record<string, unknown> | null;
+  type: string | null;
+  direction: string | null;
 }
 
 export async function persistMessageMedia(row: EventRow): Promise<HandlerResult> {
@@ -55,7 +58,7 @@ export async function persistMessageMedia(row: EventRow): Promise<HandlerResult>
     // Sem a coluna, o worker não tem como pedir o adapter e voltaria a
     // depender de uma função fixa de um canal só.
     .select(
-      "id, organization_id, conversation_id, channel_session_id, media_url, media_mime, media_storage_path, metadata",
+      "id, organization_id, conversation_id, channel_session_id, media_url, media_mime, media_storage_path, metadata, type, direction",
     )
     .eq("id", messageId)
     .eq("organization_id", row.organization_id)
@@ -218,7 +221,7 @@ export async function persistMessageMedia(row: EventRow): Promise<HandlerResult>
     return { consumer_key, status: "skipped", detail: "message_redacted" };
   }
 
-  // Grupo nunca é derivado: a IA não serve grupos, e derivar custaria visão/
+  // Grupo não é derivado (salvo a exceção ligada por organização, abaixo): a IA não serve grupos, e derivar custaria visão/
   // transcrição PAGA sem consumidor nenhum do outro lado — ninguém leria "o
   // agente não conseguiu ler o que o cliente mandou" numa conversa que a IA
   // nunca participa. A mídia FICA persistida (Storage, para quem abrir a
@@ -247,8 +250,14 @@ export async function persistMessageMedia(row: EventRow): Promise<HandlerResult>
     return { consumer_key, status: "ok" };
   }
   const isGroup = Boolean((conv as { is_group?: boolean | null } | null)?.is_group);
+  // Exceção ligada por organização (`transcrever_audio_dos_grupos`): só o ÁUDIO
+  // que CHEGA de quem não é da equipe — ver `lib/grupos/transcrever-audio.ts`.
+  const transcreverAudioDoGrupo =
+    isGroup &&
+    msg.type === "audio" &&
+    deveTranscreverAudioDeGrupo(await lerConfigAudioDosGrupos(admin, msg.organization_id), msg);
 
-  if (!isGroup) {
+  if (!isGroup || transcreverAudioDoGrupo) {
     // Dispara a derivação textual (Onda 3) — fire-and-forget, mesmo padrão do
     // resto do repo: falha de emit não reverte a persistência já concluída.
     const { error: emitErr } = await admin.rpc("emit_event" as never, {
