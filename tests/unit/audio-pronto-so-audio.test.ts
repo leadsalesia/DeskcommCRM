@@ -101,3 +101,21 @@ describe("PC-090 — só o áudio", () => {
     expect(envios[0]!.media).toBeUndefined();
   });
 });
+
+describe("PC-090 — o resto do sistema lê a nota de voz como bolha de texto", () => {
+  it("o texto que foi ao canal: a fala só no CRM não conta", async () => {
+    const { textoQueFoiAoCanal } = await import("@/lib/voz/legenda");
+    expect(textoQueFoiAoCanal({ type: "audio", body: "Oi Ana!", metadata: { legenda_so_no_crm: true } })).toBeNull();
+    expect(textoQueFoiAoCanal({ type: "text", body: "Oi Ana!", metadata: null })).toBe("Oi Ana!");
+    expect(textoQueFoiAoCanal({ type: "image", body: "foto", metadata: { legenda_so_no_crm: true } })).toBe("foto");
+  });
+
+  it("o reenvio do mesmo texto aceita a nota de voz marcada e recusa áudio comum", async () => {
+    const { eTextoSimples } = await import("@/lib/agent-engine/agent/reenvio-do-mesmo-texto");
+    const base = { seq: 1, status: "failed", msg_status: "failed", body: "Oi Ana!", template_name: null, media_url: null };
+    expect(eTextoSimples({ ...base, type: "audio", so_no_crm: true })).toBe(true);
+    expect(eTextoSimples({ ...base, type: "audio", so_no_crm: false })).toBe(false);
+    expect(eTextoSimples({ ...base, type: "text" })).toBe(true);
+  });
+});
+

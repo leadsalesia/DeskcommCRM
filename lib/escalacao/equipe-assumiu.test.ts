@@ -707,3 +707,51 @@ describe("PC-078 · eco do nosso envio feito por OUTRO número do mesmo aparelho
     expect(r.aplicado).toBe(true);
   });
 });
+
+describe("PC-090 · eco da nota de voz que guarda a fala só no CRM", () => {
+  const ID_DO_APARELHO = "3EB0C2961122077F31F117";
+  const WAMID_DO_ECO = "wamid.HBgTQlIuMTMxMzY5MDE0NzYwMTU2MxUUABEYFjNFQjBDMjk2MTEyMjA3N0YzMUYxMTcA";
+  const OUTRA = { id: "conv-qr", organization_id: ORG, contact_id: "contato-1", channel_session_id: "sessao-qr" };
+  const agora = () => new Date().toISOString();
+  const audioDaIa = (extra: Linha = {}): Linha => ({
+    organization_id: ORG, conversation_id: CONVERSA, direction: "outbound", sent_via: "ai", type: "audio",
+    body: "Boa tarde! Eu sou a Alice.", metadata: { legenda_so_no_crm: true }, status: "sending", created_at: agora(), ...extra,
+  });
+
+  it("o eco SEM texto do áudio ainda saindo (corpo só no CRM) é eco, não pessoa", async () => {
+    const b = banco({ mensagens: [audioDaIa()] });
+    const r = await equipeAssumiuRespondendo(b.admin, {
+      organizationId: ORG, conversationId: CONVERSA, origem: "celular", userId: null, texto: null,
+    });
+    expect(r).toMatchObject({ aplicado: false, motivo: "eco_proprio" });
+    expect(b.contato.force_human).toBe(false);
+  });
+
+  it("CONTROLE: sem a marca, mídia com legenda não conta como envio sem texto", async () => {
+    const b = banco({ mensagens: [audioDaIa({ metadata: {} })] });
+    const r = await equipeAssumiuRespondendo(b.admin, {
+      organizationId: ORG, conversationId: CONVERSA, origem: "celular", userId: null, texto: null,
+    });
+    expect(r.aplicado).toBe(true);
+  });
+
+  it("o eco pelo OUTRO número do aparelho (PC-078) também é reconhecido pelo id", async () => {
+    const b = banco({
+      outrasConversas: [OUTRA],
+      mensagens: [audioDaIa({ conversation_id: "conv-qr", status: "sent", external_id: ID_DO_APARELHO })],
+    });
+    const r = await equipeAssumiuRespondendo(b.admin, {
+      organizationId: ORG, conversationId: CONVERSA, origem: "celular", userId: null, texto: null, externalId: WAMID_DO_ECO,
+    });
+    expect(r).toMatchObject({ aplicado: false, motivo: "eco_proprio" });
+  });
+
+  it("CONTROLE: a fala escrita só no CRM não vale como texto de eco", async () => {
+    const b = banco({ mensagens: [audioDaIa()] });
+    const r = await equipeAssumiuRespondendo(b.admin, {
+      organizationId: ORG, conversationId: CONVERSA, origem: "celular", userId: null, texto: "Boa tarde! Eu sou a Alice.",
+    });
+    expect(r.aplicado).toBe(true);
+  });
+});
+

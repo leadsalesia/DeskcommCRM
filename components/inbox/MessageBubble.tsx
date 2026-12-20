@@ -18,6 +18,7 @@ import type { ReacaoNoBalao } from "@/lib/inbox/reacoes-no-fio";
 import { lerRemetenteDeGrupo, rotuloDoRemetente } from "@/lib/messaging/remetente-de-grupo";
 import { CitationButton } from "@/components/ai/CitationButton";
 import { MediaRenderer } from "@/components/inbox/media/MediaRenderer";
+import { legendaVaiAoCanal } from "@/lib/voz/legenda";
 import { MediaUnavailable } from "@/components/inbox/media/MediaUnavailable";
 import { ContactCard } from "@/components/inbox/media/ContactCard";
 import { LocationCard } from "@/components/inbox/media/LocationCard";
@@ -147,6 +148,8 @@ export function MessageBubble({
   // para tirar do ar.
   const apagada = Boolean(message.revoked_at);
   const ocultaNoCrm = Boolean(message.metadata?.crm_hidden_at);
+  // PC-090: o texto desta nota de voz não foi ao lead.
+  const soNoCrm = !legendaVaiAoCanal(message.type, message.metadata as Record<string, unknown> | null);
   const editada = Boolean(message.edited_at) && !apagada;
   const enviadaPeloAtendente = isOutbound && ["user", "crm"].includes(message.sent_via)
     && Boolean(message.external_id) && !apagada
@@ -453,7 +456,15 @@ export function MessageBubble({
             {localizacao && <LocationCard localizacao={localizacao} />}
 
             {message.body && !isContact && !localizacao && (
-              <p className="whitespace-pre-wrap wrap-anywhere leading-snug">{message.body}</p>
+              soNoCrm ? (
+                // PC-090: a nota de voz saiu sem texto; a fala fica escrita só aqui.
+                <div className="border-t border-current/20 pt-1">
+                  <p className="text-[10px] opacity-70">{t("Visível só aqui no CRM")}</p>
+                  <p className="whitespace-pre-wrap wrap-anywhere leading-snug">{message.body}</p>
+                </div>
+              ) : (
+                <p className="whitespace-pre-wrap wrap-anywhere leading-snug">{message.body}</p>
+              )
             )}
           </>
         )}

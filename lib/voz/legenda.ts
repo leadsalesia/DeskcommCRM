@@ -19,3 +19,16 @@ export function legendaVaiAoCanal(
 ): boolean {
   return !(tipo === "audio" && metadata?.[LEGENDA_SO_NO_CRM] === true);
 }
+
+/**
+ * O texto que o canal recebeu desta mensagem nossa. A nota de voz marcada
+ * guarda a fala no corpo, mas o lead não recebeu texto nenhum: para o canal,
+ * ela é mídia sem legenda (o eco dela volta sem texto).
+ */
+export function textoQueFoiAoCanal(m: {
+  type?: string | null;
+  body: string | null;
+  metadata?: Record<string, unknown> | null;
+}): string | null {
+  return legendaVaiAoCanal(m.type, m.metadata) ? m.body : null;
+}
