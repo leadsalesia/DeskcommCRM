@@ -24,6 +24,7 @@ import type {
 import { AgendaDeferredError } from '@/lib/agenda/protecao-followup';
 import { StaleServiceBoundaryError } from '@/lib/atendimento/fronteira';
 import { sinalizarDigitando } from '@/lib/messaging/presenca';
+import { bodyContainsDisclosure, loadDisclosureTemplate } from '../../guardrails/disclosure/template';
 import { logger } from '@/lib/logger';
 import { FUSO_PADRAO_DA_ABERTURA, bolhaPodeSerAbertura, fraseDaAbertura } from '@/lib/voz/abertura';
 import { configAudioPronto } from '@/lib/voz/config';
@@ -50,18 +51,26 @@ export class WahaChannelAdapter implements ChannelAdapter {
   }
 
   async send(input: ChannelSendInput): Promise<ChannelSendResult> {
+    let abertura: { frase: string; storagePath: string; mime: string } | null = null;
     try {
-      const abertura = await this.aberturaSoEmAudio(input);
-      if (abertura) return abertura;
+      abertura = await this.aberturaDaBolha(input);
     } catch (err) {
-      if (err instanceof AgendaDeferredError || err instanceof StaleServiceBoundaryError) throw err;
-      if (err instanceof CrmTransportError || err instanceof SendToolError) {
-        return { kind: 'unavailable', reason: err.name };
-      }
-      // Leitura que falhou antes de enviar: segue o caminho de sempre (texto).
+      // Leitura que falhou ANTES de enviar: segue o caminho de sempre (texto).
       logger.warn('abertura-em-audio: não deu para decidir, segue o caminho de sempre', {
         erro: err instanceof Error ? err.name : 'desconhecido',
       });
+    }
+    if (abertura) {
+      // Daqui em diante o áudio pode ter saído: erro NÃO cai no caminho do texto
+      // (senão o áudio do PC-084 poderia sair de novo, no seq 1001).
+      try {
+        return await this.enviarAbertura(input, abertura);
+      } catch (err) {
+        if (err instanceof CrmTransportError || err instanceof SendToolError) {
+          return { kind: 'unavailable', reason: err.name };
+        }
+        throw err;
+      }
     }
     await this.audioProntoAntes(input);
     try {
@@ -91,7 +100,8 @@ export class WahaChannelAdapter implements ChannelAdapter {
   }
 
   /**
-   * PC-090 — no primeiro contato de um lead novo, a 1ª bolha sai SÓ como a nota
+   * PC-090 — decide se a bolha vira a abertura gravada. No primeiro contato de
+   * um lead novo, a 1ª bolha sai SÓ como a nota
    * de voz da abertura gravada para a hora do dia, sem o texto (regra em
    * `lib/voz/abertura.ts`). Devolve `null` quando não se aplica — e então o
    * envio segue o caminho de sempre.
@@ -101,13 +111,16 @@ export class WahaChannelAdapter implements ChannelAdapter {
    * cai em `already_sent`. As mensagens que este job já mandou não contam como
    * "contato anterior" — senão o replay mandaria a abertura e depois o texto.
    */
-  private async aberturaSoEmAudio(input: ChannelSendInput): Promise<ChannelSendResult | null> {
+  private async aberturaDaBolha(
+    input: ChannelSendInput,
+  ): Promise<{ frase: string; storagePath: string; mime: string } | null> {
+    // O barato primeiro: a maioria das bolhas não é a 1ª de texto livre.
+    if (input.seq !== 1 || input.template || input.media || !input.leadId) return null;
     const { rows: jobs } = await this.db.query<{ kind: string }>(
       'select kind from job_queue where id = $1 and organization_id = $2',
       [input.jobId, input.tenantId],
     );
     if (!bolhaPodeSerAbertura(input, jobs[0]?.kind ?? '')) return null;
-    if (!input.leadId) return null;
 
     const { data: org } = await this.crmCfg.supabase
       .from('organizations')
@@ -122,14 +135,27 @@ export class WahaChannelAdapter implements ChannelAdapter {
     );
     if (!frase) return null;
 
-    // Lead novo: nada do escritório para ele antes, fora o que este job já mandou.
+    // O aviso de IA (gate de disclosure): a 1ª mensagem é onde ele mora. Se a
+    // organização tem o aviso e a frase gravada não o diz, a abertura não troca
+    // a bolha — sai o texto do modelo, com o aviso, como hoje.
+    const aviso = await loadDisclosureTemplate(this.db, input.tenantId);
+    if (aviso && !bodyContainsDisclosure(frase, aviso.body)) return null;
+
+    // Lead novo: nada do escritório para ele antes, fora o que este job já
+    // mandou — nem mensagem, nem recibo de diálogo da plataforma (que só fica
+    // no ledger, sem linha em messages).
     const { rows: antes } = await this.db.query<{ um: number }>(
-      `select 1 as um from messages m
-        where m.organization_id = $1 and m.contact_id = $2 and m.direction = 'outbound'
-          and not exists (
-            select 1 from send_ledger l
-             where l.organization_id = m.organization_id and l.job_id = $3 and l.crm_message_id = m.id)
-        limit 1`,
+      `select 1 as um where exists (
+          select 1 from messages m
+           where m.organization_id = $1 and m.contact_id = $2 and m.direction = 'outbound'
+             and not exists (
+               select 1 from send_ledger l
+                where l.organization_id = m.organization_id and l.job_id = $3
+                  and (l.crm_message_id = m.id or l.id = m.id)))
+        or exists (
+          select 1 from send_ledger l
+           where l.organization_id = $1 and l.contact_id = $2 and l.job_id <> $3
+             and l.status in ('accepted', 'queued'))`,
       [input.tenantId, input.leadId, input.jobId],
     );
     if (antes.length > 0) return null;
@@ -137,21 +163,42 @@ export class WahaChannelAdapter implements ChannelAdapter {
     const fala = await falaParaATurno(this.crmCfg.supabase, input.tenantId, frase);
     if (!fala) return null;
     const storagePath = await prepararNaConversa(this.crmCfg.supabase, input.tenantId, input.conversationId, fala);
+    return { frase, storagePath, mime: fala.mime };
+  }
+
+  private async enviarAbertura(
+    input: ChannelSendInput,
+    abertura: { frase: string; storagePath: string; mime: string },
+  ): Promise<ChannelSendResult> {
     const outcome = await sendTurnMessage(this.db, this.crmCfg, {
       ...input,
       body: '',
       template: undefined,
-      media: { storagePath, mime: fala.mime, type: 'audio' },
+      media: { storagePath: abertura.storagePath, mime: abertura.mime, type: 'audio' },
+    });
+    // Rastro de que a bolha do modelo foi trocada (sem texto: só job e seq).
+    logger.info('abertura-em-audio: 1ª bolha trocada pela abertura gravada', {
+      job: input.jobId,
+      seq: input.seq,
+      resultado: outcome.kind,
     });
 
     // O que foi dito fica como a transcrição do áudio: o histórico da IA lê o
-    // texto exato (e não "[audio]"), e a equipe vê a frase no balão.
+    // texto exato (e não "[audio]"), e a equipe vê a frase no balão. Falhar aqui
+    // não muda o que já foi enviado.
     if ((outcome.kind === 'sent' || outcome.kind === 'already_sent') && outcome.crmMessageId) {
-      await this.db.query(
-        `update messages set media_derived_text = $3, media_derived_status = 'ready'
-          where id = $1 and organization_id = $2 and direction = 'outbound' and media_derived_text is null`,
-        [outcome.crmMessageId, input.tenantId, frase],
-      );
+      try {
+        await this.db.query(
+          `update messages set media_derived_text = $3, media_derived_status = 'ready'
+            where id = $1 and organization_id = $2 and direction = 'outbound' and type = 'audio'
+              and media_derived_text is null`,
+          [outcome.crmMessageId, input.tenantId, abertura.frase],
+        );
+      } catch (err) {
+        logger.warn('abertura-em-audio: a transcrição do áudio não foi gravada', {
+          erro: err instanceof Error ? err.name : 'desconhecido',
+        });
+      }
     }
     switch (outcome.kind) {
       case 'sent':
