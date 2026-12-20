@@ -7,6 +7,11 @@
  * gravado, sai a fala gravada SEM o nome ("Prazer em falar com você! …"), e o
  * texto segue com o nome. Ausente = desligado.
  *
+ * `abertura` (PC-090): no PRIMEIRO contato de um lead novo (nenhuma mensagem do
+ * escritório para ele antes), a 1ª bolha da IA sai SÓ como a nota de voz da
+ * abertura gravada para a hora do dia (manhã, tarde, noite), sem o texto e seja
+ * qual for o texto que o modelo escreveu. Ausente ou `ligada: false` = como antes.
+ *
  * Ausente, inválida ou qualquer coisa que não seja `ligado: true` = DESLIGADA,
  * que é o comportamento de antes: o turno não procura fala gravada e manda só
  * o texto.
@@ -15,9 +20,22 @@
  */
 import { z } from "zod";
 
+/** Teto de uma frase da abertura: o mesmo de qualquer fala gravada. */
+const fraseDaAbertura = z.string().trim().min(1).max(600);
+
+export const aberturaSchema = z.strictObject({
+  ligada: z.boolean(),
+  manha: fraseDaAbertura,
+  tarde: fraseDaAbertura,
+  noite: fraseDaAbertura,
+});
+
+export type AberturaEmAudio = z.infer<typeof aberturaSchema>;
+
 export const audioProntoSchema = z.strictObject({
   ligado: z.boolean(),
   sem_nome: z.boolean().optional(),
+  abertura: aberturaSchema.optional(),
 });
 
 export type ConfigAudioPronto = z.infer<typeof audioProntoSchema>;

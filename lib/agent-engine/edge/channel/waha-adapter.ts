@@ -25,7 +25,10 @@ import { AgendaDeferredError } from '@/lib/agenda/protecao-followup';
 import { StaleServiceBoundaryError } from '@/lib/atendimento/fronteira';
 import { sinalizarDigitando } from '@/lib/messaging/presenca';
 import { logger } from '@/lib/logger';
+import { FUSO_PADRAO_DA_ABERTURA, bolhaPodeSerAbertura, fraseDaAbertura } from '@/lib/voz/abertura';
+import { configAudioPronto } from '@/lib/voz/config';
 import { JOBS_COM_AUDIO_PRONTO, audioAntesDaBolha } from '@/lib/voz/no-turno';
+import { falaParaATurno, prepararNaConversa } from '@/lib/voz/servidor';
 
 import { CrmTransportError, type CrmEdgeConfig } from '../crm/mcp-client';
 import { sendTurnMessage, SendToolError } from '../crm/send-message';
@@ -47,6 +50,19 @@ export class WahaChannelAdapter implements ChannelAdapter {
   }
 
   async send(input: ChannelSendInput): Promise<ChannelSendResult> {
+    try {
+      const abertura = await this.aberturaSoEmAudio(input);
+      if (abertura) return abertura;
+    } catch (err) {
+      if (err instanceof AgendaDeferredError || err instanceof StaleServiceBoundaryError) throw err;
+      if (err instanceof CrmTransportError || err instanceof SendToolError) {
+        return { kind: 'unavailable', reason: err.name };
+      }
+      // Leitura que falhou antes de enviar: segue o caminho de sempre (texto).
+      logger.warn('abertura-em-audio: não deu para decidir, segue o caminho de sempre', {
+        erro: err instanceof Error ? err.name : 'desconhecido',
+      });
+    }
     await this.audioProntoAntes(input);
     try {
       const outcome = await sendTurnMessage(this.db, this.crmCfg, input);
@@ -71,6 +87,83 @@ export class WahaChannelAdapter implements ChannelAdapter {
         return { kind: 'unavailable', reason: err.name };
       }
       throw err;
+    }
+  }
+
+  /**
+   * PC-090 — no primeiro contato de um lead novo, a 1ª bolha sai SÓ como a nota
+   * de voz da abertura gravada para a hora do dia, sem o texto (regra em
+   * `lib/voz/abertura.ts`). Devolve `null` quando não se aplica — e então o
+   * envio segue o caminho de sempre.
+   *
+   * O áudio vai com o MESMO `seq` da bolha: o ledger conta a bolha como
+   * mandada, a nova tentativa (PC-083) não a repete e o replay do mesmo job
+   * cai em `already_sent`. As mensagens que este job já mandou não contam como
+   * "contato anterior" — senão o replay mandaria a abertura e depois o texto.
+   */
+  private async aberturaSoEmAudio(input: ChannelSendInput): Promise<ChannelSendResult | null> {
+    const { rows: jobs } = await this.db.query<{ kind: string }>(
+      'select kind from job_queue where id = $1 and organization_id = $2',
+      [input.jobId, input.tenantId],
+    );
+    if (!bolhaPodeSerAbertura(input, jobs[0]?.kind ?? '')) return null;
+    if (!input.leadId) return null;
+
+    const { data: org } = await this.crmCfg.supabase
+      .from('organizations')
+      .select('settings, timezone')
+      .eq('id', input.tenantId)
+      .maybeSingle();
+    const linha = org as { settings?: unknown; timezone?: string | null } | null;
+    const frase = fraseDaAbertura(
+      configAudioPronto(linha?.settings),
+      new Date(),
+      linha?.timezone || FUSO_PADRAO_DA_ABERTURA,
+    );
+    if (!frase) return null;
+
+    // Lead novo: nada do escritório para ele antes, fora o que este job já mandou.
+    const { rows: antes } = await this.db.query<{ um: number }>(
+      `select 1 as um from messages m
+        where m.organization_id = $1 and m.contact_id = $2 and m.direction = 'outbound'
+          and not exists (
+            select 1 from send_ledger l
+             where l.organization_id = m.organization_id and l.job_id = $3 and l.crm_message_id = m.id)
+        limit 1`,
+      [input.tenantId, input.leadId, input.jobId],
+    );
+    if (antes.length > 0) return null;
+
+    const fala = await falaParaATurno(this.crmCfg.supabase, input.tenantId, frase);
+    if (!fala) return null;
+    const storagePath = await prepararNaConversa(this.crmCfg.supabase, input.tenantId, input.conversationId, fala);
+    const outcome = await sendTurnMessage(this.db, this.crmCfg, {
+      ...input,
+      body: '',
+      template: undefined,
+      media: { storagePath, mime: fala.mime, type: 'audio' },
+    });
+
+    // O que foi dito fica como a transcrição do áudio: o histórico da IA lê o
+    // texto exato (e não "[audio]"), e a equipe vê a frase no balão.
+    if ((outcome.kind === 'sent' || outcome.kind === 'already_sent') && outcome.crmMessageId) {
+      await this.db.query(
+        `update messages set media_derived_text = $3, media_derived_status = 'ready'
+          where id = $1 and organization_id = $2 and direction = 'outbound' and media_derived_text is null`,
+        [outcome.crmMessageId, input.tenantId, frase],
+      );
+    }
+    switch (outcome.kind) {
+      case 'sent':
+        return { kind: 'sent', idempotencyKey: outcome.idempotencyKey, messageId: outcome.crmMessageId };
+      case 'already_sent':
+        return { kind: 'already_sent', idempotencyKey: outcome.idempotencyKey, messageId: outcome.crmMessageId };
+      case 'queued':
+        return { kind: 'queued', idempotencyKey: outcome.idempotencyKey, messageId: outcome.crmMessageId };
+      case 'blocked':
+        return { kind: 'blocked', idempotencyKey: outcome.idempotencyKey };
+      case 'failed':
+        return { kind: 'failed', idempotencyKey: outcome.idempotencyKey, messageId: outcome.crmMessageId };
     }
   }
 
