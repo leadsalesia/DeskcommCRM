@@ -55,6 +55,9 @@ export class WahaChannelAdapter implements ChannelAdapter {
     try {
       abertura = await this.aberturaDaBolha(input);
     } catch (err) {
+      // A decisão só lê (nada aqui envia). Se um dia passar a enviar, estas
+      // duas não podem ser engolidas.
+      if (err instanceof AgendaDeferredError || err instanceof StaleServiceBoundaryError) throw err;
       // Leitura que falhou ANTES de enviar: segue o caminho de sempre (texto).
       logger.warn('abertura-em-audio: não deu para decidir, segue o caminho de sempre', {
         erro: err instanceof Error ? err.name : 'desconhecido',
@@ -170,17 +173,17 @@ export class WahaChannelAdapter implements ChannelAdapter {
     input: ChannelSendInput,
     abertura: { frase: string; storagePath: string; mime: string },
   ): Promise<ChannelSendResult> {
+    // Rastro de que a bolha do modelo foi trocada (sem texto: só job e seq),
+    // ANTES do envio: se o envio lançar, o rastro fica do mesmo jeito.
+    logger.info('abertura-em-audio: 1ª bolha trocada pela abertura gravada', {
+      job: input.jobId,
+      seq: input.seq,
+    });
     const outcome = await sendTurnMessage(this.db, this.crmCfg, {
       ...input,
       body: '',
       template: undefined,
       media: { storagePath: abertura.storagePath, mime: abertura.mime, type: 'audio' },
-    });
-    // Rastro de que a bolha do modelo foi trocada (sem texto: só job e seq).
-    logger.info('abertura-em-audio: 1ª bolha trocada pela abertura gravada', {
-      job: input.jobId,
-      seq: input.seq,
-      resultado: outcome.kind,
     });
 
     // O que foi dito fica como a transcrição do áudio: o histórico da IA lê o
