@@ -24,8 +24,12 @@ import type {
 import { AgendaDeferredError } from '@/lib/agenda/protecao-followup';
 import { StaleServiceBoundaryError } from '@/lib/atendimento/fronteira';
 import { sinalizarDigitando } from '@/lib/messaging/presenca';
+import { bodyContainsDisclosure, loadDisclosureTemplate } from '../../guardrails/disclosure/template';
 import { logger } from '@/lib/logger';
+import { FUSO_PADRAO_DA_ABERTURA, bolhaPodeSerAbertura, fraseDaAbertura } from '@/lib/voz/abertura';
+import { configAudioPronto } from '@/lib/voz/config';
 import { JOBS_COM_AUDIO_PRONTO, audioAntesDaBolha, type AudioDaBolha } from '@/lib/voz/no-turno';
+import { falaParaATurno } from '@/lib/voz/servidor';
 
 import { CrmTransportError, type CrmEdgeConfig } from '../crm/mcp-client';
 import { sendTurnMessage, SendToolError } from '../crm/send-message';
@@ -46,7 +50,8 @@ export class WahaChannelAdapter implements ChannelAdapter {
     this.crmCfg = crmCfg;
   }
 
-  async send(input: ChannelSendInput): Promise<ChannelSendResult> {
+  async send(entrada: ChannelSendInput): Promise<ChannelSendResult> {
+    const input = await this.comAberturaGarantida(entrada);
     const audio = await this.audioPronto(input);
     if (audio?.soAudio) {
       // PC-090: a própria bolha vira a nota de voz (mesmo seq, mesmo corpo). O
@@ -64,6 +69,81 @@ export class WahaChannelAdapter implements ChannelAdapter {
       await this.audioAntes(input, audio);
     }
     return this.enviar(input);
+  }
+
+  /**
+   * PC-091 — a abertura garantida. No primeiro contato de um lead novo, o texto
+   * da 1ª bolha vira a frase da abertura da hora (a que tem fala gravada), seja
+   * qual for o texto do modelo; daí em diante a bolha segue o áudio pronto (com
+   * `so_audio`, sai só a nota de voz). Regra em `lib/voz/abertura.ts`.
+   *
+   * Só LÊ: nada aqui envia. Qualquer falha devolve a bolha como veio.
+   * As mensagens que este job já mandou não contam como "contato anterior":
+   * no replay o corpo é trocado de novo, igual, e o ledger dá `already_sent`.
+   */
+  private async comAberturaGarantida(input: ChannelSendInput): Promise<ChannelSendInput> {
+    // O barato primeiro: a maioria das bolhas não é a 1ª de texto livre.
+    if (input.seq !== 1 || input.template || input.media || !input.leadId) return input;
+    try {
+      const { rows: jobs } = await this.db.query<{ kind: string }>(
+        'select kind from job_queue where id = $1 and organization_id = $2',
+        [input.jobId, input.tenantId],
+      );
+      if (!bolhaPodeSerAbertura(input, jobs[0]?.kind ?? '')) return input;
+
+      const { data: org } = await this.crmCfg.supabase
+        .from('organizations')
+        .select('settings, timezone')
+        .eq('id', input.tenantId)
+        .maybeSingle();
+      const linha = org as { settings?: unknown; timezone?: string | null } | null;
+      const frase = fraseDaAbertura(
+        configAudioPronto(linha?.settings),
+        new Date(),
+        linha?.timezone || FUSO_PADRAO_DA_ABERTURA,
+      );
+      if (!frase || frase.trim() === input.body.trim()) return input;
+
+      // O aviso de IA (gate de disclosure) mora na 1ª mensagem. Organização com
+      // aviso e frase que não o diz: a bolha fica como veio (com o aviso).
+      const aviso = await loadDisclosureTemplate(this.db, input.tenantId);
+      if (aviso && !bodyContainsDisclosure(frase, aviso.body)) return input;
+
+      // Lead novo: nada do escritório para ele antes, fora o que este job já
+      // mandou — nem mensagem, nem recibo de diálogo da plataforma (que só fica
+      // no ledger, sem linha em messages).
+      const { rows: antes } = await this.db.query<{ um: number }>(
+        `select 1 as um where exists (
+            select 1 from messages m
+             where m.organization_id = $1 and m.contact_id = $2 and m.direction = 'outbound'
+               and not exists (
+                 select 1 from send_ledger l
+                  where l.organization_id = m.organization_id and l.job_id = $3
+                    and (l.crm_message_id = m.id or l.id = m.id)))
+          or exists (
+            select 1 from send_ledger l
+             where l.organization_id = $1 and l.contact_id = $2 and l.job_id <> $3
+               and l.status in ('accepted', 'queued'))`,
+        [input.tenantId, input.leadId, input.jobId],
+      );
+      if (antes.length > 0) return input;
+
+      // Só troca o texto quando a frase tem fala gravada e ativa: sem áudio,
+      // fica o texto do modelo (que conversa com o que o lead escreveu).
+      if (!(await falaParaATurno(this.crmCfg.supabase, input.tenantId, frase))) return input;
+
+      // Rastro da troca, sem texto: só job e seq.
+      logger.info('abertura-garantida: 1ª bolha trocada pela abertura da hora', {
+        job: input.jobId,
+        seq: input.seq,
+      });
+      return { ...input, body: frase };
+    } catch (err) {
+      logger.warn('abertura-garantida: não deu para decidir, segue a bolha como veio', {
+        erro: err instanceof Error ? err.name : 'desconhecido',
+      });
+      return input;
+    }
   }
 
   private async enviar(input: Parameters<typeof sendTurnMessage>[2]): Promise<ChannelSendResult> {
