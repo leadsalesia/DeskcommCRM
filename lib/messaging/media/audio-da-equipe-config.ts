@@ -6,10 +6,10 @@
  * DESLIGADA, que é o comportamento de antes: todo áudio que chega ao Storage
  * vira texto, inclusive o que a equipe manda ao cliente pelo celular do número.
  *
- * Alcance: só o áudio que o canal devolve ao CRM como mensagem de SAÍDA (eco
- * do celular no WAHA, eco da Meta, `outgoing` da Zernio). Na ferramenta de
- * atendimento externa (ChatGuru) o CRM só recebe o que o cliente escreve, então
- * lá a chave não tem o que economizar.
+ * Alcance: só o áudio que o canal devolve ao CRM como mensagem de SAÍDA (o eco
+ * do que a equipe mandou pelo celular do número, em qualquer canal que faça esse
+ * eco). Quando o atendimento roda numa ferramenta externa, o CRM só recebe o que
+ * o cliente escreve, então lá a chave não tem o que economizar.
  *
  * Ligada, o `media-derive-worker` pula a transcrição do áudio que SAIU do
  * escritório (`direction = 'outbound'`) e marca `skipped`. O arquivo fica no
