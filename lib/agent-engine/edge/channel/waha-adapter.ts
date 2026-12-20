@@ -83,7 +83,7 @@ export class WahaChannelAdapter implements ChannelAdapter {
    */
   private async comAberturaGarantida(input: ChannelSendInput): Promise<ChannelSendInput> {
     // O barato primeiro: a maioria das bolhas não é a 1ª de texto livre.
-    if (input.seq !== 1 || input.template || input.media || !input.leadId) return input;
+    if (!input.bolhaDoModelo || input.seq !== 1 || input.template || input.media || !input.leadId) return input;
     try {
       const { rows: jobs } = await this.db.query<{ kind: string }>(
         'select kind from job_queue where id = $1 and organization_id = $2',

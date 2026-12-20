@@ -4522,6 +4522,8 @@ async function executarTurnoDoAgente(
                   conversationId: input.conversationId,
                   body: corpo,
                   ...(media ? { media } : {}),
+                  // PC-091: só esta bolha (a do modelo) pode virar a abertura garantida.
+                  bolhaDoModelo: true,
                 });
               };
               // Cada foto é uma mensagem física: só vão as que cabem no que resta do teto

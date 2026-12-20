@@ -51,6 +51,12 @@ export interface ChannelSendInput {
   media?:
     | { storagePath: string; mime: string; type?: 'image' | 'audio' }
     | { url: string; mime: string; type: 'image' | 'document' | 'audio' };
+  /**
+   * PC-091 — `true` só na bolha de texto que o MODELO escreveu no turno de
+   * atendimento. Frase segura, pergunta do roteiro, aviso e diálogo não levam a
+   * marca, e por isso nunca são trocados pela abertura garantida.
+   */
+  bolhaDoModelo?: true;
 }
 
 /**
