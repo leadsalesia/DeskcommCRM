@@ -31,6 +31,7 @@ export type { SendOutcome, SendLedgerStatus } from './send-ledger';
 import { ApiError } from '@/lib/api/types';
 import { sendMessageHandler } from '@/app/api/v1/messages/_handler';
 import type { Message } from '@/lib/types/messaging';
+import { LEGENDA_SO_NO_CRM } from '@/lib/voz/legenda';
 
 import type { Queryable } from '../../queue/queue';
 import { cancelJob, rescheduleJob, type JobRow } from '../../queue/queue';
@@ -71,7 +72,13 @@ export interface SendMessageInput {
    * (#2734), que o operador aponta direto e o handler confere antes de buscar.
    */
   media?:
-    | { storagePath: string; mime: string; type?: 'image' | 'audio' }
+    | {
+        storagePath: string;
+        mime: string;
+        type?: 'image' | 'audio';
+        /** PC-090: o `body` fica só no CRM — a nota de voz sai sem legenda. */
+        legendaSoNoCrm?: boolean;
+      }
     | { url: string; mime: string; type: 'image' | 'document' | 'audio' };
 }
 
@@ -112,7 +119,12 @@ export function corpoDoEnvio(
         : { type: 'text' as const }),
     // Foto sem legenda vai sem `body`: o schema do envio pede corpo não vazio.
     ...(input.body !== '' || !input.media ? { body: input.body } : {}),
-    metadata: { idempotency_key: idempotencyKey },
+    metadata: {
+      idempotency_key: idempotencyKey,
+      ...(input.media && 'storagePath' in input.media && input.media.legendaSoNoCrm
+        ? { [LEGENDA_SO_NO_CRM]: true }
+        : {}),
+    },
   };
 }
 

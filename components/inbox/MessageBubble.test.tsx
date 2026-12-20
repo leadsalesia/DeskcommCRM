@@ -155,6 +155,17 @@ describe("MessageBubble — ações sobre mensagem própria", () => {
     expect(screen.queryByText("texto do cliente")).not.toBeInTheDocument();
   });
 
+  it("PC-090: a nota de voz que saiu sem texto mostra a fala como visível só no CRM", () => {
+    const { rerender } = render(<MessageBubble message={msg({
+      type: "audio", body: "Boa tarde! Eu sou a Alice.", metadata: { legenda_so_no_crm: true },
+    })} />);
+    expect(screen.getByText("Boa tarde! Eu sou a Alice.")).toBeInTheDocument();
+    expect(screen.getByText("Visível só aqui no CRM")).toBeInTheDocument();
+    // Texto comum (sem a marca) não ganha o aviso.
+    rerender(<MessageBubble message={msg({ body: "Boa tarde!" })} />);
+    expect(screen.queryByText("Visível só aqui no CRM")).not.toBeInTheDocument();
+  });
+
   it("põe o menu dentro da bolha sem ocupar uma coluna ao lado", () => {
     const { container } = render(<MessageBubble message={msg({ external_id: "ABC" })} onApagar={vi.fn(async () => undefined)} />);
     const bolha = screen.getByTestId("message-bubble");

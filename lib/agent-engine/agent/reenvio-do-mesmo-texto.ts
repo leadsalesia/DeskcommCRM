@@ -49,6 +49,8 @@ interface LinhaDoLivro {
   type: string | null;
   template_name: string | null;
   media_url: string | null;
+  /** PC-090: nota de voz do áudio pronto que guarda a fala só no CRM. */
+  so_no_crm?: boolean;
 }
 
 export interface ReenvioInput {
@@ -76,7 +78,9 @@ const JA_SAIU = new Set(['sent', 'delivered', 'read']);
 /** Só texto simples se repete sozinho: modelo e mídia têm regras próprias de envio. */
 export function eTextoSimples(l: LinhaDoLivro): l is LinhaDoLivro & { body: string } {
   return (
-    (l.type === null || l.type === 'text') &&
+    // PC-090: a nota de voz que saiu NO LUGAR do texto é a mesma bolha de texto —
+    // o reenvio manda o corpo, e o canal decide de novo entre áudio e texto.
+    (l.type === null || l.type === 'text' || (l.type === 'audio' && l.so_no_crm === true)) &&
     l.template_name === null &&
     l.media_url === null &&
     typeof l.body === 'string' &&
@@ -92,14 +96,15 @@ export async function reenviarOMesmoTexto(
   const { rows } = await db.query<LinhaDoLivro & { lead_escreveu_depois: boolean }>(
     `with livro as (
        select l.seq, l.status, l.created_at, m.status as msg_status, m.body, m.type,
-              m.template_name, m.media_url
+              m.template_name, m.media_url,
+              coalesce(m.metadata->>'legenda_so_no_crm', '') = 'true' as so_no_crm
          from send_ledger l
          left join messages m
            on m.organization_id = l.organization_id and m.id = l.crm_message_id
         where l.organization_id = $1 and l.job_id = $2
      )
      select livro.seq, livro.status, livro.msg_status, livro.body, livro.type,
-            livro.template_name, livro.media_url,
+            livro.template_name, livro.media_url, livro.so_no_crm,
             exists (
               select 1 from messages i
                where i.organization_id = $1 and i.conversation_id = $3

@@ -315,6 +315,8 @@ export async function getLeadContext(
                from messages
                where organization_id = $1 and conversation_id = $2
                  and direction in ('inbound', 'outbound')
+                 -- PC-090: a nota de voz que falhou e virou texto não conta duas vezes.
+                 and not (status = 'failed' and coalesce(metadata->>'legenda_so_no_crm', '') = 'true')
                  and exists(select 1 from conversations c where c.organization_id=$1 and c.id=$2
                    and ((messages.direction='inbound' and messages.service_revision=c.service_revision
                      and messages.demanda_id is not distinct from c.current_demanda_id)

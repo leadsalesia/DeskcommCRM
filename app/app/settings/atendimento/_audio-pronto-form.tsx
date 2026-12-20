@@ -20,7 +20,26 @@ import type { AudioProntoDaTela, VozDaTela } from "@/lib/voz/servidor";
 interface Estado {
   ligado: boolean;
   sem_nome?: boolean;
+  so_audio?: boolean;
+  abertura?: Abertura;
   voz: VozDaTela;
+}
+
+interface Abertura {
+  ligada: boolean;
+  manha: string;
+  tarde: string;
+  noite: string;
+}
+
+const PERIODOS = ["manha", "tarde", "noite"] as const;
+
+const ABERTURA_VAZIA: Abertura = { ligada: false, manha: "", tarde: "", noite: "" };
+
+/** A frase tem fala gravada e ativa? Mesma régua do turno: espaço e maiúscula não contam. */
+function temFalaAtiva(falas: AudioProntoDaTela[], frase: string): boolean {
+  const n = (x: string) => x.normalize("NFC").replace(/\s+/g, " ").trim().toLocaleLowerCase("pt-BR");
+  return frase.trim() !== "" && falas.some((f) => f.ativo && n(f.texto) === n(frase));
 }
 
 /** 0 a 1 no banco; a tela mostra 0 a 100. Vazio = padrão da voz. */
@@ -57,6 +76,8 @@ export function AudioProntoForm() {
   const [ajustes, setAjustes] = useState({ estabilidade: "", similaridade: "", estilo: "", idioma: "" });
   const [textoDoArquivo, setTextoDoArquivo] = useState("");
   const [arquivo, setArquivo] = useState<File | null>(null);
+  const [abertura, setAbertura] = useState<Abertura>(ABERTURA_VAZIA);
+  const rotulosDoPeriodo = { manha: t("Manhã (até 11h59)"), tarde: t("Tarde (até 17h59)"), noite: t("Noite") };
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
@@ -68,6 +89,7 @@ export function AudioProntoForm() {
       .then(([cfg, lista]) => {
         if (!vivo) return;
         setEstado(cfg.data);
+        setAbertura(cfg.data.abertura ?? ABERTURA_VAZIA);
         setAjustes({
           estabilidade: emPorcento(cfg.data.voz.estabilidade),
           similaridade: emPorcento(cfg.data.voz.similaridade),
@@ -89,6 +111,7 @@ export function AudioProntoForm() {
       try {
         const { data } = await apiClient.patch<{ data: Estado }>("/api/v1/settings/audio-pronto", corpo);
         setEstado(data);
+        setAbertura(data.abertura ?? ABERTURA_VAZIA);
         setChave("");
         toast.success(sucesso);
       } catch (e) {
@@ -448,6 +471,71 @@ export function AudioProntoForm() {
           />
           {t("Quando o nome do lead não estiver gravado, mandar o áudio da mesma frase sem o nome")}
         </label>
+      </section>
+
+      <section className="flex items-center gap-3">
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={estado.so_audio === true}
+            disabled={isPending}
+            onChange={(e) =>
+              gravarConta(
+                { so_audio: e.target.checked },
+                e.target.checked ? t("Só o áudio ligado.") : t("Só o áudio desligado."),
+              )
+            }
+          />
+          {t("Mandar só o áudio, sem o texto (o texto fica só aqui no CRM)")}
+        </label>
+      </section>
+      <section className="flex flex-col gap-2">
+        <h3 className="text-sm font-medium">{t("Abertura garantida no primeiro contato")}</h3>
+        <p className="text-muted-foreground text-sm">
+          {t(
+            "Para o lead novo, a primeira resposta da IA vira a abertura da hora, a frase gravada, seja qual for o texto que a IA escreveu. Com \"só o áudio\" ligado, o lead recebe só a nota de voz. Grave as três frases antes de ligar.",
+          )}
+        </p>
+        {PERIODOS.map((campo) => (
+          <label key={campo} className="flex flex-col gap-1 text-sm">
+            <span>{rotulosDoPeriodo[campo]}</span>
+            <input
+              className="rounded-md border px-2 py-1"
+              value={abertura[campo]}
+              disabled={isPending}
+              onChange={(e) => setAbertura({ ...abertura, [campo]: e.target.value })}
+            />
+            {abertura[campo].trim() !== "" && !temFalaAtiva(falas, abertura[campo]) ? (
+              <span className="text-destructive text-xs">{t("Esta frase ainda não tem áudio gravado e ativo.")}</span>
+            ) : null}
+          </label>
+        ))}
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={abertura.ligada}
+            disabled={isPending}
+            onChange={(e) => setAbertura({ ...abertura, ligada: e.target.checked })}
+          />
+          {t("Ligar a abertura garantida")}
+        </label>
+        <div>
+          <Button
+            type="button"
+            size="sm"
+            disabled={
+              isPending ||
+              !abertura.manha.trim() ||
+              !abertura.tarde.trim() ||
+              !abertura.noite.trim() ||
+              (abertura.ligada &&
+                ![abertura.manha, abertura.tarde, abertura.noite].every((f) => temFalaAtiva(falas, f)))
+            }
+            onClick={() => gravarConta({ abertura }, t("Abertura salva."))}
+          >
+            {t("Salvar a abertura")}
+          </Button>
+        </div>
       </section>
     </Card>
   );

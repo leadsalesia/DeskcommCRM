@@ -22,7 +22,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { configAudioPronto } from "@/lib/voz/config";
+import { aberturaSchema, configAudioPronto } from "@/lib/voz/config";
 import { conferirChave, ErroDaElevenLabs } from "@/lib/voz/elevenlabs";
 import { gravarVoz, lerVozDaTela } from "@/lib/voz/servidor";
 
@@ -44,6 +44,10 @@ const pedidoSchema = z.strictObject({
   idioma: z.string().regex(/^[a-z]{2}$/).nullable().optional(),
   efeito_celular: z.boolean().optional(),
   sem_nome: z.boolean().optional(),
+  // PC-090: a nota de voz no lugar do texto (o texto fica só no CRM).
+  so_audio: z.boolean().optional(),
+  // PC-091: a abertura garantida no primeiro contato (as 3 frases e a chave).
+  abertura: aberturaSchema.optional(),
 });
 
 async function lerSettings(orgId: string): Promise<{ ok: true; settings: Record<string, unknown> } | { ok: false; mensagem: string }> {
@@ -128,11 +132,20 @@ export async function PATCH(req: NextRequest): Promise<Response> {
   const lido = await lerSettings(orgId);
   if (!lido.ok) return fail("internal_error", lido.mensagem, 500, { requestId });
   const antes = configAudioPronto(lido.settings);
+  // Parte do que já estava gravado: gravar um campo nunca apaga o outro.
   const depois = {
+    ...antes,
     ligado: p.ligado ?? antes.ligado,
     sem_nome: p.sem_nome ?? antes.sem_nome === true,
+    so_audio: p.so_audio ?? antes.so_audio === true,
+    ...(p.abertura !== undefined ? { abertura: p.abertura } : {}),
   };
-  if (depois.ligado !== antes.ligado || depois.sem_nome !== (antes.sem_nome === true)) {
+  if (
+    depois.ligado !== antes.ligado ||
+    depois.sem_nome !== (antes.sem_nome === true) ||
+    depois.so_audio !== (antes.so_audio === true) ||
+    JSON.stringify(depois.abertura ?? null) !== JSON.stringify(antes.abertura ?? null)
+  ) {
     // Cliente admin: a RLS de `organizations` só deixa platform admin escrever.
     const { error } = await admin
       .from("organizations")
@@ -153,6 +166,9 @@ export async function PATCH(req: NextRequest): Promise<Response> {
       ligado_de: antes.ligado,
       ligado_para: depois.ligado,
       sem_nome_para: depois.sem_nome,
+      so_audio_para: depois.so_audio,
+      // Só a chave da abertura; as frases ficam no settings, não no log.
+      abertura_ligada_para: depois.abertura?.ligada ?? false,
       trocou_chave: p.chave !== undefined,
       voice_id: p.voice_id ?? null,
       model_id: p.model_id ?? null,

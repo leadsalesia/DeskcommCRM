@@ -83,6 +83,7 @@ import {
 } from "@/lib/messaging/textos-automaticos";
 import { logger } from "@/lib/logger";
 import { nomesDosAtendentes } from "@/lib/users/nome-do-atendente";
+import { textoQueFoiAoCanal } from "@/lib/voz/legenda";
 
 export {
   MOTIVO_EQUIPE_RESPONDEU_PELO_CRM,
@@ -128,6 +129,9 @@ export function esquecerTextosAutomaticos(): void {
 
 // ─── O eco do NOSSO envio que chegou antes do id ────────────────────────────
 
+/** Um envio nosso como a busca do eco o lê (o texto que foi ao canal sai daqui). */
+type EnvioNosso = { body: string | null; type: string | null; metadata: Record<string, unknown> | null };
+
 /** Janela em que um envio do CRM ainda pode ter o eco chegando antes do id gravado. */
 const JANELA_DO_ECO_MS = 3 * 60 * 1000;
 
@@ -148,7 +152,7 @@ async function ehEcoDeEnvioNoAr(
   try {
     const { data } = await admin
       .from("messages")
-      .select("body, status")
+      .select("body, status, type, metadata")
       .eq("organization_id", e.organizationId)
       .eq("conversation_id", e.conversationId)
       .eq("direction", "outbound")
@@ -156,10 +160,11 @@ async function ehEcoDeEnvioNoAr(
       .gte("created_at", new Date(Date.now() - JANELA_DO_ECO_MS).toISOString())
       .limit(20);
     const texto = normalizarTexto(e.texto);
-    const naMesma = ((data ?? []) as Array<{ body: string | null; status: string | null }>).some((m) =>
+    // PC-090: a nota de voz que guarda a fala só no CRM saiu SEM texto ao canal.
+    const naMesma = ((data ?? []) as Array<EnvioNosso & { status: string | null }>).some((m) =>
       texto !== ""
-        ? normalizarTexto(m.body) === texto
-        : normalizarTexto(m.body) === "" && (m.status === "sending" || m.status === "queued"),
+        ? normalizarTexto(textoQueFoiAoCanal(m)) === texto
+        : normalizarTexto(textoQueFoiAoCanal(m)) === "" && (m.status === "sending" || m.status === "queued"),
     );
     if (naMesma) return true;
     return await ehEcoDeEnvioPorOutroNumero(admin, e, texto);
@@ -208,16 +213,16 @@ async function ehEcoDeEnvioPorOutroNumero(
   if (ids.length === 0) return false;
   const { data: envios } = await admin
     .from("messages")
-    .select("body, external_id")
+    .select("body, external_id, type, metadata")
     .eq("organization_id", e.organizationId)
     .in("conversation_id", ids)
     .eq("direction", "outbound")
     .neq("sent_via", "external_device")
     .gte("created_at", new Date(Date.now() - JANELA_DO_ECO_MS).toISOString())
     .limit(20);
-  const lista = (envios ?? []) as Array<{ body: string | null; external_id: string | null }>;
-  if (texto !== "") return lista.some((m) => normalizarTexto(m.body) === texto);
-  const semTexto = lista.filter((m) => normalizarTexto(m.body) === "");
+  const lista = (envios ?? []) as Array<EnvioNosso & { external_id: string | null }>;
+  if (texto !== "") return lista.some((m) => normalizarTexto(textoQueFoiAoCanal(m)) === texto);
+  const semTexto = lista.filter((m) => normalizarTexto(textoQueFoiAoCanal(m)) === "");
   if (semTexto.length === 0) return false;
   const doEco = idLegivelDoEco(e.externalId ?? null);
   // Sem id do eco não há como provar: conta como pessoa (calar a IA a mais é o lado seguro).

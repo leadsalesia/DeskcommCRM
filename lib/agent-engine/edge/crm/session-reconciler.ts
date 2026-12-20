@@ -348,6 +348,10 @@ export async function redriveQueued(
        -- conta as que ficaram sem resgate é o bloco logo abaixo — silêncio aqui
        -- é o que fez este defeito durar.
        and s.waha_session_name is not null
+       -- PC-090: a nota de voz que guarda a fala só no CRM não é texto. Este
+       -- resgate só sabe mandar texto, e mandaria a fala escrita no lugar do
+       -- áudio; quem a reenvia é o próprio turno (o handler, pela mesma linha).
+       and coalesce(m.metadata->>'legenda_so_no_crm', '') <> 'true'
        and m.created_at < now() - make_interval(secs => $1 / 1000.0)
      order by m.created_at
      limit $2`,
