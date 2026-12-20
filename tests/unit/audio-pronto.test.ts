@@ -203,3 +203,47 @@ describe("PC-089 — ajustes da voz, efeito de celular e áudio sem nome", () =>
     expect(configAudioPronto({ audio_pronto: { ligado: true, sem_nome: true } }).sem_nome).toBe(true);
   });
 });
+
+describe("PC-090 — só o áudio e a vírgula antes do nome", () => {
+  it("a busca acha a fala gravada sem a vírgula do vocativo; as palavras ficam iguais", async () => {
+    const { textoSemVirgulaNoNome } = await import("@/lib/voz/frase");
+    expect(textoSemVirgulaNoNome("Prazer em falar com você, Ana! Para eu entender o seu caso?")).toBe(
+      "Prazer em falar com você Ana! Para eu entender o seu caso?",
+    );
+    expect(textoSemVirgulaNoNome("Prazer em falar com você, Ana Paula!")).toBe("Prazer em falar com você Ana Paula!");
+    expect(textoSemVirgulaNoNome("Prazer em falar com você Ana!")).toBeNull();
+    // Vírgula seguida de palavra minúscula não é nome.
+    expect(textoSemVirgulaNoNome("Oi, tudo bem? Meu nome é Alice.")).toBeNull();
+    // A identidade da frase não muda: só a busca do turno tolera a vírgula.
+    expect(hashDaFrase("Oi, Ana!")).not.toBe(hashDaFrase("Oi Ana!"));
+  });
+
+  it("a chave so_audio é opcional e nasce desligada", () => {
+    expect(configAudioPronto({ audio_pronto: { ligado: true } }).so_audio).toBeUndefined();
+    expect(configAudioPronto({ audio_pronto: { ligado: true, so_audio: true } }).so_audio).toBe(true);
+  });
+
+  it("no lugar do texto, a nota de voz guarda o corpo só no CRM", async () => {
+    const { LEGENDA_SO_NO_CRM, legendaVaiAoCanal } = await import("@/lib/voz/legenda");
+    const base = { tenantId: ORG, leadId: null, jobId: "j", seq: 2, conversationId: CONVERSA, body: "Oi Ana!" };
+    const soAudio = corpoDoEnvio(
+      { ...base, media: { storagePath: "p", mime: "audio/ogg;codecs=opus", type: "audio", legendaSoNoCrm: true } },
+      "k",
+    ) as { type: string; body?: string; metadata: Record<string, unknown> };
+    expect(soAudio.type).toBe("audio");
+    expect(soAudio.body).toBe("Oi Ana!");
+    expect(soAudio.metadata[LEGENDA_SO_NO_CRM]).toBe(true);
+    expect(legendaVaiAoCanal(soAudio.type, soAudio.metadata)).toBe(false);
+
+    const antes = corpoDoEnvio(
+      { ...base, body: "", media: { storagePath: "p", mime: "audio/ogg;codecs=opus", type: "audio" } },
+      "k",
+    ) as { metadata: Record<string, unknown> };
+    expect(antes.metadata[LEGENDA_SO_NO_CRM]).toBeUndefined();
+
+    // Só a nota de voz marcada perde a legenda: foto e áudio da equipe seguem iguais.
+    expect(legendaVaiAoCanal("audio", {})).toBe(true);
+    expect(legendaVaiAoCanal("image", { [LEGENDA_SO_NO_CRM]: true })).toBe(true);
+    expect(legendaVaiAoCanal("audio", null)).toBe(true);
+  });
+});

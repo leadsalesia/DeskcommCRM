@@ -62,6 +62,7 @@ import { nomesDosAtendentes } from "@/lib/users/nome-do-atendente";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { chegouPorToken, contatoEstaComHumano } from "@/lib/escalacao/contato-com-humano";
 import type { Message } from "@/lib/types/messaging";
+import { legendaVaiAoCanal } from "@/lib/voz/legenda";
 
 type SB = SupabaseClient;
 
@@ -1139,7 +1140,8 @@ export async function sendMessageHandler(
             url: signed.signedUrl,
             mime: input.media_mime ?? "application/octet-stream",
             filename,
-            caption: corpoDoCanal(input.body ?? null),
+            // PC-090: a nota de voz do áudio pronto guarda o texto só no CRM.
+            caption: legendaVaiAoCanal(input.type, input.metadata) ? corpoDoCanal(input.body ?? null) : null,
           },
           // O id que a PLATAFORMA conhece, lido da linha citada agora — não uma
           // cópia guardada no envio, que poderia divergir da linha.

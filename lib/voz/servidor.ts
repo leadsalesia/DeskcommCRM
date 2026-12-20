@@ -13,7 +13,7 @@ import type { createAdminClient } from "@/lib/supabase/admin";
 import { custoDaGravacaoCentavos, tokensDaGravacao } from "@/lib/voz/cobranca";
 import { configAudioPronto } from "@/lib/voz/config";
 import { gerarFala, type AjustesDaVoz, type Buscar } from "@/lib/voz/elevenlabs";
-import { hashDaFrase, textoSemNome } from "@/lib/voz/frase";
+import { hashDaFrase, textoSemNome, textoSemVirgulaNoNome } from "@/lib/voz/frase";
 import { MIME_DA_NOTA_DE_VOZ, mp3ParaNotaDeVoz, type RodarFfmpeg } from "@/lib/voz/nota-de-voz";
 
 export const TABELA_DA_VOZ = "ai_voz_da_organizacao";
@@ -326,6 +326,8 @@ export interface FalaDoTurno {
   storagePath: string;
   mime: string;
   bytes: number;
+  /** PC-090: a nota de voz sai no lugar do texto (chave `so_audio`). */
+  soAudio: boolean;
 }
 
 /**
@@ -353,6 +355,12 @@ export async function falaParaATurno(
       return data;
     };
     let data = await buscar(texto);
+    // PC-090: o modelo escreveu a vírgula antes do nome ("você, Ana!") e a fala
+    // foi gravada sem ela ("você Ana!"). Mesmas palavras: vale a gravada.
+    if (!data) {
+      const semVirgula = textoSemVirgulaNoNome(texto);
+      if (semVirgula) data = await buscar(semVirgula);
+    }
     // PC-089: o nome do lead não está gravado → a fala gravada sem o nome.
     if (!data && cfg.sem_nome === true) {
       const semNome = textoSemNome(texto);
@@ -368,7 +376,15 @@ export async function falaParaATurno(
       updated_at: string;
     };
     const versao = String(new Date(d.updated_at).getTime() || d.bytes);
-    return { id: d.id, versao, hash: d.frase_hash, storagePath: d.storage_path, mime: d.mime, bytes: d.bytes };
+    return {
+      id: d.id,
+      versao,
+      hash: d.frase_hash,
+      storagePath: d.storage_path,
+      mime: d.mime,
+      bytes: d.bytes,
+      soAudio: cfg.so_audio === true,
+    };
   } catch {
     return null;
   }

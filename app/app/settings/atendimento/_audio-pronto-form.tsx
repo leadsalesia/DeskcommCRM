@@ -20,6 +20,7 @@ import type { AudioProntoDaTela, VozDaTela } from "@/lib/voz/servidor";
 interface Estado {
   ligado: boolean;
   sem_nome?: boolean;
+  so_audio?: boolean;
   voz: VozDaTela;
 }
 
@@ -447,6 +448,23 @@ export function AudioProntoForm() {
             }
           />
           {t("Quando o nome do lead não estiver gravado, mandar o áudio da mesma frase sem o nome")}
+        </label>
+      </section>
+
+      <section className="flex items-center gap-3">
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={estado.so_audio === true}
+            disabled={isPending}
+            onChange={(e) =>
+              gravarConta(
+                { so_audio: e.target.checked },
+                e.target.checked ? t("Só o áudio ligado.") : t("Só o áudio desligado."),
+              )
+            }
+          />
+          {t("Mandar só o áudio, sem o texto (o texto fica só aqui no CRM)")}
         </label>
       </section>
     </Card>

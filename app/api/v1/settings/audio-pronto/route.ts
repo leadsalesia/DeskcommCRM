@@ -44,6 +44,8 @@ const pedidoSchema = z.strictObject({
   idioma: z.string().regex(/^[a-z]{2}$/).nullable().optional(),
   efeito_celular: z.boolean().optional(),
   sem_nome: z.boolean().optional(),
+  // PC-090: a nota de voz no lugar do texto (o texto fica só no CRM).
+  so_audio: z.boolean().optional(),
 });
 
 async function lerSettings(orgId: string): Promise<{ ok: true; settings: Record<string, unknown> } | { ok: false; mensagem: string }> {
@@ -131,8 +133,13 @@ export async function PATCH(req: NextRequest): Promise<Response> {
   const depois = {
     ligado: p.ligado ?? antes.ligado,
     sem_nome: p.sem_nome ?? antes.sem_nome === true,
+    so_audio: p.so_audio ?? antes.so_audio === true,
   };
-  if (depois.ligado !== antes.ligado || depois.sem_nome !== (antes.sem_nome === true)) {
+  if (
+    depois.ligado !== antes.ligado ||
+    depois.sem_nome !== (antes.sem_nome === true) ||
+    depois.so_audio !== (antes.so_audio === true)
+  ) {
     // Cliente admin: a RLS de `organizations` só deixa platform admin escrever.
     const { error } = await admin
       .from("organizations")
@@ -153,6 +160,7 @@ export async function PATCH(req: NextRequest): Promise<Response> {
       ligado_de: antes.ligado,
       ligado_para: depois.ligado,
       sem_nome_para: depois.sem_nome,
+      so_audio_para: depois.so_audio,
       trocou_chave: p.chave !== undefined,
       voice_id: p.voice_id ?? null,
       model_id: p.model_id ?? null,

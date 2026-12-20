@@ -13,6 +13,13 @@
  * contar o áudio como bolha do modelo.
  *
  * Nunca derruba a bolha: qualquer falha do áudio = só o texto.
+ *
+ * PC-090 — com a chave `so_audio`, a nota de voz sai NO LUGAR do texto: a
+ * própria bolha (mesmo `seq`, mesmo corpo) vira o áudio, e o corpo fica só no
+ * CRM (`legendaSoNoCrm`: nenhum canal recebe a legenda). O histórico da IA e a
+ * conversa na tela continuam mostrando o que foi dito, e a nova tentativa
+ * (PC-083) conta a bolha como sempre. Se o envio do áudio falhar, a mesma
+ * bolha sai em texto.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -40,6 +47,8 @@ export interface AudioDaBolha {
   seq: number;
   storagePath: string;
   mime: string;
+  /** PC-090: a nota de voz substitui o texto em vez de ir antes dele. */
+  soAudio: boolean;
 }
 
 /** Só texto livre do modelo vira áudio — nunca modelo da Meta nem mídia. */
@@ -56,5 +65,5 @@ export async function audioAntesDaBolha(
   const fala = await falaParaATurno(admin, b.tenantId, b.body);
   if (!fala) return null;
   const storagePath = await prepararNaConversa(admin, b.tenantId, b.conversationId, fala);
-  return { seq: SEQ_BASE_DO_AUDIO + b.seq, storagePath, mime: fala.mime };
+  return { seq: SEQ_BASE_DO_AUDIO + b.seq, storagePath, mime: fala.mime, soAudio: fala.soAudio };
 }

@@ -25,7 +25,7 @@ import { AgendaDeferredError } from '@/lib/agenda/protecao-followup';
 import { StaleServiceBoundaryError } from '@/lib/atendimento/fronteira';
 import { sinalizarDigitando } from '@/lib/messaging/presenca';
 import { logger } from '@/lib/logger';
-import { JOBS_COM_AUDIO_PRONTO, audioAntesDaBolha } from '@/lib/voz/no-turno';
+import { JOBS_COM_AUDIO_PRONTO, audioAntesDaBolha, type AudioDaBolha } from '@/lib/voz/no-turno';
 
 import { CrmTransportError, type CrmEdgeConfig } from '../crm/mcp-client';
 import { sendTurnMessage, SendToolError } from '../crm/send-message';
@@ -47,7 +47,26 @@ export class WahaChannelAdapter implements ChannelAdapter {
   }
 
   async send(input: ChannelSendInput): Promise<ChannelSendResult> {
-    await this.audioProntoAntes(input);
+    const audio = await this.audioPronto(input);
+    if (audio?.soAudio) {
+      // PC-090: a própria bolha vira a nota de voz (mesmo seq, mesmo corpo). O
+      // corpo fica só no CRM; o lead recebe só o áudio.
+      const comoAudio = await this.enviar({
+        ...input,
+        template: undefined,
+        media: { storagePath: audio.storagePath, mime: audio.mime, type: 'audio', legendaSoNoCrm: true },
+      });
+      if (comoAudio.kind !== 'failed') return comoAudio;
+      // Falha do áudio = a mesma bolha em texto: o ledger gira a chave da
+      // tentativa que falhou e manda o texto com a mesma identidade (job, seq).
+      logger.warn('audio-pronto: a nota de voz falhou no lugar do texto; segue o texto');
+    } else if (audio) {
+      await this.audioAntes(input, audio);
+    }
+    return this.enviar(input);
+  }
+
+  private async enviar(input: Parameters<typeof sendTurnMessage>[2]): Promise<ChannelSendResult> {
     try {
       const outcome = await sendTurnMessage(this.db, this.crmCfg, input);
       switch (outcome.kind) {
@@ -75,21 +94,35 @@ export class WahaChannelAdapter implements ChannelAdapter {
   }
 
   /**
-   * PC-084 — a nota de voz gravada antes da bolha cujo texto é uma fala pronta.
-   * Chave da organização desligada (o padrão) ou fala não encontrada = não faz
-   * nada. Falha do áudio nunca segura a bolha: o texto sai de qualquer jeito.
+   * PC-084 — a fala gravada cujo texto é o desta bolha, ou `null`. Chave da
+   * organização desligada (o padrão), fala não encontrada, job que não é de
+   * atendimento ou qualquer falha = `null`: sai só o texto.
    */
-  private async audioProntoAntes(input: ChannelSendInput): Promise<void> {
+  private async audioPronto(input: ChannelSendInput): Promise<AudioDaBolha | null> {
     try {
       const audio = await audioAntesDaBolha(this.crmCfg.supabase, input);
-      if (!audio) return;
+      if (!audio) return null;
       // Só no turno de atendimento: follow-up, resposta aprovada e entrega de
       // reunião têm regras próprias de corpo e de horário, e saem só em texto.
       const { rows } = await this.db.query<{ kind: string }>(
         'select kind from job_queue where id = $1 and organization_id = $2',
         [input.jobId, input.tenantId],
       );
-      if (!JOBS_COM_AUDIO_PRONTO.includes(rows[0]?.kind ?? '')) return;
+      return JOBS_COM_AUDIO_PRONTO.includes(rows[0]?.kind ?? '') ? audio : null;
+    } catch (err) {
+      logger.warn('audio-pronto: a fala não foi preparada, segue só o texto', {
+        erro: err instanceof Error ? err.name : 'desconhecido',
+      });
+      return null;
+    }
+  }
+
+  /**
+   * PC-084 — a nota de voz antes da bolha (chave `so_audio` desligada). Falha
+   * do áudio nunca segura a bolha: o texto sai de qualquer jeito.
+   */
+  private async audioAntes(input: ChannelSendInput, audio: AudioDaBolha): Promise<void> {
+    try {
       await sendTurnMessage(this.db, this.crmCfg, {
         ...input,
         seq: audio.seq,
