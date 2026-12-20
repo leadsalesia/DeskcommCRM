@@ -149,3 +149,57 @@ describe("a cobrança da gravação (decisão de 18/12)", () => {
     expect(tokensDaGravacao(-5)).toBe(0);
   });
 });
+
+describe("PC-089 — ajustes da voz, efeito de celular e áudio sem nome", () => {
+  it("o vocativo sai e o resto da frase fica igual", async () => {
+    const { textoSemNome } = await import("@/lib/voz/frase");
+    expect(textoSemNome("Prazer em falar com você, João! Para eu entender o seu caso: tudo bem?")).toBe(
+      "Prazer em falar com você! Para eu entender o seu caso: tudo bem?",
+    );
+    expect(textoSemNome("Prazer em falar com você, Ana Paula!")).toBe("Prazer em falar com você!");
+    expect(textoSemNome("Prazer em falar com você!")).toBeNull();
+    // Vírgula seguida de palavra minúscula não é nome.
+    expect(textoSemNome("Oi, tudo bem? Meu nome é Alice.")).toBeNull();
+  });
+
+  it("ajuste nulo não vai à ElevenLabs; o v3 recebe a estabilidade num dos três pontos", async () => {
+    const { corpoDaFala } = await import("@/lib/voz/elevenlabs");
+    const base = { chave: "x", voiceId: "v", texto: "Oi" };
+    expect(corpoDaFala({ ...base, modelId: "eleven_v3" })).toEqual({ text: "Oi", model_id: "eleven_v3" });
+    expect(
+      corpoDaFala({
+        ...base,
+        modelId: "eleven_v3",
+        ajustes: { estabilidade: 0.35, similaridade: 0.75, estilo: null, idioma: "pt" },
+      }),
+    ).toEqual({
+      text: "Oi",
+      model_id: "eleven_v3",
+      voice_settings: { stability: 0.5, similarity_boost: 0.75 },
+      language_code: "pt",
+    });
+    // O Multilingual v2 recusa language_code: não vai.
+    const v2 = corpoDaFala({
+      ...base,
+      modelId: "eleven_multilingual_v2",
+      ajustes: { estabilidade: 0.35, similaridade: null, estilo: 0.1, idioma: "pt" },
+    });
+    expect(v2).toEqual({
+      text: "Oi",
+      model_id: "eleven_multilingual_v2",
+      voice_settings: { stability: 0.35, style: 0.1 },
+    });
+  });
+
+  it("o efeito de celular entra só quando ligado", () => {
+    expect(argumentosDaConversao("e", "s.ogg")).not.toContain("-filter_complex");
+    const com = argumentosDaConversao("e", "s.ogg", true);
+    expect(com).toContain("-filter_complex");
+    expect(com[com.indexOf("-map") + 1]).toBe("[saida]");
+  });
+
+  it("a chave sem_nome é opcional e nasce desligada", () => {
+    expect(configAudioPronto({ audio_pronto: { ligado: true } }).sem_nome).toBeUndefined();
+    expect(configAudioPronto({ audio_pronto: { ligado: true, sem_nome: true } }).sem_nome).toBe(true);
+  });
+});

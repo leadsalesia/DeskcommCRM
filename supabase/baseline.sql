@@ -64690,4 +64690,20 @@ create trigger trg_ai_audios_prontos_touch
   before update on public.ai_audios_prontos
   for each row execute function public.fn_touch_updated_at();
 
+-- ---- áudio pronto: ajustes da voz e efeito de celular (migration 9058) ----
+alter table public.ai_voz_da_organizacao
+  add column if not exists estabilidade numeric(3,2)
+    check (estabilidade is null or (estabilidade >= 0 and estabilidade <= 1)),
+  add column if not exists similaridade numeric(3,2)
+    check (similaridade is null or (similaridade >= 0 and similaridade <= 1)),
+  add column if not exists estilo numeric(3,2)
+    check (estilo is null or (estilo >= 0 and estilo <= 1)),
+  add column if not exists idioma text
+    check (idioma is null or idioma ~ '^[a-z]{2}$'),
+  add column if not exists efeito_celular boolean not null default false;
+
+comment on column public.ai_voz_da_organizacao.efeito_celular is
+  'PC-089 (migration 9058): ligado, a conversão para nota de voz aplica o filtro de microfone de celular (lib/voz/nota-de-voz.ts). Vale para gravações novas.';
+
+
 notify pgrst, 'reload schema';

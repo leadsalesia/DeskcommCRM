@@ -280,6 +280,12 @@
   ]
  },
  {
+  "caminho": "/api/v1/ai/audios-prontos/arquivo",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
   "caminho": "/api/v1/ai/automatico-ativo",
   "metodos": [
    "GET"

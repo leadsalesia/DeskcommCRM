@@ -82,11 +82,43 @@ export async function conferirChave(chave: string, buscar: Buscar = fetch): Prom
   return (await listarVozes(chave, buscar)).length;
 }
 
+/** PC-089 — os ajustes da voz, iguais aos do site da ElevenLabs. Nulo = padrão da voz. */
+export interface AjustesDaVoz {
+  estabilidade: number | null;
+  similaridade: number | null;
+  estilo: number | null;
+  idioma: string | null;
+}
+
 export interface PedidoDeFala {
   chave: string;
   voiceId: string;
   modelId: string;
   texto: string;
+  ajustes?: AjustesDaVoz;
+}
+
+/** O v3 só aceita a estabilidade em três pontos (criativo, natural, robusto). */
+const PONTOS_DO_V3 = [0, 0.5, 1];
+
+/** O corpo da gravação. Exportado para o teste. Ajuste nulo não vai: vale o padrão da voz. */
+export function corpoDaFala(p: PedidoDeFala): Record<string, unknown> {
+  const corpo: Record<string, unknown> = { text: p.texto, model_id: p.modelId };
+  const a = p.ajustes;
+  if (!a) return corpo;
+  const voz: Record<string, number> = {};
+  if (a.estabilidade !== null) {
+    voz.stability =
+      p.modelId === "eleven_v3"
+        ? PONTOS_DO_V3.reduce((m, x) => (Math.abs(x - a.estabilidade!) < Math.abs(m - a.estabilidade!) ? x : m))
+        : a.estabilidade;
+  }
+  if (a.similaridade !== null) voz.similarity_boost = a.similaridade;
+  if (a.estilo !== null) voz.style = a.estilo;
+  if (Object.keys(voz).length > 0) corpo.voice_settings = voz;
+  // O Multilingual v2 recusa `language_code`; os outros modelos aceitam.
+  if (a.idioma && p.modelId !== "eleven_multilingual_v2") corpo.language_code = a.idioma;
+  return corpo;
 }
 
 /** Gera a fala em MP3. Quem guarda converte para nota de voz (`lib/voz/nota-de-voz.ts`). */
@@ -98,7 +130,7 @@ export async function gerarFala(p: PedidoDeFala, buscar: Buscar = fetch): Promis
     {
       method: "POST",
       headers: { "content-type": "application/json", accept: "audio/mpeg" },
-      body: JSON.stringify({ text: p.texto, model_id: p.modelId }),
+      body: JSON.stringify(corpoDaFala(p)),
     },
   );
   const bytes = Buffer.from(await res.arrayBuffer());

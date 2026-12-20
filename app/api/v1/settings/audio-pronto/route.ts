@@ -36,6 +36,14 @@ const pedidoSchema = z.strictObject({
   voice_id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).nullable().optional(),
   voice_nome: z.string().trim().max(120).nullable().optional(),
   model_id: z.string().regex(/^[a-z0-9_]{1,64}$/).optional(),
+  // PC-089: os ajustes da voz (0 a 1; nulo volta ao padrão da voz), o efeito de
+  // celular e o áudio sem nome quando o nome do lead não está gravado.
+  estabilidade: z.number().min(0).max(1).nullable().optional(),
+  similaridade: z.number().min(0).max(1).nullable().optional(),
+  estilo: z.number().min(0).max(1).nullable().optional(),
+  idioma: z.string().regex(/^[a-z]{2}$/).nullable().optional(),
+  efeito_celular: z.boolean().optional(),
+  sem_nome: z.boolean().optional(),
 });
 
 async function lerSettings(orgId: string): Promise<{ ok: true; settings: Record<string, unknown> } | { ok: false; mensagem: string }> {
@@ -99,13 +107,19 @@ export async function PATCH(req: NextRequest): Promise<Response> {
   }
 
   try {
-    if (p.chave !== undefined || p.voice_id !== undefined || p.voice_nome !== undefined || p.model_id !== undefined) {
-      await gravarVoz(admin, orgId, authz.user.id, {
-        chave: p.chave,
-        voice_id: p.voice_id,
-        voice_nome: p.voice_nome,
-        model_id: p.model_id,
-      });
+    const mudanca = {
+      chave: p.chave,
+      voice_id: p.voice_id,
+      voice_nome: p.voice_nome,
+      model_id: p.model_id,
+      estabilidade: p.estabilidade,
+      similaridade: p.similaridade,
+      estilo: p.estilo,
+      idioma: p.idioma,
+      efeito_celular: p.efeito_celular,
+    };
+    if (Object.values(mudanca).some((v) => v !== undefined)) {
+      await gravarVoz(admin, orgId, authz.user.id, mudanca);
     }
   } catch (e) {
     return fail("internal_error", e instanceof Error ? e.message : "erro", 500, { requestId });
@@ -114,11 +128,15 @@ export async function PATCH(req: NextRequest): Promise<Response> {
   const lido = await lerSettings(orgId);
   if (!lido.ok) return fail("internal_error", lido.mensagem, 500, { requestId });
   const antes = configAudioPronto(lido.settings);
-  if (p.ligado !== undefined && p.ligado !== antes.ligado) {
+  const depois = {
+    ligado: p.ligado ?? antes.ligado,
+    sem_nome: p.sem_nome ?? antes.sem_nome === true,
+  };
+  if (depois.ligado !== antes.ligado || depois.sem_nome !== (antes.sem_nome === true)) {
     // Cliente admin: a RLS de `organizations` só deixa platform admin escrever.
     const { error } = await admin
       .from("organizations")
-      .update({ settings: { ...lido.settings, audio_pronto: { ligado: p.ligado } } })
+      .update({ settings: { ...lido.settings, audio_pronto: depois } })
       .eq("id", orgId);
     if (error) return fail("internal_error", error.message, 500, { requestId });
   }
@@ -133,13 +151,19 @@ export async function PATCH(req: NextRequest): Promise<Response> {
     // Nunca a chave: só o que mudou.
     metadata: {
       ligado_de: antes.ligado,
-      ligado_para: p.ligado ?? antes.ligado,
+      ligado_para: depois.ligado,
+      sem_nome_para: depois.sem_nome,
       trocou_chave: p.chave !== undefined,
       voice_id: p.voice_id ?? null,
       model_id: p.model_id ?? null,
+      estabilidade: p.estabilidade,
+      similaridade: p.similaridade,
+      estilo: p.estilo,
+      idioma: p.idioma,
+      efeito_celular: p.efeito_celular,
     },
   });
 
   const voz = await lerVozDaTela(admin, orgId);
-  return ok({ ligado: p.ligado ?? antes.ligado, voz, pode_configurar: true }, { requestId });
+  return ok({ ...depois, voz, pode_configurar: true }, { requestId });
 }
