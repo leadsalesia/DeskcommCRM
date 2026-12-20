@@ -12,8 +12,8 @@ import { bufToBytea, byteaToBuffer, decryptKey, encryptKey } from "@/lib/crypto/
 import type { createAdminClient } from "@/lib/supabase/admin";
 import { custoDaGravacaoCentavos, tokensDaGravacao } from "@/lib/voz/cobranca";
 import { configAudioPronto } from "@/lib/voz/config";
-import { gerarFala, type Buscar } from "@/lib/voz/elevenlabs";
-import { hashDaFrase } from "@/lib/voz/frase";
+import { gerarFala, type AjustesDaVoz, type Buscar } from "@/lib/voz/elevenlabs";
+import { hashDaFrase, textoSemNome } from "@/lib/voz/frase";
 import { MIME_DA_NOTA_DE_VOZ, mp3ParaNotaDeVoz, type RodarFfmpeg } from "@/lib/voz/nota-de-voz";
 
 export const TABELA_DA_VOZ = "ai_voz_da_organizacao";
@@ -28,6 +28,12 @@ export interface VozDaTela {
   voice_nome: string | null;
   model_id: string;
   validada_em: string | null;
+  /** PC-089: ajustes da voz (nulo = padrão da voz) e o efeito de celular. */
+  estabilidade: number | null;
+  similaridade: number | null;
+  estilo: number | null;
+  idioma: string | null;
+  efeito_celular: boolean;
 }
 
 export interface AudioProntoDaTela {
@@ -64,12 +70,35 @@ interface LinhaDaVoz {
   voice_nome: string | null;
   model_id: string | null;
   validada_em: string | null;
+  estabilidade: number | string | null;
+  similaridade: number | string | null;
+  estilo: number | string | null;
+  idioma: string | null;
+  efeito_celular: boolean | null;
+}
+
+/** `numeric` volta como texto do PostgREST: vira número, ou nulo. */
+function numeroOuNulo(v: number | string | null | undefined): number | null {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function ajustesDaLinha(l: LinhaDaVoz | null): AjustesDaVoz {
+  return {
+    estabilidade: numeroOuNulo(l?.estabilidade),
+    similaridade: numeroOuNulo(l?.similaridade),
+    estilo: numeroOuNulo(l?.estilo),
+    idioma: l?.idioma ?? null,
+  };
 }
 
 async function lerLinha(admin: SupabaseClient, orgId: string): Promise<LinhaDaVoz | null> {
   const { data, error } = await admin
     .from(TABELA_DA_VOZ)
-    .select("api_key_encrypted, api_key_iv, api_key_tag, api_key_last4, voice_id, voice_nome, model_id, validada_em")
+    .select(
+      "api_key_encrypted, api_key_iv, api_key_tag, api_key_last4, voice_id, voice_nome, model_id, validada_em, estabilidade, similaridade, estilo, idioma, efeito_celular",
+    )
     .eq("organization_id", orgId)
     .maybeSingle();
   if (error) throw new Error(error.message);
@@ -85,6 +114,8 @@ export async function lerVozDaTela(admin: SupabaseClient, orgId: string): Promis
     voice_nome: l?.voice_nome ?? null,
     model_id: l?.model_id ?? MODELO_PADRAO,
     validada_em: l?.validada_em ?? null,
+    ...ajustesDaLinha(l),
+    efeito_celular: l?.efeito_celular === true,
   };
 }
 
@@ -104,6 +135,11 @@ export interface MudancaDaVoz {
   voice_id?: string | null;
   voice_nome?: string | null;
   model_id?: string;
+  estabilidade?: number | null;
+  similaridade?: number | null;
+  estilo?: number | null;
+  idioma?: string | null;
+  efeito_celular?: boolean;
 }
 
 /** Grava a conta (merge: o que não veio fica como está). */
@@ -125,6 +161,11 @@ export async function gravarVoz(
   if (m.voice_id !== undefined) linha.voice_id = m.voice_id;
   if (m.voice_nome !== undefined) linha.voice_nome = m.voice_nome;
   if (m.model_id !== undefined) linha.model_id = m.model_id;
+  if (m.estabilidade !== undefined) linha.estabilidade = m.estabilidade;
+  if (m.similaridade !== undefined) linha.similaridade = m.similaridade;
+  if (m.estilo !== undefined) linha.estilo = m.estilo;
+  if (m.idioma !== undefined) linha.idioma = m.idioma;
+  if (m.efeito_celular !== undefined) linha.efeito_celular = m.efeito_celular;
   const { error } = await admin.from("ai_voz_da_organizacao").upsert(linha, { onConflict: "organization_id" });
   if (error) throw new Error(error.message);
 }
@@ -192,7 +233,10 @@ export async function gravarFala(
   const modelId = linha.model_id ?? MODELO_PADRAO;
 
   const inicio = Date.now();
-  const mp3 = await gerarFala({ chave, voiceId: linha.voice_id, modelId, texto: texto.trim() }, opcoes.buscar);
+  const mp3 = await gerarFala(
+    { chave, voiceId: linha.voice_id, modelId, texto: texto.trim(), ajustes: ajustesDaLinha(linha) },
+    opcoes.buscar,
+  );
   // A gravação entra na conta de IA da organização (franquia de tokens, painel
   // de uso, orçamento), como uma resposta da IA. Ver `lib/voz/cobranca.ts`.
   await registrarChamadaDeIa(admin as unknown as ReturnType<typeof createAdminClient>, {
@@ -205,7 +249,22 @@ export async function gravarFala(
     cost_cents: custoDaGravacaoCentavos(texto.trim().length),
     latency_ms: Date.now() - inicio,
   });
-  const ogg = await mp3ParaNotaDeVoz(mp3, opcoes.rodarFfmpeg);
+  const ogg = await mp3ParaNotaDeVoz(mp3, opcoes.rodarFfmpeg, { efeitoCelular: linha.efeito_celular === true });
+  const audio = await guardarFala(admin, orgId, userId, texto, hash, ogg, linha.voice_id, modelId);
+  return { ok: true, audio, jaExistia: false };
+}
+
+/** Sobe a nota de voz e registra a fala (ativa). Usado pela gravação e pelo arquivo enviado. */
+async function guardarFala(
+  admin: SupabaseClient,
+  orgId: string,
+  userId: string,
+  texto: string,
+  hash: string,
+  ogg: Buffer,
+  voiceId: string,
+  modelId: string,
+): Promise<AudioProntoDaTela> {
   const caminho = caminhoDaFala(orgId, hash);
   const { error: upErr } = await admin.storage
     .from(BUCKET_DOS_AUDIOS)
@@ -213,7 +272,7 @@ export async function gravarFala(
   if (upErr) throw new Error(`storage_upload_failed: ${upErr.message}`);
 
   const { data, error } = await admin
-    .from("ai_audios_prontos")
+    .from(TABELA_DOS_AUDIOS)
     .upsert(
       {
         organization_id: orgId,
@@ -223,7 +282,7 @@ export async function gravarFala(
         mime: MIME_DA_NOTA_DE_VOZ,
         bytes: ogg.length,
         caracteres: texto.trim().length,
-        voice_id: linha.voice_id,
+        voice_id: voiceId,
         model_id: modelId,
         ativo: true,
         created_by: userId,
@@ -233,7 +292,28 @@ export async function gravarFala(
     .select(COLUNAS_DO_AUDIO)
     .single();
   if (error || !data) throw new Error(error?.message ?? "insert_failed");
-  return { ok: true, audio: data as unknown as AudioProntoDaTela, jaExistia: false };
+  return data as unknown as AudioProntoDaTela;
+}
+
+/** Marca de quem não veio da ElevenLabs pelo CRM (`voice_id`/`model_id` da fala). */
+export const ORIGEM_ARQUIVO = "arquivo";
+
+/**
+ * PC-089 — a fala vinda de um arquivo que o operador gravou fora (ex.: no site
+ * da ElevenLabs, com efeito). Só converte para nota de voz e guarda: não chama
+ * a ElevenLabs e não desconta da franquia. Substitui a fala do mesmo texto.
+ * O efeito de celular NÃO se aplica: o arquivo já vem como o operador quis.
+ */
+export async function gravarFalaDeArquivo(
+  admin: SupabaseClient,
+  orgId: string,
+  userId: string,
+  texto: string,
+  arquivo: Buffer,
+  opcoes: { rodarFfmpeg?: RodarFfmpeg } = {},
+): Promise<AudioProntoDaTela> {
+  const ogg = await mp3ParaNotaDeVoz(arquivo, opcoes.rodarFfmpeg);
+  return guardarFala(admin, orgId, userId, texto, hashDaFrase(texto), ogg, ORIGEM_ARQUIVO, ORIGEM_ARQUIVO);
 }
 
 export interface FalaDoTurno {
@@ -258,15 +338,24 @@ export async function falaParaATurno(
   try {
     if (!texto.trim()) return null;
     const { data: org } = await admin.from("organizations").select("settings").eq("id", orgId).maybeSingle();
-    if (!configAudioPronto((org as { settings?: unknown } | null)?.settings).ligado) return null;
-    const hash = hashDaFrase(texto);
-    const { data } = await admin
-      .from(TABELA_DOS_AUDIOS)
-      .select("id, frase_hash, storage_path, mime, bytes, updated_at")
-      .eq("organization_id", orgId)
-      .eq("frase_hash", hash)
-      .eq("ativo", true)
-      .maybeSingle();
+    const cfg = configAudioPronto((org as { settings?: unknown } | null)?.settings);
+    if (!cfg.ligado) return null;
+    const buscar = async (t: string) => {
+      const { data } = await admin
+        .from(TABELA_DOS_AUDIOS)
+        .select("id, frase_hash, storage_path, mime, bytes, updated_at")
+        .eq("organization_id", orgId)
+        .eq("frase_hash", hashDaFrase(t))
+        .eq("ativo", true)
+        .maybeSingle();
+      return data;
+    };
+    let data = await buscar(texto);
+    // PC-089: o nome do lead não está gravado → a fala gravada sem o nome.
+    if (!data && cfg.sem_nome === true) {
+      const semNome = textoSemNome(texto);
+      if (semNome) data = await buscar(semNome);
+    }
     if (!data) return null;
     const d = data as {
       id: string;

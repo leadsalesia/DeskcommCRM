@@ -40,16 +40,33 @@ const rodarFfmpeg: RodarFfmpeg = (args, cwd) =>
     });
   });
 
+/**
+ * PC-089 — o "microfone de celular": a voz limpa demais soa falsa numa nota de
+ * voz. Corta graves e agudos (faixa de telefone), comprime um pouco e mistura
+ * um chiado rosa bem baixo. Sem custo: roda na mesma conversão.
+ */
+export const FILTRO_DE_CELULAR =
+  "[0:a]highpass=f=250,lowpass=f=3600,acompressor=threshold=-18dB:ratio=3:attack=5:release=60,volume=1.3[voz];" +
+  "anoisesrc=color=pink:amplitude=0.004:sample_rate=48000[chiado];" +
+  "[voz][chiado]amix=inputs=2:duration=first:normalize=0[saida]";
+
 /** Os argumentos do ffmpeg. Exportado para o teste (sem rodar ffmpeg). */
-export function argumentosDaConversao(entrada: string, saida: string): string[] {
-  return ["-i", entrada, "-vn", "-ac", "1", "-ar", "48000", "-c:a", "libopus", "-b:a", "32k", "-application", "voip", saida];
+export function argumentosDaConversao(entrada: string, saida: string, efeitoCelular = false): string[] {
+  const efeito = efeitoCelular ? ["-filter_complex", FILTRO_DE_CELULAR, "-map", "[saida]"] : [];
+  return ["-i", entrada, ...efeito, "-vn", "-ac", "1", "-ar", "48000", "-c:a", "libopus", "-b:a", "32k", "-application", "voip", saida];
 }
 
-export async function mp3ParaNotaDeVoz(mp3: Buffer, rodar: RodarFfmpeg = rodarFfmpeg): Promise<Buffer> {
+/** Converte qualquer áudio (MP3 da ElevenLabs ou arquivo enviado) em nota de voz. */
+export async function mp3ParaNotaDeVoz(
+  mp3: Buffer,
+  rodar: RodarFfmpeg = rodarFfmpeg,
+  opcoes: { efeitoCelular?: boolean } = {},
+): Promise<Buffer> {
   const pasta = await mkdtemp(join(tmpdir(), "audio-pronto-"));
   try {
-    await writeFile(join(pasta, "entrada.mp3"), mp3);
-    await rodar(argumentosDaConversao("entrada.mp3", "saida.ogg"), pasta);
+    // Sem extensão de propósito: o ffmpeg reconhece o formato pelo conteúdo.
+    await writeFile(join(pasta, "entrada"), mp3);
+    await rodar(argumentosDaConversao("entrada", "saida.ogg", opcoes.efeitoCelular === true), pasta);
     const ogg = await readFile(join(pasta, "saida.ogg"));
     if (ogg.length === 0) throw new Error("ffmpeg_saida_vazia");
     return ogg;

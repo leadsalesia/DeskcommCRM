@@ -23,7 +23,7 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ErroDaElevenLabs } from "@/lib/voz/elevenlabs";
 import { tokensDaGravacao } from "@/lib/voz/cobranca";
-import { MAX_CARACTERES_DA_FALA } from "@/lib/voz/frase";
+import { hashDaFrase, MAX_CARACTERES_DA_FALA } from "@/lib/voz/frase";
 import { lerTokensDoCiclo } from "@/lib/cobranca/credito-ia";
 import {
   COLUNAS_DO_AUDIO,
@@ -113,7 +113,11 @@ export async function POST(req: NextRequest): Promise<Response> {
   let caracteres = 0;
   const falhas: Array<{ texto: string; motivo: string }> = [];
 
-  for (const texto of parsed.data.textos) {
+  // Frase repetida no mesmo pedido grava (e cobra) uma vez só.
+  const porHash = new Map<string, string>();
+  for (const texto of parsed.data.textos) if (!porHash.has(hashDaFrase(texto))) porHash.set(hashDaFrase(texto), texto);
+
+  for (const texto of porHash.values()) {
     try {
       const r = await gravarFala(admin, org.orgId, user.id, texto, { substituir });
       if (!r.ok) {

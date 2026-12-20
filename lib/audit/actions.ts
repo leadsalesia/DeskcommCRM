@@ -1311,6 +1311,9 @@ export const AUDIT_ACTIONS = [
   // sem o texto) e uma fala desativada ou reativada.
   "ai.audio_pronto_gravado",
   "ai.audio_pronto_alterado",
+  // PC-089: uma fala vinda de arquivo (gravada fora, ex.: no site da
+  // ElevenLabs). Metadata sem o texto: bytes do arquivo e da nota de voz.
+  "ai.audio_pronto_enviado",
   "ai.padrao_de_resposta_estado_alterado",
   // v3 §1.1: Configurações › Valor por tipo de lead — criar, mudar o valor médio,
   // marcar "confirmado pelo cliente" ou desativar um tipo de lead do catálogo.

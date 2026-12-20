@@ -21,3 +21,20 @@ export function normalizarFrase(texto: string): string {
 export function hashDaFrase(texto: string): string {
   return createHash("sha256").update(normalizarFrase(texto), "utf8").digest("hex");
 }
+
+/**
+ * PC-089 — o texto sem o nome do lead, para achar a fala gravada sem nome.
+ *
+ * Tira o vocativo: vírgula + nome próprio (uma ou duas palavras com inicial
+ * maiúscula) logo antes de `!`, `?`, `.` ou `,`. "Prazer em falar com você,
+ * João!" → "Prazer em falar com você!". Sem vocativo, `null`.
+ *
+ * Só serve de chave de busca: o áudio sem nome só sai se ESTE texto for
+ * exatamente uma fala gravada e ativa. Nada aqui muda o texto enviado.
+ */
+const VOCATIVO = /,\s*\p{Lu}[\p{L}'-]*(?:\s+\p{Lu}[\p{L}'-]*)?(?=\s*[!?.,])/u;
+
+export function textoSemNome(texto: string): string | null {
+  const sem = texto.replace(VOCATIVO, "");
+  return sem === texto ? null : sem;
+}

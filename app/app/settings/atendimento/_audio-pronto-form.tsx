@@ -19,7 +19,18 @@ import type { AudioProntoDaTela, VozDaTela } from "@/lib/voz/servidor";
 
 interface Estado {
   ligado: boolean;
+  sem_nome?: boolean;
   voz: VozDaTela;
+}
+
+/** 0 a 1 no banco; a tela mostra 0 a 100. Vazio = padrão da voz. */
+function emPorcento(v: number | null): string {
+  return v === null ? "" : String(Math.round(v * 100));
+}
+function dePorcento(v: string): number | null {
+  if (v.trim() === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) / 100 : null;
 }
 
 interface VozDaConta {
@@ -43,6 +54,9 @@ export function AudioProntoForm() {
   const [vozes, setVozes] = useState<VozDaConta[] | null>(null);
   const [falas, setFalas] = useState<AudioProntoDaTela[]>([]);
   const [frases, setFrases] = useState("");
+  const [ajustes, setAjustes] = useState({ estabilidade: "", similaridade: "", estilo: "", idioma: "" });
+  const [textoDoArquivo, setTextoDoArquivo] = useState("");
+  const [arquivo, setArquivo] = useState<File | null>(null);
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
@@ -54,6 +68,12 @@ export function AudioProntoForm() {
       .then(([cfg, lista]) => {
         if (!vivo) return;
         setEstado(cfg.data);
+        setAjustes({
+          estabilidade: emPorcento(cfg.data.voz.estabilidade),
+          similaridade: emPorcento(cfg.data.voz.similaridade),
+          estilo: emPorcento(cfg.data.voz.estilo),
+          idioma: cfg.data.voz.idioma ?? "",
+        });
         setFalas(Array.isArray(lista?.data) ? lista.data : []);
       })
       .catch(() => {
@@ -124,6 +144,44 @@ export function AudioProntoForm() {
         if (data.falhas.length === 0) setFrases("");
       } catch (e) {
         toast.error(e instanceof Error && e.message ? e.message : t("Não consegui gravar."));
+      }
+    });
+  }
+
+  function salvarAjustes() {
+    gravarConta(
+      {
+        estabilidade: dePorcento(ajustes.estabilidade),
+        similaridade: dePorcento(ajustes.similaridade),
+        estilo: dePorcento(ajustes.estilo),
+        idioma: ajustes.idioma || null,
+      },
+      t("Ajustes salvos. Valem para as próximas gravações."),
+    );
+  }
+
+  function enviarArquivo() {
+    if (!arquivo || !textoDoArquivo.trim()) return;
+    startTransition(async () => {
+      try {
+        const form = new FormData();
+        form.append("texto", textoDoArquivo.trim());
+        form.append("arquivo", arquivo);
+        const res = await fetch("/api/v1/ai/audios-prontos/arquivo", { method: "POST", body: form });
+        const corpo = (await res.json().catch(() => null)) as
+          | { data?: AudioProntoDaTela; error?: { message?: string } }
+          | null;
+        if (!res.ok || !corpo?.data) {
+          toast.error(corpo?.error?.message ?? t("Não consegui enviar o arquivo."));
+          return;
+        }
+        const nova = corpo.data;
+        setFalas((lista) => [...lista.filter((f) => f.id !== nova.id), nova]);
+        setTextoDoArquivo("");
+        setArquivo(null);
+        toast.success(t("Fala enviada."));
+      } catch {
+        toast.error(t("Não consegui enviar o arquivo."));
       }
     });
   }
@@ -225,6 +283,64 @@ export function AudioProntoForm() {
       </section>
 
       <section className="flex flex-col gap-2">
+        <h3 className="text-sm font-medium">{t("Ajustes da voz")}</h3>
+        <p className="text-sm text-muted-foreground">
+          {t("Os mesmos do site da ElevenLabs, de 0 a 100. Em branco, vale o padrão da voz. Valem para as próximas gravações.")}
+        </p>
+        <div className="flex flex-wrap items-end gap-3">
+          {(
+            [
+              ["estabilidade", t("Estabilidade")],
+              ["similaridade", t("Similaridade")],
+              ["estilo", t("Estilo")],
+            ] as const
+          ).map(([campo, rotulo]) => (
+            <label key={campo} className="flex flex-col gap-1 text-sm">
+              {rotulo}
+              <input
+                type="number"
+                min={0}
+                max={100}
+                className="h-9 w-24 rounded-md border px-2 text-sm"
+                value={ajustes[campo]}
+                onChange={(e) => setAjustes((a) => ({ ...a, [campo]: e.target.value }))}
+              />
+            </label>
+          ))}
+          <label className="flex flex-col gap-1 text-sm">
+            {t("Idioma")}
+            <select
+              className="h-9 rounded-md border px-2 text-sm"
+              value={ajustes.idioma}
+              onChange={(e) => setAjustes((a) => ({ ...a, idioma: e.target.value }))}
+            >
+              <option value="">{t("Automático")}</option>
+              <option value="pt">{t("Português")}</option>
+              <option value="es">{t("Espanhol")}</option>
+              <option value="en">{t("Inglês")}</option>
+            </select>
+          </label>
+          <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={salvarAjustes}>
+            {t("Salvar ajustes")}
+          </Button>
+        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={voz.efeito_celular}
+            disabled={isPending}
+            onChange={(e) =>
+              gravarConta(
+                { efeito_celular: e.target.checked },
+                e.target.checked ? t("Efeito de celular ligado.") : t("Efeito de celular desligado."),
+              )
+            }
+          />
+          {t("Efeito de microfone de celular (a voz soa como um áudio gravado no celular)")}
+        </label>
+      </section>
+
+      <section className="flex flex-col gap-2">
         <h3 className="text-sm font-medium">{t("3. Frases")}</h3>
         <p className="text-sm text-muted-foreground">
           {t("Uma frase por linha, exatamente como a IA escreve. Frase já gravada não gasta crédito.")}
@@ -253,6 +369,35 @@ export function AudioProntoForm() {
           >
             {t("Gravar de novo com a voz atual")}
           </Button>
+        </div>
+        <div className="flex flex-col gap-2 rounded-md border p-2">
+          <p className="text-sm text-muted-foreground">
+            {t("Ou envie um áudio gravado fora (ex.: no site da ElevenLabs). Escreva a frase exata que ele fala. Não desconta da franquia.")}
+          </p>
+          <input
+            className="h-9 rounded-md border px-3 text-sm"
+            aria-label={t("Frase do arquivo")}
+            placeholder={t("Frase exata do áudio")}
+            value={textoDoArquivo}
+            onChange={(e) => setTextoDoArquivo(e.target.value)}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="file"
+              accept="audio/*"
+              aria-label={t("Arquivo de áudio")}
+              className="text-sm"
+              onChange={(e) => setArquivo(e.target.files?.[0] ?? null)}
+            />
+            <Button
+              type="button"
+              size="sm"
+              disabled={isPending || !arquivo || !textoDoArquivo.trim()}
+              onClick={enviarArquivo}
+            >
+              {t("Enviar áudio")}
+            </Button>
+          </div>
         </div>
         {falas.length > 0 ? (
           <ul className="flex flex-col gap-1 text-sm">
@@ -285,6 +430,23 @@ export function AudioProntoForm() {
             }
           />
           {t("Mandar a nota de voz quando a IA escrever uma frase gravada")}
+        </label>
+      </section>
+
+      <section className="flex items-center gap-3">
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={estado.sem_nome === true}
+            disabled={isPending}
+            onChange={(e) =>
+              gravarConta(
+                { sem_nome: e.target.checked },
+                e.target.checked ? t("Áudio sem nome ligado.") : t("Áudio sem nome desligado."),
+              )
+            }
+          />
+          {t("Quando o nome do lead não estiver gravado, mandar o áudio da mesma frase sem o nome")}
         </label>
       </section>
     </Card>
