@@ -271,8 +271,10 @@ async function guardarFala(
     .upload(caminho, ogg, { contentType: MIME_DA_NOTA_DE_VOZ, upsert: true });
   if (upErr) throw new Error(`storage_upload_failed: ${upErr.message}`);
 
+  // Nome da tabela escrito por extenso (e não `TABELA_DOS_AUDIOS`): o invariante
+  // `on-conflict-aponta-para-constraint-real` lê a tabela do `.from("...")` literal.
   const { data, error } = await admin
-    .from(TABELA_DOS_AUDIOS)
+    .from("ai_audios_prontos")
     .upsert(
       {
         organization_id: orgId,
