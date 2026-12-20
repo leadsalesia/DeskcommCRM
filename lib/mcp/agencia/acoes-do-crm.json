@@ -2425,6 +2425,13 @@
   ]
  },
  {
+  "caminho": "/api/v1/settings/audio-da-equipe",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
   "caminho": "/api/v1/settings/audio-pronto",
   "metodos": [
    "GET",

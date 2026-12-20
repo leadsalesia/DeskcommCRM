@@ -29,6 +29,10 @@ import { env } from "@/lib/env";
 import type { EventRow, HandlerResult } from "@/lib/event-log/dispatcher";
 import { deriveMediaText, type DeriveDeps } from "@/lib/messaging/media/derive";
 import { MARCADOR_NAO_LIDA, TIPOS_DERIVAVEIS } from "@/lib/messaging/media/derivable";
+import {
+  ehAudioDaEquipe,
+  naoTranscreverAudioDaEquipe,
+} from "@/lib/messaging/media/audio-da-equipe-config";
 import { deriveVideoText } from "@/lib/messaging/media/video-derive";
 import {
   decidirTranscricao,
@@ -139,6 +143,27 @@ export async function deriveMessageMedia(row: EventRow): Promise<HandlerResult> 
   if (!msg.media_storage_path) return markSkipped("no media");
   if (msg.media_derived_status === "ready") return { consumer_key, status: "skipped", detail: "already derived" };
   if (!TIPOS_DERIVAVEIS.has(msg.type)) return { consumer_key, status: "skipped", detail: `type ${msg.type}` };
+  // Áudio da EQUIPE sem transcrição (chave por organização, desligada de
+  // fábrica): o que o escritório mandou ao cliente não precisa virar texto
+  // pago. Marca `skipped` (terminal), então o drain não espera por ele; o
+  // arquivo continua no Storage e o agente lê `[audio]` no histórico. A
+  // leitura da chave que falhar fica no comportamento de antes (transcreve):
+  // errar para o lado de hoje é o lado barato.
+  if (ehAudioDaEquipe(msg)) {
+    const { data: org, error: orgErr } = await admin
+      .from("organizations")
+      .select("settings")
+      .eq("id", msg.organization_id)
+      .maybeSingle();
+    if (orgErr) {
+      logger.warn("[media-derive] leitura da chave do áudio da equipe falhou; transcrevendo como antes", {
+        organization_id: msg.organization_id,
+        detail: orgErr.message,
+      });
+    } else if (naoTranscreverAudioDaEquipe((org as { settings?: unknown } | null)?.settings)) {
+      return markSkipped("audio_da_equipe_sem_transcricao");
+    }
+  }
   // Vídeo é opt-in (custo: ffmpeg + N chamadas de visão): só deriva se algum agente
   // publicado da org tem video_frames_enabled=true (flag da migration 0058).
   if (msg.type === "video") {
