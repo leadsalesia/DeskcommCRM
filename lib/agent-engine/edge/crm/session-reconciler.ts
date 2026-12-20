@@ -205,6 +205,11 @@ function chatIdOf(m: QueuedRow): string | null {
  *
  * Qualquer outro erro sobe como antes: sem conseguir escrever no banco, não há
  * como marcar nada daqui.
+ *
+ * PC-090: a nota de voz do áudio pronto (só o áudio) que ficou presa sai daqui
+ * como TEXTO — este resgate só sabe mandar texto, e é a mesma regra da falha do
+ * áudio ("falhou, sai o texto"). Como o texto chegou ao lead, a marca de "texto
+ * só no CRM" sai da linha.
  */
 async function markRedriveSent(
   pool: pg.Pool,
@@ -217,7 +222,7 @@ async function markRedriveSent(
       `update messages
        set status = 'sent', ack = 0,
            external_id = coalesce($2, external_id),
-           metadata = metadata || '{"redrive":"watchdog"}'::jsonb
+           metadata = (metadata - 'legenda_so_no_crm') || '{"redrive":"watchdog"}'::jsonb
        where id = $1 and organization_id = $3 and status = 'queued'`,
       [m.id, canonico, m.organization_id],
     );
@@ -227,7 +232,7 @@ async function markRedriveSent(
     await pool.query(
       `update messages
        set status = 'sent', ack = 0,
-           metadata = metadata || '{"redrive":"watchdog"}'::jsonb
+           metadata = (metadata - 'legenda_so_no_crm') || '{"redrive":"watchdog"}'::jsonb
        where id = $1 and organization_id = $2 and status = 'queued'`,
       [m.id, m.organization_id],
     );
@@ -348,10 +353,6 @@ export async function redriveQueued(
        -- conta as que ficaram sem resgate é o bloco logo abaixo — silêncio aqui
        -- é o que fez este defeito durar.
        and s.waha_session_name is not null
-       -- PC-090: a nota de voz que guarda a fala só no CRM não é texto. Este
-       -- resgate só sabe mandar texto, e mandaria a fala escrita no lugar do
-       -- áudio; quem a reenvia é o próprio turno (o handler, pela mesma linha).
-       and coalesce(m.metadata->>'legenda_so_no_crm', '') <> 'true'
        and m.created_at < now() - make_interval(secs => $1 / 1000.0)
      order by m.created_at
      limit $2`,

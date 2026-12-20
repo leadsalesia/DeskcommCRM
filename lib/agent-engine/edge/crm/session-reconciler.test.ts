@@ -136,6 +136,42 @@ describe("resgate da fila — a mensagem da AUTOMAÇÃO é alcançada (#652)", (
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it("PC-090: a nota de voz presa (texto só no CRM) sai como texto e perde a marca", async () => {
+    const send = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(JSON.stringify({ id: { id: "3EB0ABCDEF" } }), { status: 200 }));
+    const { query, consultas } = bancoComFila([
+      {
+        id: "m-audio",
+        organization_id: "org-1",
+        conversation_id: "conversa-1",
+        body: "Boa tarde! Eu sou a Alice.",
+        sent_via: "ai",
+        waha_session_name: "default",
+        wa_identity: null,
+        wa_lid: null,
+        phone_number: "+5531999998888",
+        is_group: false,
+        group_chat_id: null,
+      },
+    ]);
+    const reenviadas = await redriveQueued({ query } as unknown as pg.Pool, {
+      wahaBaseUrl: "http://127.0.0.1:9999",
+      wahaApiKey: "test-key",
+      intervalMs: 1,
+      redriveMinAgeMs: 0,
+      redriveBatchSize: 10,
+      redriveSpacingMs: 0,
+    }, createLogger());
+    expect(reenviadas).toBe(1);
+    expect(send).toHaveBeenCalledTimes(1);
+    // A busca não esconde a nota de voz: falhou o áudio, sai o texto.
+    expect(consultas.find((c) => /select\s+m\.id/i.test(c))).not.toMatch(/legenda_so_no_crm/);
+    // E o texto chegou ao lead: a linha deixa de dizer "visível só no CRM".
+    const marca = consultas.find((c) => /set status = 'sent'/i.test(c));
+    expect(marca).toMatch(/metadata - 'legenda_so_no_crm'/);
+  });
+
   it("CONTROLE: a linha de dispositivo externo não é reenviada — quem a mandou não foi o CRM", async () => {
     // Sem esta direção, um resgate que ignorasse o filtro passaria — e reenviar
     // uma mensagem do celular é mandar de novo o que a pessoa já escreveu.
