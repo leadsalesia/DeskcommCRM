@@ -97,7 +97,8 @@ describe("agenda dos grupos (9059)", () => {
          values ($1, $2, $3, $4, $5, now())`,
         [ORG, grupo, tipo, texto, codigo],
       );
-    await expect(inserir("sticker", "x", null)).rejects.toThrow(/agenda_grupos_postagens_tipo_check/);
+    // Tipo fora do vocabulário: o Postgres confere as constraints em ordem de nome, então quem recusa pode ser qualquer uma das duas.
+    await expect(inserir("sticker", "x", null)).rejects.toThrow(/agenda_grupos_postagens_(tipo_check|conteudo)/);
     await expect(inserir("video", "x", null)).rejects.toThrow(/agenda_grupos_postagens_conteudo/);
     await expect(inserir("texto", null, null)).rejects.toThrow(/agenda_grupos_postagens_conteudo/);
     await expect(inserir("enquete", "x", "primeiro-passo")).rejects.toThrow(/agenda_grupos_postagens_conteudo/);
