@@ -16,7 +16,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
-import { idsDoContatoEGemeos } from "../contato-por-telefone";
+import { phoneLookupVariants } from "../phone-variants";
 
 export const HORAS_SEM_CONVERSA = 24;
 
@@ -45,6 +45,35 @@ export function podeChamarContato(p: { conversouNasUltimasHoras: boolean; ehClie
 }
 
 /**
+ * O contato e os gêmeos (a outra grafia do número), sem engolir erro: leitura
+ * que falha lança, e quem chama conta como "não chamar".
+ */
+async function idsDoContatoEGemeosEstrito(admin: SupabaseClient, org: string, contatoId: string): Promise<string[]> {
+  const ids = new Set<string>([contatoId]);
+  const { data: me, error } = await admin
+    .from("contacts")
+    .select("phone_number")
+    .eq("organization_id", org)
+    .eq("id", contatoId)
+    .maybeSingle();
+  if (error) throw new Error("contato_leitura");
+  const phone = typeof me?.phone_number === "string" ? me.phone_number : null;
+  const variantes = phone ? phoneLookupVariants(phone) : [];
+  if (variantes.length === 0) return [...ids];
+  const { data: gemeos, error: erroGemeos } = await admin
+    .from("contacts")
+    .select("id")
+    .eq("organization_id", org)
+    .in("phone_number", variantes)
+    .is("is_merged_into", null);
+  if (erroGemeos) throw new Error("gemeos_leitura");
+  for (const row of (gemeos ?? []) as Array<{ id: unknown }>) {
+    if (typeof row.id === "string") ids.add(row.id);
+  }
+  return [...ids];
+}
+
+/**
  * O contato que já existe pode receber o 1º toque? Considera os gêmeos (nono
  * dígito). Qualquer leitura que falhe devolve `false`.
  */
@@ -55,7 +84,7 @@ export async function contatoParadoPodeSerChamado(
   agora: Date,
 ): Promise<boolean> {
   try {
-    const ids = await idsDoContatoEGemeos(admin, org, contatoId);
+    const ids = await idsDoContatoEGemeosEstrito(admin, org, contatoId);
     const desde = new Date(agora.getTime() - HORAS_SEM_CONVERSA * 3_600_000).toISOString();
 
     const { data: msgs, error: erroMsg } = await admin
