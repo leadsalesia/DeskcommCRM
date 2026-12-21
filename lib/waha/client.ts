@@ -834,6 +834,29 @@ export class WahaClient {
   }
 
   /**
+   * Uma enquete (`POST /api/sendPoll`), PC-092. A pergunta e as opções vão como
+   * estão (emoji inclusive), e `multipleAnswers` vai FALSO sempre: o voto com
+   * duas opções é ignorado pela abordagem (PC-086), então a enquete nunca nasce
+   * aceitando mais de uma. LANÇA `waha_<status>`, como os vizinhos.
+   */
+  async sendPoll(session: string, chatId: string, pergunta: string, opcoes: readonly string[]): Promise<unknown> {
+    const res = await this.fetchComTeto(`${this.baseUrl}/api/sendPoll`, {
+      method: "POST",
+      headers: {
+        "X-Api-Key": this.apiKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        session,
+        chatId,
+        poll: { name: pergunta, options: [...opcoes], multipleAnswers: false },
+      }),
+    });
+    if (!res.ok) throw new Error(`waha_${res.status}`);
+    return res.json();
+  }
+
+  /**
    * O visto azul: marca como lida a conversa (`Send Seen` da API do WAHA).
    *
    * `POST /api/sendSeen` — a sessão vai no CORPO, como em `sendText`, e não no

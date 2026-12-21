@@ -28,6 +28,7 @@ export function bancoFalso(inicial: Record<string, Linha[]>) {
       in: (c: string, vs: unknown[]) => (filtros.push((l) => vs.includes(l[c])), q),
       is: (c: string, v: unknown) => (filtros.push((l) => (l[c] ?? null) === v), q),
       not: (c: string, _op: string, v: unknown) => (filtros.push((l) => (l[c] ?? null) !== v), q),
+      lt: (c: string, v: string) => (filtros.push((l) => l[c] != null && String(l[c]) < v), q),
       lte: (c: string, v: string) => (filtros.push((l) => l[c] != null && String(l[c]) <= v), q),
       gte: (c: string, v: string) => (filtros.push((l) => l[c] != null && String(l[c]) >= v), q),
       order: (col: string, o?: { ascending?: boolean }) => ((ordem = { col, asc: o?.ascending !== false }), q),

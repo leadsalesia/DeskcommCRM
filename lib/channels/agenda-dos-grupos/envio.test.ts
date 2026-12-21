@@ -1,0 +1,166 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { bancoFalso } from "@/tests/helpers/banco-falso-da-abordagem";
+
+import { opcoesParaOGrupo, rodadaDaAgenda } from "./envio";
+
+/** PC-092 (fase 1): a rodada do cron da agenda dos grupos. */
+
+const ORG = "org-a";
+const OUTRA = "org-b";
+const SESSAO = "sessao-qr";
+const GRUPO = "120363000000000001@g.us";
+const AGORA = new Date("2026-12-21T22:00:30Z");
+
+const postagem = (extra: Record<string, unknown> = {}) => ({
+  id: "p1",
+  organization_id: ORG,
+  channel_session_id: SESSAO,
+  group_chat_id: GRUPO,
+  tipo: "texto",
+  texto: "Bom dia, grupo 🦋",
+  enquete_codigo: null,
+  enviar_em: "2026-12-21T22:00:00Z",
+  status: "agendada",
+  ...extra,
+});
+
+const enquete = {
+  id: "e1",
+  organization_id: ORG,
+  codigo: "primeiro-passo",
+  pergunta: "🦋 Quem quer dar o primeiro passo?",
+  opcoes: [
+    { valor: "🙋‍♀️ Me chama, quero entender meu caso", significado: "", chamar: true },
+    { valor: "🙋 Me chama, quero entender meu caso", significado: "", chamar: true },
+    { valor: "Me chama, quero entender meu caso", significado: "", chamar: true },
+    { valor: "⏳ Vou esperar mais um pouco", significado: "", chamar: false },
+    { valor: "Vou esperar mais um pouco", significado: "", chamar: false },
+  ],
+  ativa: true,
+  created_at: "2026-12-01T00:00:00Z",
+};
+
+function cenario(extra: Record<string, Record<string, unknown>[]> = {}) {
+  return bancoFalso({
+    organizations: [
+      { id: ORG, status: "active" },
+      { id: OUTRA, status: "active" },
+    ],
+    agenda_grupos_config: [{ organization_id: ORG, ligada: true, ritmo_unidade: "dia", ritmo_maximo: 2, janela_inicio: 8, janela_fim: 20, dias: [1, 2, 3, 4, 5, 6] }],
+    channel_sessions: [{ id: SESSAO, organization_id: ORG, provider: "waha", waha_session_name: "sessao-1", status: "WORKING", archived_at: null }],
+    enquetes_do_grupo: [enquete],
+    agenda_grupos_postagens: [postagem()],
+    ...extra,
+  });
+}
+
+const cliente = () => ({ sendMessage: vi.fn(async () => ({})), sendPoll: vi.fn(async () => ({})) });
+
+describe("opções da enquete no grupo", () => {
+  it("só a primeira grafia de cada opção (com e sem emoji contam como a mesma)", () => {
+    expect(opcoesParaOGrupo(enquete)).toEqual(["🙋‍♀️ Me chama, quero entender meu caso", "⏳ Vou esperar mais um pouco"]);
+  });
+});
+
+describe("rodada da agenda", () => {
+  it("texto vencido sai pelo número de QR, uma vez, e fica enviada", async () => {
+    const b = cenario();
+    const c = cliente();
+    const audit = vi.fn();
+    const r = await rodadaDaAgenda(b.admin, { agora: () => AGORA, cliente: c, audit });
+    expect(r.enviadas).toBe(1);
+    expect(c.sendMessage).toHaveBeenCalledWith("sessao-1", GRUPO, "Bom dia, grupo 🦋");
+    expect(b.tabelas.agenda_grupos_postagens![0]).toMatchObject({ status: "enviada", erro: null });
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "grupo.agenda_postagem_enviada", organizationId: ORG }));
+
+    // A rodada seguinte não manda de novo.
+    const r2 = await rodadaDaAgenda(b.admin, { agora: () => AGORA, cliente: c, audit });
+    expect(r2.enviadas).toBe(0);
+    expect(c.sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("enquete sai com a pergunta do cadastro e as opções sem repetir grafia", async () => {
+    const b = cenario({ agenda_grupos_postagens: [postagem({ tipo: "enquete", texto: null, enquete_codigo: "primeiro-passo" })] });
+    const c = cliente();
+    await rodadaDaAgenda(b.admin, { agora: () => AGORA, cliente: c, audit: vi.fn() });
+    expect(c.sendPoll).toHaveBeenCalledWith("sessao-1", GRUPO, "🦋 Quem quer dar o primeiro passo?", [
+      "🙋‍♀️ Me chama, quero entender meu caso",
+      "⏳ Vou esperar mais um pouco",
+    ]);
+  });
+
+  it("enquete desativada ou inexistente: falhou, sem enviar", async () => {
+    const b = cenario({ agenda_grupos_postagens: [postagem({ tipo: "enquete", texto: null, enquete_codigo: "nao-existe" })] });
+    const c = cliente();
+    const r = await rodadaDaAgenda(b.admin, { agora: () => AGORA, cliente: c, audit: vi.fn() });
+    expect(r.falhas).toBe(1);
+    expect(c.sendPoll).not.toHaveBeenCalled();
+    expect(b.tabelas.agenda_grupos_postagens![0]).toMatchObject({ status: "falhou" });
+  });
+
+  it("chave desligada: espera; passou de 2 horas: falhou sem enviar atrasada", async () => {
+    const b = cenario({ agenda_grupos_config: [] });
+    const c = cliente();
+    const r = await rodadaDaAgenda(b.admin, { agora: () => AGORA, cliente: c, audit: vi.fn() });
+    expect(r.esperando).toBe(1);
+    expect(b.tabelas.agenda_grupos_postagens![0]).toMatchObject({ status: "agendada" });
+
+    const tarde = new Date(AGORA.getTime() + 3 * 3_600_000);
+    const r2 = await rodadaDaAgenda(b.admin, { agora: () => tarde, cliente: c, audit: vi.fn() });
+    expect(r2.falhas).toBe(1);
+    expect(c.sendMessage).not.toHaveBeenCalled();
+    expect(b.tabelas.agenda_grupos_postagens![0]).toMatchObject({ status: "falhou" });
+  });
+
+  it("organização parada: espera", async () => {
+    const b = cenario({ organizations: [{ id: ORG, status: "suspended" }] });
+    const c = cliente();
+    const r = await rodadaDaAgenda(b.admin, { agora: () => AGORA, cliente: c, audit: vi.fn() });
+    expect(r.esperando).toBe(1);
+    expect(c.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("número de outra empresa ou fora do QR: falhou, sem enviar", async () => {
+    for (const sessao of [
+      { id: SESSAO, organization_id: OUTRA, provider: "waha", waha_session_name: "x", archived_at: null },
+      { id: SESSAO, organization_id: ORG, provider: "chatguru", waha_session_name: null, archived_at: null },
+    ]) {
+      const b = cenario({ channel_sessions: [sessao] });
+      const c = cliente();
+      const r = await rodadaDaAgenda(b.admin, { agora: () => AGORA, cliente: c, audit: vi.fn() });
+      expect(r.falhas).toBe(1);
+      expect(c.sendMessage).not.toHaveBeenCalled();
+    }
+  });
+
+  it("erro do canal: falhou com o motivo sem números longos; nunca reenvia", async () => {
+    const b = cenario();
+    const c = cliente();
+    c.sendMessage.mockRejectedValueOnce(new Error("waha_500 chat 5531999990000"));
+    const r = await rodadaDaAgenda(b.admin, { agora: () => AGORA, cliente: c, audit: vi.fn() });
+    expect(r.falhas).toBe(1);
+    const linha = b.tabelas.agenda_grupos_postagens![0]!;
+    expect(linha.status).toBe("falhou");
+    expect(String(linha.erro)).not.toMatch(/5531999990000/);
+  });
+
+  it("presa em 'enviando' há mais de 10 minutos vira falhou", async () => {
+    const b = cenario({
+      agenda_grupos_postagens: [postagem({ status: "enviando", reivindicada_em: "2026-12-21T21:30:00Z" })],
+    });
+    const audit = vi.fn();
+    const r = await rodadaDaAgenda(b.admin, { agora: () => AGORA, cliente: cliente(), audit });
+    expect(r.arrumadas).toBe(1);
+    expect(b.tabelas.agenda_grupos_postagens![0]).toMatchObject({ status: "falhou" });
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "grupo.agenda_arrumada" }));
+  });
+
+  it("rodada sem nada vencido não audita nada", async () => {
+    const b = cenario({ agenda_grupos_postagens: [postagem({ enviar_em: "2026-12-22T22:00:00Z" })] });
+    const audit = vi.fn();
+    const r = await rodadaDaAgenda(b.admin, { agora: () => AGORA, cliente: cliente(), audit });
+    expect(r).toEqual({ enviadas: 0, falhas: 0, esperando: 0, arrumadas: 0 });
+    expect(audit).not.toHaveBeenCalled();
+  });
+});
