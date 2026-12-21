@@ -46,6 +46,8 @@ import { CHANNEL_PROVIDER_ATENDIMENTO_EXTERNO } from "../capabilities";
 import { canalDesativado } from "../desativado";
 import { encontrarContatoPorTelefoneComBloqueio, idsDoContatoEGemeos } from "../contato-por-telefone";
 
+import { contatoParadoPodeSerChamado, lerChaveContatoParado } from "./contato-parado";
+
 import {
   configPronta,
   decidir,
@@ -284,7 +286,13 @@ async function rodadaDaOrganizacao(
   try {
     const contato = linha.telefone ? await encontrarContatoPorTelefoneComBloqueio(admin, org, `+${linha.telefone}`) : null;
     const respondeu = linha.toques > 0 && contato ? await respondeuDesde(admin, org, contato.id, linha.primeiro_toque_em) : false;
-    decisao = decidir(linha, { config, jaEContato: contato !== null, respondeu, bloqueado: contato?.is_blocked === true });
+    // PC-093: com a chave da organização, quem já é contato, não é cliente e está
+    // há 24 h sem conversa conta como "não é contato" no 1º toque.
+    let jaEContato = contato !== null;
+    if (contato && linha.toques === 0 && (await lerChaveContatoParado(admin, org))) {
+      jaEContato = !(await contatoParadoPodeSerChamado(admin, org, contato.id, agora));
+    }
+    decisao = decidir(linha, { config, jaEContato, respondeu, bloqueado: contato?.is_blocked === true });
   } catch (err) {
     await devolverAFila(admin, org, linha);
     logger.warn("abordagem-de-grupo: não consegui decidir", {

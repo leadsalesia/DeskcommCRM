@@ -1,0 +1,86 @@
+/**
+ * CHAMAR QUEM JÁ É CONTATO E ESTÁ PARADO (PC-093).
+ *
+ * Por padrão, a abordagem de grupo nunca chama quem já é contato da organização
+ * (`ja_e_contato`). Com a chave da organização ligada, o contato que já existe
+ * PODE receber o 1º toque quando as duas coisas valem:
+ *   - nenhuma mensagem com ele, em nenhum sentido (dele, da equipe ou da IA),
+ *     nas últimas `HORAS_SEM_CONVERSA` horas;
+ *   - ele não é cliente: nenhum card ganho (`status = 'won'`) e nenhum card no
+ *     funil de clientes (`crm_pipelines.is_client_pipeline`).
+ *
+ * Chave: `organizations.settings.abordagem_chama_contato_parado = { ligado: true }`.
+ * Desligada (o padrão), nada muda. Na dúvida (leitura que falhou), conta como
+ * "não chamar": mensagem a quem não devia é pior que mensagem nenhuma.
+ */
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+
+import { idsDoContatoEGemeos } from "../contato-por-telefone";
+
+export const HORAS_SEM_CONVERSA = 24;
+
+const chaveSchema = z.object({ ligado: z.boolean().optional() }).passthrough();
+
+/** Pura: lê a chave de `organizations.settings`. Qualquer forma estranha vale desligada. */
+export function chamaContatoParado(settings: unknown): boolean {
+  const bruto = (settings as { abordagem_chama_contato_parado?: unknown } | null)?.abordagem_chama_contato_parado;
+  const r = chaveSchema.safeParse(bruto);
+  return r.success && r.data.ligado === true;
+}
+
+export async function lerChaveContatoParado(admin: SupabaseClient, org: string): Promise<boolean> {
+  try {
+    const { data, error } = await admin.from("organizations").select("settings").eq("id", org).maybeSingle();
+    if (error || !data) return false;
+    return chamaContatoParado((data as { settings?: unknown }).settings);
+  } catch {
+    return false;
+  }
+}
+
+/** Pura: o contato que já existe pode ser chamado? */
+export function podeChamarContato(p: { conversouNasUltimasHoras: boolean; ehCliente: boolean }): boolean {
+  return !p.conversouNasUltimasHoras && !p.ehCliente;
+}
+
+/**
+ * O contato que já existe pode receber o 1º toque? Considera os gêmeos (nono
+ * dígito). Qualquer leitura que falhe devolve `false`.
+ */
+export async function contatoParadoPodeSerChamado(
+  admin: SupabaseClient,
+  org: string,
+  contatoId: string,
+  agora: Date,
+): Promise<boolean> {
+  try {
+    const ids = await idsDoContatoEGemeos(admin, org, contatoId);
+    const desde = new Date(agora.getTime() - HORAS_SEM_CONVERSA * 3_600_000).toISOString();
+
+    const { data: msgs, error: erroMsg } = await admin
+      .from("messages")
+      .select("id")
+      .eq("organization_id", org)
+      .in("contact_id", ids)
+      .gte("created_at", desde)
+      .limit(1);
+    if (erroMsg) return false;
+
+    const { data: cards, error: erroCards } = await admin
+      .from("crm_leads")
+      .select("status, crm_pipelines!crm_leads_pipeline_id_fkey(is_client_pipeline)")
+      .eq("organization_id", org)
+      .in("contact_id", ids);
+    if (erroCards) return false;
+    type Funil = { is_client_pipeline: boolean };
+    const ehCliente = ((cards ?? []) as unknown as Array<{ status: string; crm_pipelines: Funil | Funil[] | null }>).some((c) => {
+      const funis = Array.isArray(c.crm_pipelines) ? c.crm_pipelines : c.crm_pipelines ? [c.crm_pipelines] : [];
+      return c.status === "won" || funis.some((f) => f.is_client_pipeline === true);
+    });
+
+    return podeChamarContato({ conversouNasUltimasHoras: (msgs ?? []).length > 0, ehCliente });
+  } catch {
+    return false;
+  }
+}
