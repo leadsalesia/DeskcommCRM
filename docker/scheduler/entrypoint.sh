@@ -74,6 +74,9 @@ CRONS="
 # maximo uma pessoa por organizacao por rodada; a janela, o espaco entre envios
 # e a chave sao da organizacao. Sem aspas nem crase aqui: isto esta DENTRO da string.
 * * * * *|45|api/v1/cron/abordagem-de-grupo
+# AGENDA DOS GRUPOS (migration 9059). Minuto a minuto: a hora da postagem foi
+# escolhida por uma pessoa. No maximo 20 postagens por rodada, cada uma uma vez so.
+* * * * *|45|api/v1/cron/agenda-dos-grupos
 */5 * * * *|60|api/v1/cron/webhook-log-retention
 */5 * * * *|45|api/v1/cron/channel-health
 # A JANELA DE MANUTENÇÃO (#2388). Minuto a minuto porque o que ela decide é a

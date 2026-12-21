@@ -12,6 +12,32 @@
   ]
  },
  {
+  "caminho": "/api/v1/agenda-dos-grupos/config",
+  "metodos": [
+   "GET",
+   "PUT"
+  ]
+ },
+ {
+  "caminho": "/api/v1/agenda-dos-grupos/midias",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/agenda-dos-grupos/postagens",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/agenda-dos-grupos/postagens/[id]",
+  "metodos": [
+   "DELETE"
+  ]
+ },
+ {
   "caminho": "/api/v1/agenda/agendamentos",
   "metodos": [
    "GET",

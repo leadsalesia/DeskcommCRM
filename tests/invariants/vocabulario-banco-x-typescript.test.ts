@@ -484,6 +484,28 @@ const PARES: Array<{
     simbolo: "MOTIVOS",
   },
   {
+    tabela: "agenda_grupos_postagens",
+    coluna: "tipo",
+    // lib/channels/agenda-dos-grupos/regras.ts → TIPOS. Nasce no MESMO commit da
+    // migration 9059 (fork, PC-092): o cron decide como enviar pelo tipo.
+    arquivo: "lib/channels/agenda-dos-grupos/regras.ts",
+    simbolo: "TIPOS",
+  },
+  {
+    tabela: "agenda_grupos_postagens",
+    coluna: "status",
+    // O mesmo arquivo → STATUS. A rota filtra por ele e o cron reivindica por ele.
+    arquivo: "lib/channels/agenda-dos-grupos/regras.ts",
+    simbolo: "STATUS",
+  },
+  {
+    tabela: "agenda_grupos_config",
+    coluna: "ritmo_unidade",
+    // O mesmo arquivo → UNIDADES.
+    arquivo: "lib/channels/agenda-dos-grupos/regras.ts",
+    simbolo: "UNIDADES",
+  },
+  {
     tabela: "cobranca_planos",
     coluna: "intervalo",
     // lib/cobranca/vocabulario.ts. Os sete pares da cobrança nascem no MESMO

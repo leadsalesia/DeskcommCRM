@@ -1381,6 +1381,16 @@ export const AUDIT_ACTIONS = [
   // A arrumação da fila na rodada do cron (presas, expiradas, descartadas por
   // configuração) — uma linha agregada por organização, só contagens.
   "grupo.abordagem_arrumada",
+  // PC-092: agenda dos grupos — configuração salva, postagens programadas e
+  // canceladas (só a forma: tipo e contagens), cada postagem enviada ou que
+  // falhou na rodada do cron, e a arrumação das presas no envio. Nunca o conteúdo.
+  "grupo.agenda_config_salva",
+  "grupo.agenda_programada",
+  "grupo.agenda_cancelada",
+  "grupo.agenda_postagem_enviada",
+  "grupo.agenda_postagem_falhou",
+  "grupo.agenda_arrumada",
+  "grupo.agenda_midia_guardada",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

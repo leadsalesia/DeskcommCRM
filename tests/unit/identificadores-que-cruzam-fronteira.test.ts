@@ -196,6 +196,8 @@ const SITES: { arquivo: string; fronteira: string; papel?: "gerador" | "validado
   // registro acima: UUID v4 de alfabeto ASCII + `.jpg`/`.png` conhecido pela
   // ASSINATURA dos bytes, nunca pelo content-type que o cliente diz.
   { arquivo: "app/api/v1/message-templates/[id]/midias/route.ts", fronteira: "storage.chave-de-objeto" },
+  // PC-092: a chave é montada pelo servidor (pasta da organização + uuid), nunca vem de quem chama.
+  { arquivo: "lib/channels/agenda-dos-grupos/midia.ts", fronteira: "storage.chave-de-objeto" },
   { arquivo: "app/api/v1/cron/contact-avatars/route.ts", fronteira: "storage.chave-de-objeto" },
   { arquivo: "app/api/v1/channels/partner/templates/media/route.ts", fronteira: "storage.chave-de-objeto" },
   // PC-075: o áudio do passo do fluxo — `org/followup-media/<uuid>.ogg`, mesmo molde da rota acima.

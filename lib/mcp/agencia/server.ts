@@ -29,6 +29,8 @@ import type { ModuloOpcional } from "@/lib/instalacao/modulos";
 import { capacidadesDaOrganizacao } from "@/lib/organizacao/capacidades";
 import { ehOperante } from "@/lib/organizacao/operante";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { registrarChamadaDeIa } from "@/lib/ai/usage/registrar-chamada";
+import { acaoDaAgenciaCobrada, TOKENS_POR_ACAO_DA_AGENCIA } from "@/lib/channels/agenda-dos-grupos/cobranca";
 
 import { auditMcpToolCall } from "../audit";
 import { McpAuthError, ensureRole, ensureScope, type McpAuthResult } from "../auth";
@@ -250,6 +252,19 @@ export function createServidorDaAgencia(
             dependenciasReais(supabase),
           );
           const resposta = { organizacao: { id: org.id, nome: org.nome }, status: r.status, cortada: r.cortada, resposta: r.resposta };
+          // PC-092: o trabalho da agência na agenda dos grupos desconta da franquia de tokens da organização.
+          if (acaoDaAgenciaCobrada(metodo, caminho, r.status)) {
+            await registrarChamadaDeIa(supabase, {
+              organization_id: org.id,
+              purpose: "agencia_agenda_dos_grupos",
+              provider: "anthropic",
+              model: "claude-agencia",
+              input_tokens: TOKENS_POR_ACAO_DA_AGENCIA,
+              output_tokens: 0,
+              cost_cents: 0,
+              latency_ms: Date.now() - startedAt,
+            });
+          }
           await auditMcpToolCall({
             ctx: ctxDaAuditoria,
             toolName: "crm_executar_acao",

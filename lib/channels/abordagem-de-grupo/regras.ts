@@ -63,6 +63,31 @@ export const IDADE_MAXIMA_NA_FILA_H = 72;
 /** Linha `enviando` mais velha que isto foi interrompida no meio: vira `falhou`, sem reenvio. */
 export const ENVIANDO_PRESO_MIN = 10;
 
+/**
+ * Como a IA chama quem entrou, votou ou interagiu (PC-092):
+ * - `conexao_externa` (o de sempre): o diálogo da plataforma de atendimento
+ *   externo, pela conexão oficial dela;
+ * - `canal_proprio`: um número desta organização no CRM — oficial (modelo
+ *   aprovado da Meta) ou o próprio número de QR (texto) —, pela porta de saída
+ *   de toda mensagem. As mensagens de cada toque ficam em
+ *   `mensagens_canal_proprio`, e `limite_diario` segura quantos 1ºs toques
+ *   saem por dia.
+ */
+export const MODOS = ["conexao_externa", "canal_proprio"] as const;
+export type ModoDaAbordagem = (typeof MODOS)[number];
+export const MAX_MENSAGENS = 5;
+export const LIMITE_DIARIO_PADRAO = 30;
+
+export const mensagemDoCanalProprioSchema = z.union([
+  z.strictObject({ texto: z.string().trim().min(1).max(1000) }),
+  z.strictObject({
+    modelo: z.string().trim().min(1).max(512),
+    idioma: z.string().trim().min(2).max(16),
+    valores: z.record(z.string(), z.string().max(500)).optional(),
+  }),
+]);
+export type MensagemDoCanalProprio = z.infer<typeof mensagemDoCanalProprioSchema>;
+
 export const configSchema = z.strictObject({
   ligada: z.boolean(),
   conexao_oficial_id: z.string().uuid().nullable(),
@@ -79,8 +104,16 @@ export const configSchema = z.strictObject({
   intervalo_envios_s: z.number().int().min(120).max(3600),
   intervalo_toques_h: z.number().int().min(12).max(168),
   numeros_ignorados: z.array(z.string().trim().regex(SO_DIGITOS)).max(MAX_IGNORADOS),
+  // Opcionais na ENTRADA: a tela antiga não os manda, e salvar por ela não pode
+  // apagar o modo escolhido. Quem lê recebe sempre preenchido (`lerConfig`).
+  modo: z.enum(MODOS).optional(),
+  canal_proprio_id: z.string().uuid().nullable().optional(),
+  mensagens_canal_proprio: z.array(mensagemDoCanalProprioSchema).max(MAX_MENSAGENS).optional(),
+  limite_diario: z.number().int().min(1).max(500).optional(),
 });
-export type ConfigDaAbordagem = z.infer<typeof configSchema>;
+type EntradaDaConfig = z.infer<typeof configSchema>;
+export type ConfigDaAbordagem = EntradaDaConfig &
+  Required<Pick<EntradaDaConfig, "modo" | "canal_proprio_id" | "mensagens_canal_proprio" | "limite_diario">>;
 
 /** A configuração de quem nunca salvou: desligada, 9h–19h de segunda a sábado. */
 export const CONFIG_PADRAO: ConfigDaAbordagem = {
@@ -95,6 +128,10 @@ export const CONFIG_PADRAO: ConfigDaAbordagem = {
   intervalo_envios_s: 120,
   intervalo_toques_h: 24,
   numeros_ignorados: [],
+  modo: "conexao_externa",
+  canal_proprio_id: null,
+  mensagens_canal_proprio: [],
+  limite_diario: LIMITE_DIARIO_PADRAO,
 };
 
 /**
@@ -116,13 +153,30 @@ export function lerConfig(linha: unknown): ConfigDaAbordagem {
     intervalo_envios_s: l.intervalo_envios_s,
     intervalo_toques_h: l.intervalo_toques_h,
     numeros_ignorados: l.numeros_ignorados ?? [],
+    modo: l.modo ?? undefined,
+    canal_proprio_id: l.canal_proprio_id ?? null,
+    mensagens_canal_proprio: l.mensagens_canal_proprio ?? [],
+    limite_diario: l.limite_diario ?? undefined,
   });
-  return lido.success ? lido.data : CONFIG_PADRAO;
+  if (!lido.success) return CONFIG_PADRAO;
+  return {
+    ...lido.data,
+    modo: lido.data.modo ?? "conexao_externa",
+    canal_proprio_id: lido.data.canal_proprio_id ?? null,
+    mensagens_canal_proprio: lido.data.mensagens_canal_proprio ?? [],
+    limite_diario: lido.data.limite_diario ?? LIMITE_DIARIO_PADRAO,
+  };
 }
 
-/** A configuração pode abordar alguém? Chave ligada, conexão e ao menos um diálogo. */
+/** Quantos toques a sequência tem, no modo em vigor. */
+export function passosDaSequencia(c: Pick<ConfigDaAbordagem, "modo" | "dialogos" | "mensagens_canal_proprio">): number {
+  return c.modo === "canal_proprio" ? c.mensagens_canal_proprio.length : c.dialogos.length;
+}
+
+/** A configuração pode abordar alguém? Chave ligada, o meio de chamar escolhido e ao menos um toque. */
 export function configPronta(c: ConfigDaAbordagem): boolean {
-  return c.ligada && c.conexao_oficial_id !== null && c.dialogos.length > 0 && c.janela_fim > c.janela_inicio;
+  const meio = c.modo === "canal_proprio" ? c.canal_proprio_id !== null : c.conexao_oficial_id !== null;
+  return c.ligada && meio && passosDaSequencia(c) > 0 && c.janela_fim > c.janela_inicio;
 }
 
 // ─── O aviso do WhatsApp ────────────────────────────────────────────────────
@@ -243,6 +297,7 @@ export interface ContextoDaLinha {
 
 export type Decisao =
   | { faz: "enviar"; acao: "chat_add" | "dialog_execute"; dialogo: string; toque: number }
+  | { faz: "enviar"; acao: "mensagem"; mensagem: MensagemDoCanalProprio; toque: number }
   | { faz: "parar"; estado: "descartada" | "respondeu" | "concluida"; motivo: MotivoDaParada | null };
 
 /**
@@ -266,7 +321,10 @@ export function decidir(linha: LinhaDaFila, ctx: ContextoDaLinha): Decisao {
     return { faz: "parar", estado: "descartada", motivo: "numero_ignorado" };
   }
   if (linha.toques === 0 && ctx.jaEContato) return { faz: "parar", estado: "descartada", motivo: "ja_e_contato" };
-  if (linha.toques >= config.dialogos.length) return { faz: "parar", estado: "concluida", motivo: null };
+  if (linha.toques >= passosDaSequencia(config)) return { faz: "parar", estado: "concluida", motivo: null };
+  if (config.modo === "canal_proprio") {
+    return { faz: "enviar", acao: "mensagem", mensagem: config.mensagens_canal_proprio[linha.toques]!, toque: linha.toques + 1 };
+  }
   return {
     faz: "enviar",
     acao: linha.toques === 0 ? "chat_add" : "dialog_execute",
@@ -279,8 +337,8 @@ export function decidir(linha: LinhaDaFila, ctx: ContextoDaLinha): Decisao {
 export function depoisDoToque(
   toque: number,
   agora: Date,
-  config: Pick<ConfigDaAbordagem, "dialogos" | "intervalo_toques_h">,
+  config: Pick<ConfigDaAbordagem, "modo" | "dialogos" | "mensagens_canal_proprio" | "intervalo_toques_h">,
 ): { estado: "em_sequencia" | "concluida"; proximo: Date | null } {
-  if (toque >= config.dialogos.length) return { estado: "concluida", proximo: null };
+  if (toque >= passosDaSequencia(config)) return { estado: "concluida", proximo: null };
   return { estado: "em_sequencia", proximo: new Date(agora.getTime() + config.intervalo_toques_h * 3_600_000) };
 }
