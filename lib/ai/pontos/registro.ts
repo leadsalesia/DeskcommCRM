@@ -811,6 +811,21 @@ export const PONTOS_DE_IA: readonly PontoDeIa[] = [
     registraEm: "llm_calls",
   },
   {
+    id: "agencia_agenda_dos_grupos",
+    rotulo: "Montar a agenda dos grupos pela agência",
+    oQueFaz:
+      "Cada postagem, arquivo ou ajuste que a agência faz na agenda dos grupos da organização desconta um valor fixo da franquia de tokens.",
+    papel: "melhorar",
+    exige: {},
+    emissor: "lib/mcp/agencia/server.ts",
+    fixo: {
+      razao:
+        "Quem trabalha é a agência, com o modelo dela, fora deste servidor. Não há modelo a escolher aqui: o valor é fixo por ação, combinado com o dono do produto.",
+    },
+    sintomaDeFalha: "A ação da agência acontece, mas não aparece no uso de IA da organização.",
+    registraEm: "llm_calls",
+  },
+  {
     id: "contagem_de_tokens",
     rotulo: "Medir o tamanho do contexto",
     oQueFaz:
