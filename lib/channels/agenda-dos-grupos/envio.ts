@@ -26,11 +26,16 @@ import { idsDeOrgsParadas } from "@/lib/organizacao/operante";
 import { getWahaClient } from "@/lib/waha/client";
 
 import { lerEnquetes, type EnqueteCadastrada } from "../atendimento-externo/enquete";
+import { canalDesativado } from "../desativado";
 import { ENVIANDO_PRESO_MIN, lerConfig, numeroPostaNaAgenda, semDigitosLongos } from "./regras";
 
 const TABELA = "agenda_grupos_postagens";
-/** Postagens por rodada (o cron roda a cada minuto). */
-export const TETO_POR_RODADA = 20;
+/** Postagens ENVIADAS por rodada (o cron roda a cada minuto, com 45 s). */
+export const TETO_POR_RODADA = 8;
+/** Linhas vencidas lidas por rodada: as que esperam (chave desligada) não ocupam a vez das outras. */
+export const LEITURA_POR_RODADA = 200;
+/** Espaço entre dois envios da rodada (anti-banimento: 1,5 s + até 1 s de variação). */
+export const ESPACO_ENTRE_ENVIOS_MS = 1_500;
 /** Vencida há mais que isto: não sai mais. */
 export const ATRASO_MAXIMO_MIN = 120;
 
@@ -42,6 +47,8 @@ export interface ClienteDosGrupos {
 
 export interface DepsDaAgenda {
   agora?: () => Date;
+  /** A pausa entre envios (os testes passam uma que não espera). */
+  esperar?: (ms: number) => Promise<void>;
   cliente?: ClienteDosGrupos | null;
   audit?: typeof auditReal;
 }
@@ -93,12 +100,19 @@ async function terminar(
   erro: string | null,
   agora: Date,
 ): Promise<void> {
-  await admin
+  const { error } = await admin
     .from(TABELA)
     .update({ status, erro, enviada_em: status === "enviada" ? agora.toISOString() : null })
     .eq("id", linha.id)
     .eq("organization_id", linha.organization_id)
     .eq("status", "enviando");
+  if (error) {
+    logger.warn("agenda-dos-grupos: não gravei o desfecho da postagem", {
+      organization_id: linha.organization_id,
+      status,
+      error: error.message,
+    });
+  }
 }
 
 /** Uma rodada inteira. Não lança por postagem. */
@@ -131,7 +145,7 @@ export async function rodadaDaAgenda(admin: SupabaseClient, deps: DepsDaAgenda =
     .eq("status", "agendada")
     .lte("enviar_em", agora.toISOString())
     .order("enviar_em", { ascending: true })
-    .limit(TETO_POR_RODADA);
+    .limit(LEITURA_POR_RODADA);
   if (error) throw new Error(`agenda_leitura: ${error.message}`);
   const linhas = (vencidas ?? []) as Vencida[];
   if (linhas.length === 0) return resumo;
@@ -144,8 +158,11 @@ export async function rodadaDaAgenda(admin: SupabaseClient, deps: DepsDaAgenda =
   );
   const enquetesDe = new Map<string, EnqueteCadastrada[]>();
   const cliente = deps.cliente === undefined ? getWahaClient() : deps.cliente;
+  const esperar = deps.esperar ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  let tentativas = 0;
 
   for (const linha of linhas) {
+    if (tentativas >= TETO_POR_RODADA) break;
     const org = linha.organization_id;
     const atrasoMin = (agora.getTime() - new Date(linha.enviar_em).getTime()) / 60_000;
     const podeSair = !paradas.has(org) && ligada.get(org) === true;
@@ -165,6 +182,8 @@ export async function rodadaDaAgenda(admin: SupabaseClient, deps: DepsDaAgenda =
       .select("id")
       .maybeSingle();
     if (!pega) continue;
+    if (tentativas > 0) await esperar(ESPACO_ENTRE_ENVIOS_MS + Math.floor(Math.random() * 1_000));
+    tentativas += 1;
 
     const falhar = async (motivo: string) => {
       await terminar(admin, linha, "falhou", semDigitosLongos(motivo), agora);
@@ -188,15 +207,32 @@ export async function rodadaDaAgenda(admin: SupabaseClient, deps: DepsDaAgenda =
       if (!linha.channel_session_id) throw new Error("O número desta postagem foi removido.");
       const { data: sessao } = await admin
         .from("channel_sessions")
-        .select("id, provider, waha_session_name, status")
+        .select("id, provider, waha_session_name, status, metadata")
         .eq("id", linha.channel_session_id)
         .eq("organization_id", org)
         .is("archived_at", null)
         .maybeSingle();
-      const s = sessao as { provider: string; waha_session_name: string | null; status: string | null } | null;
+      const s = sessao as {
+        provider: string;
+        waha_session_name: string | null;
+        status: string | null;
+        metadata: unknown;
+      } | null;
       if (!s || !numeroPostaNaAgenda(s.provider) || !s.waha_session_name) {
         throw new Error("O número desta postagem não está conectado por QR nesta empresa.");
       }
+      if (canalDesativado(s.metadata)) throw new Error("O número está pausado pela equipe.");
+      if (s.status !== "WORKING") throw new Error("O número está desconectado.");
+      // O grupo precisa CONTINUAR ligado neste número (pode ter sido desligado depois de agendar).
+      const { data: grupoLigado } = await admin
+        .from("channel_session_groups")
+        .select("id")
+        .eq("organization_id", org)
+        .eq("channel_session_id", linha.channel_session_id)
+        .eq("group_chat_id", linha.group_chat_id)
+        .eq("enabled", true)
+        .maybeSingle();
+      if (!grupoLigado) throw new Error("O grupo foi desligado neste número.");
 
       if (linha.tipo === "texto") {
         if (!linha.texto) throw new Error("Postagem sem texto.");

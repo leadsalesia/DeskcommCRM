@@ -48,7 +48,8 @@ function cenario(extra: Record<string, Record<string, unknown>[]> = {}) {
       { id: OUTRA, status: "active" },
     ],
     agenda_grupos_config: [{ organization_id: ORG, ligada: true, ritmo_unidade: "dia", ritmo_maximo: 2, janela_inicio: 8, janela_fim: 20, dias: [1, 2, 3, 4, 5, 6] }],
-    channel_sessions: [{ id: SESSAO, organization_id: ORG, provider: "waha", waha_session_name: "sessao-1", status: "WORKING", archived_at: null }],
+    channel_sessions: [{ id: SESSAO, organization_id: ORG, provider: "waha", waha_session_name: "sessao-1", status: "WORKING", metadata: {}, archived_at: null }],
+    channel_session_groups: [{ id: "g1", organization_id: ORG, channel_session_id: SESSAO, group_chat_id: GRUPO, enabled: true }],
     enquetes_do_grupo: [enquete],
     agenda_grupos_postagens: [postagem()],
     ...extra,
@@ -68,14 +69,14 @@ describe("rodada da agenda", () => {
     const b = cenario();
     const c = cliente();
     const audit = vi.fn();
-    const r = await rodadaDaAgenda(b.admin, { agora: () => AGORA, cliente: c, audit });
+    const r = await rodadaDaAgenda(b.admin, { esperar: async () => {}, agora: () => AGORA, cliente: c, audit });
     expect(r.enviadas).toBe(1);
     expect(c.sendMessage).toHaveBeenCalledWith("sessao-1", GRUPO, "Bom dia, grupo 🦋");
     expect(b.tabelas.agenda_grupos_postagens![0]).toMatchObject({ status: "enviada", erro: null });
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "grupo.agenda_postagem_enviada", organizationId: ORG }));
 
     // A rodada seguinte não manda de novo.
-    const r2 = await rodadaDaAgenda(b.admin, { agora: () => AGORA, cliente: c, audit });
+    const r2 = await rodadaDaAgenda(b.admin, { esperar: async () => {}, agora: () => AGORA, cliente: c, audit });
     expect(r2.enviadas).toBe(0);
     expect(c.sendMessage).toHaveBeenCalledTimes(1);
   });
@@ -83,7 +84,7 @@ describe("rodada da agenda", () => {
   it("enquete sai com a pergunta do cadastro e as opções sem repetir grafia", async () => {
     const b = cenario({ agenda_grupos_postagens: [postagem({ tipo: "enquete", texto: null, enquete_codigo: "primeiro-passo" })] });
     const c = cliente();
-    await rodadaDaAgenda(b.admin, { agora: () => AGORA, cliente: c, audit: vi.fn() });
+    await rodadaDaAgenda(b.admin, { esperar: async () => {}, agora: () => AGORA, cliente: c, audit: vi.fn() });
     expect(c.sendPoll).toHaveBeenCalledWith("sessao-1", GRUPO, "🦋 Quem quer dar o primeiro passo?", [
       "🙋‍♀️ Me chama, quero entender meu caso",
       "⏳ Vou esperar mais um pouco",
@@ -93,7 +94,7 @@ describe("rodada da agenda", () => {
   it("enquete desativada ou inexistente: falhou, sem enviar", async () => {
     const b = cenario({ agenda_grupos_postagens: [postagem({ tipo: "enquete", texto: null, enquete_codigo: "nao-existe" })] });
     const c = cliente();
-    const r = await rodadaDaAgenda(b.admin, { agora: () => AGORA, cliente: c, audit: vi.fn() });
+    const r = await rodadaDaAgenda(b.admin, { esperar: async () => {}, agora: () => AGORA, cliente: c, audit: vi.fn() });
     expect(r.falhas).toBe(1);
     expect(c.sendPoll).not.toHaveBeenCalled();
     expect(b.tabelas.agenda_grupos_postagens![0]).toMatchObject({ status: "falhou" });
@@ -102,12 +103,12 @@ describe("rodada da agenda", () => {
   it("chave desligada: espera; passou de 2 horas: falhou sem enviar atrasada", async () => {
     const b = cenario({ agenda_grupos_config: [] });
     const c = cliente();
-    const r = await rodadaDaAgenda(b.admin, { agora: () => AGORA, cliente: c, audit: vi.fn() });
+    const r = await rodadaDaAgenda(b.admin, { esperar: async () => {}, agora: () => AGORA, cliente: c, audit: vi.fn() });
     expect(r.esperando).toBe(1);
     expect(b.tabelas.agenda_grupos_postagens![0]).toMatchObject({ status: "agendada" });
 
     const tarde = new Date(AGORA.getTime() + 3 * 3_600_000);
-    const r2 = await rodadaDaAgenda(b.admin, { agora: () => tarde, cliente: c, audit: vi.fn() });
+    const r2 = await rodadaDaAgenda(b.admin, { esperar: async () => {}, agora: () => tarde, cliente: c, audit: vi.fn() });
     expect(r2.falhas).toBe(1);
     expect(c.sendMessage).not.toHaveBeenCalled();
     expect(b.tabelas.agenda_grupos_postagens![0]).toMatchObject({ status: "falhou" });
@@ -116,7 +117,7 @@ describe("rodada da agenda", () => {
   it("organização parada: espera", async () => {
     const b = cenario({ organizations: [{ id: ORG, status: "suspended" }] });
     const c = cliente();
-    const r = await rodadaDaAgenda(b.admin, { agora: () => AGORA, cliente: c, audit: vi.fn() });
+    const r = await rodadaDaAgenda(b.admin, { esperar: async () => {}, agora: () => AGORA, cliente: c, audit: vi.fn() });
     expect(r.esperando).toBe(1);
     expect(c.sendMessage).not.toHaveBeenCalled();
   });
@@ -128,7 +129,7 @@ describe("rodada da agenda", () => {
     ]) {
       const b = cenario({ channel_sessions: [sessao] });
       const c = cliente();
-      const r = await rodadaDaAgenda(b.admin, { agora: () => AGORA, cliente: c, audit: vi.fn() });
+      const r = await rodadaDaAgenda(b.admin, { esperar: async () => {}, agora: () => AGORA, cliente: c, audit: vi.fn() });
       expect(r.falhas).toBe(1);
       expect(c.sendMessage).not.toHaveBeenCalled();
     }
@@ -138,7 +139,7 @@ describe("rodada da agenda", () => {
     const b = cenario();
     const c = cliente();
     c.sendMessage.mockRejectedValueOnce(new Error("waha_500 chat 5531999990000"));
-    const r = await rodadaDaAgenda(b.admin, { agora: () => AGORA, cliente: c, audit: vi.fn() });
+    const r = await rodadaDaAgenda(b.admin, { esperar: async () => {}, agora: () => AGORA, cliente: c, audit: vi.fn() });
     expect(r.falhas).toBe(1);
     const linha = b.tabelas.agenda_grupos_postagens![0]!;
     expect(linha.status).toBe("falhou");
@@ -150,16 +151,44 @@ describe("rodada da agenda", () => {
       agenda_grupos_postagens: [postagem({ status: "enviando", reivindicada_em: "2026-12-21T21:30:00Z" })],
     });
     const audit = vi.fn();
-    const r = await rodadaDaAgenda(b.admin, { agora: () => AGORA, cliente: cliente(), audit });
+    const r = await rodadaDaAgenda(b.admin, { esperar: async () => {}, agora: () => AGORA, cliente: cliente(), audit });
     expect(r.arrumadas).toBe(1);
     expect(b.tabelas.agenda_grupos_postagens![0]).toMatchObject({ status: "falhou" });
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "grupo.agenda_arrumada" }));
   });
 
+  it("grupo desligado, número pausado ou desconectado depois de agendar: falhou, sem enviar", async () => {
+    for (const extra of <Array<Record<string, Record<string, unknown>[]>>>[
+      { channel_session_groups: [{ id: "g1", organization_id: ORG, channel_session_id: SESSAO, group_chat_id: GRUPO, enabled: false }] },
+      { channel_sessions: [{ id: SESSAO, organization_id: ORG, provider: "waha", waha_session_name: "sessao-1", status: "WORKING", metadata: { disabled: true }, archived_at: null }] },
+      { channel_sessions: [{ id: SESSAO, organization_id: ORG, provider: "waha", waha_session_name: "sessao-1", status: "STOPPED", metadata: {}, archived_at: null }] },
+    ]) {
+      const b = cenario(extra);
+      const c = cliente();
+      const r = await rodadaDaAgenda(b.admin, { esperar: async () => {}, agora: () => AGORA, cliente: c, audit: vi.fn() });
+      expect(r.falhas).toBe(1);
+      expect(c.sendMessage).not.toHaveBeenCalled();
+    }
+  });
+
+  it("organização desligada não ocupa a vez das outras; no máximo 8 envios por rodada, espaçados", async () => {
+    const esperando = Array.from({ length: 30 }, (_, i) =>
+      postagem({ id: `b${i}`, organization_id: OUTRA, enviar_em: "2026-12-21T21:59:00Z" }),
+    );
+    const daOrg = Array.from({ length: 10 }, (_, i) => postagem({ id: `a${i}` }));
+    const b = cenario({ agenda_grupos_postagens: [...esperando, ...daOrg] });
+    const c = cliente();
+    const esperar = vi.fn(async () => {});
+    const r = await rodadaDaAgenda(b.admin, { esperar, agora: () => AGORA, cliente: c, audit: vi.fn() });
+    expect(r.esperando).toBe(30);
+    expect(r.enviadas).toBe(8);
+    expect(esperar).toHaveBeenCalledTimes(7);
+  });
+
   it("rodada sem nada vencido não audita nada", async () => {
     const b = cenario({ agenda_grupos_postagens: [postagem({ enviar_em: "2026-12-22T22:00:00Z" })] });
     const audit = vi.fn();
-    const r = await rodadaDaAgenda(b.admin, { agora: () => AGORA, cliente: cliente(), audit });
+    const r = await rodadaDaAgenda(b.admin, { esperar: async () => {}, agora: () => AGORA, cliente: cliente(), audit });
     expect(r).toEqual({ enviadas: 0, falhas: 0, esperando: 0, arrumadas: 0 });
     expect(audit).not.toHaveBeenCalled();
   });

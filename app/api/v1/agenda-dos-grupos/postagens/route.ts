@@ -36,6 +36,7 @@ import {
 } from "@/lib/channels/agenda-dos-grupos/regras";
 import { lerEnquetes } from "@/lib/channels/atendimento-externo/enquete";
 import { requireSupportWrite } from "@/lib/impersonate/support";
+import { fusoValido } from "@/lib/tempo/fusos";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -105,7 +106,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   if (!sessao || !numeroPostaNaAgenda((sessao as { provider: string }).provider)) {
     return fail("validation_failed", "Escolha um número conectado por QR desta empresa.", 400, { requestId });
   }
-  const fuso = ((organizacao as { timezone: string | null } | null)?.timezone ?? FUSO_PADRAO) || FUSO_PADRAO;
+  const fusoDaOrg = (organizacao as { timezone: string | null } | null)?.timezone ?? "";
+  const fuso = fusoDaOrg && fusoValido(fusoDaOrg) ? fusoDaOrg : FUSO_PADRAO;
 
   // Os grupos: os pedidos + (se marcado) os da abordagem; todos LIGADOS neste número.
   let grupos = [...p.grupos];
