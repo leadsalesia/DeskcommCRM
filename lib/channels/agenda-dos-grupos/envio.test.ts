@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { bancoFalso } from "@/tests/helpers/banco-falso-da-abordagem";
 
-import { opcoesParaOGrupo, rodadaDaAgenda } from "./envio";
+import { idCurto, idDaMensagemEnviada, opcoesParaOGrupo, rodadaDaAgenda } from "./envio";
 
 /** PC-092 (fase 1): a rodada do cron da agenda dos grupos. */
 
@@ -56,7 +56,55 @@ function cenario(extra: Record<string, Record<string, unknown>[]> = {}) {
   });
 }
 
-const cliente = () => ({ sendMessage: vi.fn(async () => ({})), sendPoll: vi.fn(async () => ({})) });
+const cliente = () => ({
+  sendMessage: vi.fn(async () => ({ id: "true_" + GRUPO + "_3EB0AAA111" })),
+  sendPoll: vi.fn(async () => ({})),
+  sendMedia: vi.fn(async () => ({ key: { id: "3EB0BBB222" } })),
+});
+
+describe("id da mensagem enviada", () => {
+  it("lê o id nas formas que o WhatsApp devolve e guarda o curto", () => {
+    expect(idDaMensagemEnviada({ id: "true_x@g.us_ABC" })).toBe("true_x@g.us_ABC");
+    expect(idDaMensagemEnviada({ key: { id: "ABC" } })).toBe("ABC");
+    expect(idDaMensagemEnviada({ id: { _serialized: "true_x_ABC" } })).toBe("true_x_ABC");
+    expect(idDaMensagemEnviada(null)).toBeNull();
+    expect(idCurto("true_x@g.us_ABC")).toBe("ABC");
+  });
+});
+
+describe("mídia na agenda", () => {
+  const midia = (extra: Record<string, unknown> = {}) =>
+    postagem({ tipo: "imagem", texto: null, midia_path: `${ORG}/agenda-grupos/a.jpg`, midia_mime: "image/jpeg", nome_arquivo: "a.jpg", legenda: "Olha só", ...extra });
+
+  it("imagem sai com link assinado na hora e legenda, e guarda o id", async () => {
+    const b = cenario({ agenda_grupos_postagens: [midia()] });
+    const c = cliente();
+    const assinar = vi.fn(async (p: string) => `https://assinado/${p}`);
+    const r = await rodadaDaAgenda(b.admin, { esperar: async () => {}, agora: () => AGORA, cliente: c, audit: vi.fn(), assinar });
+    expect(r.enviadas).toBe(1);
+    expect(assinar).toHaveBeenCalledWith(`${ORG}/agenda-grupos/a.jpg`);
+    expect(c.sendMedia).toHaveBeenCalledWith("sessao-1", GRUPO, {
+      endpoint: "sendImage",
+      payload: { file: { url: `https://assinado/${ORG}/agenda-grupos/a.jpg`, mimetype: "image/jpeg", filename: "a.jpg" }, caption: "Olha só" },
+    });
+    expect(b.tabelas.agenda_grupos_postagens![0]).toMatchObject({ status: "enviada", mensagem_id: "3EB0BBB222" });
+  });
+
+  it("áudio vai como nota de voz, sem legenda", async () => {
+    const b = cenario({ agenda_grupos_postagens: [midia({ tipo: "audio", midia_mime: "audio/ogg", midia_path: `${ORG}/agenda-grupos/v.ogg`, legenda: null })] });
+    const c = cliente();
+    await rodadaDaAgenda(b.admin, { esperar: async () => {}, agora: () => AGORA, cliente: c, audit: vi.fn(), assinar: async () => "https://x" });
+    expect(c.sendMedia).toHaveBeenCalledWith("sessao-1", GRUPO, expect.objectContaining({ endpoint: "sendVoice" }));
+  });
+
+  it("arquivo de outra organização: falhou, sem enviar", async () => {
+    const b = cenario({ agenda_grupos_postagens: [midia({ midia_path: `${OUTRA}/agenda-grupos/a.jpg` })] });
+    const c = cliente();
+    const r = await rodadaDaAgenda(b.admin, { esperar: async () => {}, agora: () => AGORA, cliente: c, audit: vi.fn(), assinar: async () => "https://x" });
+    expect(r.falhas).toBe(1);
+    expect(c.sendMedia).not.toHaveBeenCalled();
+  });
+});
 
 describe("opções da enquete no grupo", () => {
   it("só a primeira grafia de cada opção (com e sem emoji contam como a mesma)", () => {

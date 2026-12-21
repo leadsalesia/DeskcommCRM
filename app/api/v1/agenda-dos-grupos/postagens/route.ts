@@ -30,10 +30,12 @@ import {
   lerConfig,
   MAX_POSTAGENS_POR_PEDIDO,
   numeroPostaNaAgenda,
+  ehMidia,
   pedidoSchema,
   recusaDoHorario,
   STATUS,
 } from "@/lib/channels/agenda-dos-grupos/regras";
+import { BUCKET, caminhoDaOrganizacao } from "@/lib/channels/agenda-dos-grupos/midia";
 import { lerEnquetes } from "@/lib/channels/atendimento-externo/enquete";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { fusoValido } from "@/lib/tempo/fusos";
@@ -44,7 +46,7 @@ export const runtime = "nodejs";
 
 const RECURSO = "agenda_grupos_postagens";
 const COLUNAS =
-  "id, channel_session_id, group_chat_id, tipo, texto, enquete_codigo, enviar_em, status, serie_id, erro, enviada_em, created_at";
+  "id, channel_session_id, group_chat_id, tipo, texto, enquete_codigo, midia_mime, nome_arquivo, legenda, enviar_em, status, serie_id, erro, enviada_em, created_at";
 
 const filtroSchema = z.object({
   status: z.enum(STATUS).optional(),
@@ -141,6 +143,20 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     if (!enquete) return fail("validation_failed", "Enquete não cadastrada ou desativada.", 400, { requestId });
   }
 
+  // A mídia precisa ser da pasta da agenda desta organização e existir.
+  if (ehMidia(p.tipo)) {
+    const caminho = p.midia_path!;
+    if (!caminhoDaOrganizacao(caminho, org)) {
+      return fail("validation_failed", "O arquivo não é desta organização. Suba por /api/v1/agenda-dos-grupos/midias.", 400, { requestId });
+    }
+    const pasta = caminho.slice(0, caminho.lastIndexOf("/"));
+    const nome = caminho.slice(caminho.lastIndexOf("/") + 1);
+    const { data: achados } = await admin.storage.from(BUCKET).list(pasta, { search: nome, limit: 1 });
+    if (!achados?.some((a) => a.name === nome)) {
+      return fail("validation_failed", "Arquivo não encontrado. Suba de novo.", 400, { requestId });
+    }
+  }
+
   // Os horários e as recusas.
   const horarios = horariosDoPedido(p, agora, fuso);
   if (horarios.length === 0) {
@@ -191,6 +207,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       tipo: p.tipo,
       texto: p.tipo === "texto" ? p.texto : null,
       enquete_codigo: p.tipo === "enquete" ? p.enquete_codigo : null,
+      midia_path: ehMidia(p.tipo) ? p.midia_path : null,
+      midia_mime: ehMidia(p.tipo) ? p.midia_mime : null,
+      nome_arquivo: ehMidia(p.tipo) ? (p.nome_arquivo ?? null) : null,
+      legenda: ehMidia(p.tipo) ? (p.legenda ?? null) : null,
       enviar_em: h.toISOString(),
       serie_id: serie,
       criado_por: authz.user.id,

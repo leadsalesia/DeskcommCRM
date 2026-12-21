@@ -24,9 +24,11 @@ import { audit as auditReal } from "@/lib/audit";
 import { logger } from "@/lib/logger";
 import { idsDeOrgsParadas } from "@/lib/organizacao/operante";
 import { getWahaClient } from "@/lib/waha/client";
+import { wahaSendPlanFor } from "@/lib/waha/media-send";
 
 import { lerEnquetes, type EnqueteCadastrada } from "../atendimento-externo/enquete";
 import { canalDesativado } from "../desativado";
+import { assinarParaEnvio, caminhoDaOrganizacao } from "./midia";
 import { ENVIANDO_PRESO_MIN, lerConfig, numeroPostaNaAgenda, semDigitosLongos } from "./regras";
 
 const TABELA = "agenda_grupos_postagens";
@@ -43,6 +45,7 @@ export const ATRASO_MAXIMO_MIN = 120;
 export interface ClienteDosGrupos {
   sendMessage(session: string, chatId: string, text: string): Promise<unknown>;
   sendPoll(session: string, chatId: string, pergunta: string, opcoes: readonly string[]): Promise<unknown>;
+  sendMedia(session: string, chatId: string, plan: { endpoint: string; payload: Record<string, unknown> }): Promise<unknown>;
 }
 
 export interface DepsDaAgenda {
@@ -50,6 +53,8 @@ export interface DepsDaAgenda {
   /** A pausa entre envios (os testes passam uma que não espera). */
   esperar?: (ms: number) => Promise<void>;
   cliente?: ClienteDosGrupos | null;
+  /** Assina o link do arquivo (testes trocam). */
+  assinar?: (caminho: string) => Promise<string>;
   audit?: typeof auditReal;
 }
 
@@ -68,8 +73,36 @@ interface Vencida {
   tipo: string;
   texto: string | null;
   enquete_codigo: string | null;
+  midia_path?: string | null;
+  midia_mime?: string | null;
+  nome_arquivo?: string | null;
+  legenda?: string | null;
   enviar_em: string;
 }
+
+/** O id da mensagem que o WhatsApp devolve no envio (a resposta e a reação apontam para ele). */
+export function idDaMensagemEnviada(resposta: unknown): string | null {
+  if (!resposta || typeof resposta !== "object") return null;
+  const r = resposta as Record<string, unknown>;
+  const candidatos: unknown[] = [r.id, (r.key as Record<string, unknown> | undefined)?.id, (r._data as Record<string, unknown> | undefined)?.id];
+  for (const c of candidatos) {
+    if (typeof c === "string" && c.length > 0) return c.slice(0, 200);
+    if (c && typeof c === "object") {
+      const o = c as Record<string, unknown>;
+      if (typeof o._serialized === "string") return o._serialized.slice(0, 200);
+      if (typeof o.id === "string") return o.id.slice(0, 200);
+    }
+  }
+  return null;
+}
+
+/** O id curto (o que vem depois do último "_"), para casar a citação e a reação com a postagem. */
+export function idCurto(id: string): string {
+  const partes = id.split("_");
+  return partes[partes.length - 1]!;
+}
+
+const KIND_DO_TIPO: Record<string, string> = { audio: "audio", imagem: "image", video: "video", documento: "file" };
 
 /**
  * As opções que a enquete mostra no grupo. O cadastro pode ter a MESMA opção em
@@ -99,10 +132,16 @@ async function terminar(
   status: "enviada" | "falhou",
   erro: string | null,
   agora: Date,
+  mensagemId: string | null = null,
 ): Promise<void> {
   const { error } = await admin
     .from(TABELA)
-    .update({ status, erro, enviada_em: status === "enviada" ? agora.toISOString() : null })
+    .update({
+      status,
+      erro,
+      enviada_em: status === "enviada" ? agora.toISOString() : null,
+      ...(mensagemId ? { mensagem_id: idCurto(mensagemId) } : {}),
+    })
     .eq("id", linha.id)
     .eq("organization_id", linha.organization_id)
     .eq("status", "enviando");
@@ -141,7 +180,9 @@ export async function rodadaDaAgenda(admin: SupabaseClient, deps: DepsDaAgenda =
   // 1. As vencidas.
   const { data: vencidas, error } = await admin
     .from(TABELA)
-    .select("id, organization_id, channel_session_id, group_chat_id, tipo, texto, enquete_codigo, enviar_em")
+    .select(
+      "id, organization_id, channel_session_id, group_chat_id, tipo, texto, enquete_codigo, midia_path, midia_mime, nome_arquivo, legenda, enviar_em",
+    )
     .eq("status", "agendada")
     .lte("enviar_em", agora.toISOString())
     .order("enviar_em", { ascending: true })
@@ -234,21 +275,35 @@ export async function rodadaDaAgenda(admin: SupabaseClient, deps: DepsDaAgenda =
         .maybeSingle();
       if (!grupoLigado) throw new Error("O grupo foi desligado neste número.");
 
+      let resposta: unknown = null;
       if (linha.tipo === "texto") {
         if (!linha.texto) throw new Error("Postagem sem texto.");
-        await cliente.sendMessage(s.waha_session_name, linha.group_chat_id, linha.texto);
+        resposta = await cliente.sendMessage(s.waha_session_name, linha.group_chat_id, linha.texto);
       } else if (linha.tipo === "enquete") {
         if (!enquetesDe.has(org)) enquetesDe.set(org, await lerEnquetes(admin, org));
         const enquete = enquetesDe.get(org)!.find((e) => e.codigo === linha.enquete_codigo && e.ativa);
         if (!enquete) throw new Error("A enquete não está cadastrada ou foi desativada.");
         const opcoes = opcoesParaOGrupo(enquete);
         if (opcoes.length < 2) throw new Error("A enquete precisa de ao menos duas opções.");
-        await cliente.sendPoll(s.waha_session_name, linha.group_chat_id, enquete.pergunta, opcoes);
+        resposta = await cliente.sendPoll(s.waha_session_name, linha.group_chat_id, enquete.pergunta, opcoes);
+      } else if (KIND_DO_TIPO[linha.tipo]) {
+        // A mídia: o link é assinado AGORA (a postagem pode ter sido programada há semanas),
+        // e só de arquivo da pasta da agenda desta organização.
+        if (!linha.midia_path || !linha.midia_mime) throw new Error("Postagem sem arquivo.");
+        if (!caminhoDaOrganizacao(linha.midia_path, org)) throw new Error("O arquivo não é desta organização.");
+        const url = await (deps.assinar ?? ((c: string) => assinarParaEnvio(admin, c)))(linha.midia_path);
+        const plano = wahaSendPlanFor(KIND_DO_TIPO[linha.tipo]!, {
+          url,
+          mime: linha.midia_mime,
+          filename: linha.nome_arquivo ?? undefined,
+          caption: linha.tipo === "audio" ? undefined : (linha.legenda ?? undefined),
+        });
+        resposta = await cliente.sendMedia(s.waha_session_name, linha.group_chat_id, plano);
       } else {
         throw new Error("Tipo de postagem desconhecido.");
       }
 
-      await terminar(admin, linha, "enviada", null, agora);
+      await terminar(admin, linha, "enviada", null, agora, idDaMensagemEnviada(resposta));
       resumo.enviadas += 1;
       void registrar({
         action: "grupo.agenda_postagem_enviada",

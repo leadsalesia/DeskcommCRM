@@ -1390,6 +1390,7 @@ export const AUDIT_ACTIONS = [
   "grupo.agenda_postagem_enviada",
   "grupo.agenda_postagem_falhou",
   "grupo.agenda_arrumada",
+  "grupo.agenda_midia_guardada",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

@@ -21,9 +21,27 @@ import { diaDaSemanaLocal, diaLocalISO, instanteDe, partesNoFuso } from "@/lib/a
 
 import { CHAT_ID_DE_GRUPO } from "../abordagem-de-grupo/regras";
 
-/** Os tipos de postagem desta fase (o CHECK da migration 9059 tem os mesmos). */
-export const TIPOS = ["texto", "enquete"] as const;
+/** Os tipos de postagem (o CHECK da migration 9059 tem os mesmos). */
+export const TIPOS = ["texto", "enquete", "audio", "imagem", "video", "documento"] as const;
 export type TipoDePostagem = (typeof TIPOS)[number];
+/** Os tipos que levam arquivo. */
+export const TIPOS_DE_MIDIA: readonly TipoDePostagem[] = ["audio", "imagem", "video", "documento"];
+export const ehMidia = (t: string): boolean => (TIPOS_DE_MIDIA as readonly string[]).includes(t);
+
+/** O teto do arquivo (o WhatsApp aceita até 16 MB de mídia e 100 MB de documento; o servidor segura em 64 MB). */
+export const TAMANHO_MAX_MIDIA = 64 * 1024 * 1024;
+/** A pasta da organização no bucket privado. */
+export const pastaDaAgenda = (org: string): string => `${org}/agenda-grupos/`;
+const MIME = /^[a-z]+\/[a-zA-Z0-9.+-]+$/;
+
+/** O tipo de postagem que um arquivo vira, pelo mime. Documento é o que não for áudio, imagem ou vídeo. */
+export function tipoDoMime(mime: string): Exclude<TipoDePostagem, "texto" | "enquete"> {
+  const m = mime.toLowerCase();
+  if (m.startsWith("audio/")) return "audio";
+  if (m.startsWith("image/")) return "imagem";
+  if (m.startsWith("video/")) return "video";
+  return "documento";
+}
 
 /** Os estados de uma postagem (o CHECK da migration 9059 tem os mesmos). */
 export const STATUS = ["agendada", "enviando", "enviada", "falhou", "cancelada"] as const;
@@ -50,6 +68,8 @@ export const configSchema = z
     janela_inicio: z.number().int().min(0).max(23),
     janela_fim: z.number().int().min(1).max(24),
     dias: z.array(z.number().int().min(0).max(6)).min(1).max(7),
+    gatilho_resposta: z.boolean().default(false),
+    gatilho_reacao: z.boolean().default(false),
   })
   .refine((c) => c.janela_fim > c.janela_inicio, { message: "O fim do horário precisa ser depois do início." })
   .refine((c) => c.ritmo_unidade === "semana" || c.ritmo_maximo <= 5, { message: "Por dia, no máximo 5 postagens." });
@@ -62,6 +82,8 @@ export const CONFIG_PADRAO: ConfigDaAgenda = {
   janela_inicio: 8,
   janela_fim: 20,
   dias: [1, 2, 3, 4, 5, 6],
+  gatilho_resposta: false,
+  gatilho_reacao: false,
 };
 
 /** A linha do banco (ou nada) como configuração válida; o que não valer, vale o padrão. */
@@ -75,9 +97,13 @@ export function lerConfig(linha: unknown): ConfigDaAgenda {
     janela_inicio: l.janela_inicio,
     janela_fim: l.janela_fim,
     dias: l.dias,
+    gatilho_resposta: l.gatilho_resposta === true,
+    gatilho_reacao: l.gatilho_reacao === true,
   };
   const lido = configSchema.safeParse(candidato);
-  return lido.success ? lido.data : { ...CONFIG_PADRAO, ligada: candidato.ligada };
+  return lido.success
+    ? lido.data
+    : { ...CONFIG_PADRAO, ligada: candidato.ligada, gatilho_resposta: candidato.gatilho_resposta, gatilho_reacao: candidato.gatilho_reacao };
 }
 
 const HORA = /^([01][0-9]|2[0-3]):([0-5][0-9])$/;
@@ -92,6 +118,11 @@ export const pedidoSchema = z
     tipo: z.enum(TIPOS),
     texto: z.string().trim().min(1).max(4096).optional(),
     enquete_codigo: z.string().trim().regex(CODIGO_DA_ENQUETE).optional(),
+    /** A mídia já subida por `/api/v1/agenda-dos-grupos/midias` (caminho na pasta da organização). */
+    midia_path: z.string().trim().min(1).max(300).optional(),
+    midia_mime: z.string().trim().regex(MIME).optional(),
+    nome_arquivo: z.string().trim().min(1).max(200).optional(),
+    legenda: z.string().trim().min(1).max(1024).optional(),
     /** O primeiro (ou único) horário, ISO-8601. */
     enviar_em: z.string().datetime({ offset: true }),
     /** Repetição semanal: nos dias marcados, na hora marcada (fuso da organização), até `ate` ou 60 dias. */
@@ -103,8 +134,17 @@ export const pedidoSchema = z
       })
       .optional(),
   })
-  .refine((p) => (p.tipo === "texto" ? !!p.texto && !p.enquete_codigo : !!p.enquete_codigo && !p.texto), {
-    message: "Texto pede `texto`; enquete pede `enquete_codigo` (e só ele).",
+  .refine(
+    (p) =>
+      p.tipo === "texto"
+        ? !!p.texto && !p.enquete_codigo && !p.midia_path
+        : p.tipo === "enquete"
+          ? !!p.enquete_codigo && !p.texto && !p.midia_path
+          : !!p.midia_path && !!p.midia_mime && !p.texto && !p.enquete_codigo,
+    { message: "Texto pede `texto`; enquete pede `enquete_codigo`; áudio, imagem, vídeo e documento pedem `midia_path` e `midia_mime`." },
+  )
+  .refine((p) => !p.legenda || ["imagem", "video", "documento"].includes(p.tipo), {
+    message: "Legenda só em imagem, vídeo ou documento.",
   })
   .refine((p) => p.todos_da_abordagem || p.grupos.length > 0, { message: "Escolha ao menos um grupo." });
 export type PedidoDeAgenda = z.infer<typeof pedidoSchema>;
