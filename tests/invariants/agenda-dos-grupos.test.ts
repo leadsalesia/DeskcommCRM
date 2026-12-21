@@ -97,7 +97,8 @@ describe("agenda dos grupos (9059)", () => {
          values ($1, $2, $3, $4, $5, now())`,
         [ORG, grupo, tipo, texto, codigo],
       );
-    await expect(inserir("video", "x", null)).rejects.toThrow(/agenda_grupos_postagens_tipo_check/);
+    await expect(inserir("sticker", "x", null)).rejects.toThrow(/agenda_grupos_postagens_tipo_check/);
+    await expect(inserir("video", "x", null)).rejects.toThrow(/agenda_grupos_postagens_conteudo/);
     await expect(inserir("texto", null, null)).rejects.toThrow(/agenda_grupos_postagens_conteudo/);
     await expect(inserir("enquete", "x", "primeiro-passo")).rejects.toThrow(/agenda_grupos_postagens_conteudo/);
     await expect(inserir("enquete", null, "Código Com Espaço")).rejects.toThrow(/agenda_grupos_postagens_enquete_codigo_check/);
