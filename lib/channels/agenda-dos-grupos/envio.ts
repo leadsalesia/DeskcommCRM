@@ -29,8 +29,9 @@ import { bareWaMessageId } from "@/lib/waha/message-id";
 
 import { lerEnquetes, type EnqueteCadastrada } from "../atendimento-externo/enquete";
 import { canalDesativado } from "../desativado";
+import { fusoValido } from "@/lib/tempo/fusos";
 import { assinarParaEnvio, caminhoDaOrganizacao } from "./midia";
-import { ENVIANDO_PRESO_MIN, lerConfig, numeroPostaNaAgenda, semDigitosLongos } from "./regras";
+import { dentroDaJanelaDaAgenda, FUSO_PADRAO, ENVIANDO_PRESO_MIN, lerConfig, numeroPostaNaAgenda, semDigitosLongos } from "./regras";
 
 const TABELA = "agenda_grupos_postagens";
 /** Postagens ENVIADAS por rodada (o cron roda a cada minuto, com 45 s). */
@@ -194,8 +195,12 @@ export async function rodadaDaAgenda(admin: SupabaseClient, deps: DepsDaAgenda =
   const orgs = [...new Set(linhas.map((l) => l.organization_id))];
   const paradas = new Set(await idsDeOrgsParadas(admin));
   const { data: configs } = await admin.from("agenda_grupos_config").select("*").in("organization_id", orgs);
-  const ligada = new Map<string, boolean>(
-    ((configs ?? []) as Array<{ organization_id: string }>).map((c) => [c.organization_id, lerConfig(c).ligada]),
+  const configDe = new Map(
+    ((configs ?? []) as Array<{ organization_id: string }>).map((c) => [c.organization_id, lerConfig(c)]),
+  );
+  const { data: orgsLidas } = await admin.from("organizations").select("id, timezone").in("id", orgs);
+  const fusoDe = new Map(
+    ((orgsLidas ?? []) as Array<{ id: string; timezone: string | null }>).map((o) => [o.id, fusoValido(o.timezone ?? "") ? o.timezone! : FUSO_PADRAO]),
   );
   const enquetesDe = new Map<string, EnqueteCadastrada[]>();
   const cliente = deps.cliente === undefined ? getWahaClient() : deps.cliente;
@@ -206,7 +211,11 @@ export async function rodadaDaAgenda(admin: SupabaseClient, deps: DepsDaAgenda =
     if (tentativas >= TETO_POR_RODADA) break;
     const org = linha.organization_id;
     const atrasoMin = (agora.getTime() - new Date(linha.enviar_em).getTime()) / 60_000;
-    const podeSair = !paradas.has(org) && ligada.get(org) === true;
+    const cfg = configDe.get(org);
+    // A janela e os dias são reconferidos AGORA: a postagem das 19h50 com o
+    // cron atrasado, ou a janela estreitada depois de agendar, não sai fora do horário.
+    const podeSair =
+      !paradas.has(org) && cfg?.ligada === true && dentroDaJanelaDaAgenda(agora, fusoDe.get(org) ?? FUSO_PADRAO, cfg);
 
     if (!podeSair && atrasoMin <= ATRASO_MAXIMO_MIN) {
       resumo.esperando += 1;
@@ -239,7 +248,7 @@ export async function rodadaDaAgenda(admin: SupabaseClient, deps: DepsDaAgenda =
     };
 
     if (atrasoMin > ATRASO_MAXIMO_MIN) {
-      await falhar("Passou do horário sem sair (agenda desligada ou empresa parada); não foi enviada atrasada.");
+      await falhar("Passou do horário sem sair (agenda desligada, fora da janela ou empresa parada); não foi enviada atrasada.");
       continue;
     }
 

@@ -199,6 +199,16 @@ export function recusaDoHorario(
   return null;
 }
 
+/** Agora está na janela e nos dias da agenda? (O cron reconfere na hora de enviar.) */
+export function dentroDaJanelaDaAgenda(
+  agora: Date,
+  fuso: string,
+  c: Pick<ConfigDaAgenda, "janela_inicio" | "janela_fim" | "dias">,
+): boolean {
+  const { hora } = partesNoFuso(agora, fuso);
+  return hora >= c.janela_inicio && hora < c.janela_fim && c.dias.includes(diaDaSemanaLocal(agora, fuso));
+}
+
 /** O período do ritmo daquele instante: o dia local, ou a semana (começa na segunda). */
 export function periodoDoRitmo(instante: Date, fuso: string, unidade: UnidadeDoRitmo): string {
   if (unidade === "dia") return diaLocalISO(instante, fuso);

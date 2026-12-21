@@ -241,3 +241,13 @@ describe("rodada da agenda", () => {
     expect(audit).not.toHaveBeenCalled();
   });
 });
+
+describe("janela reconferida no envio", () => {
+  it("fora da janela a postagem espera e não sai", async () => {
+    const b = cenario({ agenda_grupos_config: [{ organization_id: ORG, ligada: true, ritmo_unidade: "dia", ritmo_maximo: 2, janela_inicio: 0, janela_fim: 1, dias: [0, 1, 2, 3, 4, 5, 6] }] });
+    const c = cliente();
+    const r = await rodadaDaAgenda(b.admin, { esperar: async () => {}, agora: () => AGORA, cliente: c, audit: vi.fn() });
+    expect(r.enviadas).toBe(0);
+    expect(c.sendMessage).not.toHaveBeenCalled();
+  });
+});

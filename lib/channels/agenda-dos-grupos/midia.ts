@@ -115,7 +115,7 @@ export async function guardarMidia(
   org: string,
   arquivo: { bytes: Uint8Array; mime: string; nome?: string | null },
 ): Promise<MidiaGuardada> {
-  if (arquivo.bytes.byteLength === 0) throw new ErroDaMidia("Arquivo vazio.", 400);
+  if (arquivo.bytes.byteLength === 0) throw new ErroDaMidia("Arquivo vazio ou base64 inválido.", 400);
   if (arquivo.bytes.byteLength > TAMANHO_MAX_MIDIA) throw new ErroDaMidia("O arquivo passa de 64 MB.", 413);
   const mime = mimeLimpo(arquivo.mime);
   const ext = EXTENSAO[mime] ?? (arquivo.nome?.match(/\.([a-z0-9]{1,8})$/i)?.[1]?.toLowerCase() ?? "bin");
@@ -124,7 +124,9 @@ export async function guardarMidia(
     .from(BUCKET)
     .upload(caminho, Buffer.from(arquivo.bytes), { contentType: mime, upsert: false });
   if (error) throw new ErroDaMidia("Não consegui guardar o arquivo.", 500);
-  const nome = (arquivo.nome?.trim() || `arquivo.${ext}`).slice(0, 200);
+  // Só letras, números, espaço e . _ - (o nome vai ao WhatsApp e vem de URL ou upload).
+  const limpo = (arquivo.nome ?? "").normalize("NFC").replace(/[^\p{L}\p{N} ._-]+/gu, "").trim();
+  const nome = (limpo || `arquivo.${ext}`).slice(0, 200);
   return { midia_path: caminho, midia_mime: mime, tipo: tipoDoMime(mime), nome_arquivo: nome, bytes: arquivo.bytes.byteLength };
 }
 

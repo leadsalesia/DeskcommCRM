@@ -17,5 +17,5 @@ export const TOKENS_POR_ACAO_DA_AGENCIA = 30_000;
 /** A ação conta? Escrita (não GET), deu certo, e numa rota da agenda dos grupos. */
 export function acaoDaAgenciaCobrada(metodo: string, caminho: string, status: number): boolean {
   const rota = caminho.split("?")[0]!;
-  return metodo !== "GET" && status < 400 && (rota === "/api/v1/agenda-dos-grupos" || rota.startsWith("/api/v1/agenda-dos-grupos/"));
+  return metodo !== "GET" && status >= 200 && status < 300 && (rota === "/api/v1/agenda-dos-grupos" || rota.startsWith("/api/v1/agenda-dos-grupos/"));
 }

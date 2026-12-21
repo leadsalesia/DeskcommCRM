@@ -163,7 +163,7 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
 
   // O número próprio: desta organização, não arquivado, e fora do atendimento
   // externo. Número de QR manda texto; número oficial, só modelo aprovado.
-  if (canalProprioId) {
+  if (canalProprioId && modo === "canal_proprio") {
     const { data: canal } = await admin
       .from("channel_sessions")
       .select("id, provider, archived_at")
