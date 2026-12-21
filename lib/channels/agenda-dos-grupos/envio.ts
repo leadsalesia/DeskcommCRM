@@ -25,6 +25,7 @@ import { logger } from "@/lib/logger";
 import { idsDeOrgsParadas } from "@/lib/organizacao/operante";
 import { getWahaClient } from "@/lib/waha/client";
 import { wahaSendPlanFor } from "@/lib/waha/media-send";
+import { bareWaMessageId } from "@/lib/waha/message-id";
 
 import { lerEnquetes, type EnqueteCadastrada } from "../atendimento-externo/enquete";
 import { canalDesativado } from "../desativado";
@@ -98,8 +99,7 @@ export function idDaMensagemEnviada(resposta: unknown): string | null {
 
 /** O id curto (o que vem depois do último "_"), para casar a citação e a reação com a postagem. */
 export function idCurto(id: string): string {
-  const partes = id.split("_");
-  return partes[partes.length - 1]!;
+  return bareWaMessageId(id);
 }
 
 const KIND_DO_TIPO: Record<string, string> = { audio: "audio", imagem: "image", video: "video", documento: "file" };

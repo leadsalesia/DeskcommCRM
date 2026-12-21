@@ -15,6 +15,7 @@ import { randomUUID } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
 
 import { configSchema, ESTADOS, lerConfig } from "@/lib/channels/abordagem-de-grupo/regras";
+import { numeroPostaNaAgenda } from "@/lib/channels/agenda-dos-grupos/regras";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
@@ -101,6 +102,10 @@ export async function GET(): Promise<NextResponse> {
           .filter((s) => s.provider === CHANNEL_PROVIDER_ATENDIMENTO_EXTERNO)
           .map((s) => ({ id: s.id, nome: s.display_name })),
         numeros_de_qr: numerosDeQr.map((s) => ({ id: s.id, nome: s.display_name, status: s.status })),
+        // Para o modo "número próprio": todo número da organização fora do atendimento externo.
+        numeros_proprios: todas
+          .filter((s) => s.provider !== CHANNEL_PROVIDER_ATENDIMENTO_EXTERNO)
+          .map((s) => ({ id: s.id, nome: s.display_name, status: s.status, por_qr: numeroPostaNaAgenda(s.provider) })),
         grupos_vistos: [...grupos.values()],
         contagens,
       },
@@ -134,17 +139,50 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
   if (c.janela_fim <= c.janela_inicio) {
     return fail("validation_failed", "O fim do horário precisa ser depois do início.", 400, { requestId });
   }
-  if (c.ligada && (!c.conexao_oficial_id || c.dialogos.length === 0 || c.grupos.length === 0)) {
-    return fail(
-      "validation_failed",
-      "Para ligar, escolha a conexão oficial, ao menos um diálogo e ao menos um grupo.",
-      400,
-      { requestId },
-    );
-  }
-
   const org = authz.org.orgId;
   const admin = createAdminClient();
+
+  // O modo de chamar (PC-092). Campo ausente = o que já está gravado (a tela
+  // antiga não manda estes campos, e salvar por ela não pode apagar o modo).
+  const { data: gravada } = await admin.from("abordagem_grupo_config").select("*").eq("organization_id", org).maybeSingle();
+  const atual = lerConfig(gravada);
+  const modo = c.modo ?? atual.modo;
+  const canalProprioId = c.canal_proprio_id !== undefined ? c.canal_proprio_id : atual.canal_proprio_id;
+  const mensagens = c.mensagens_canal_proprio ?? atual.mensagens_canal_proprio;
+  const limiteDiario = c.limite_diario ?? atual.limite_diario;
+
+  if (c.ligada && c.grupos.length === 0) {
+    return fail("validation_failed", "Para ligar, escolha ao menos um grupo.", 400, { requestId });
+  }
+  if (c.ligada && modo === "conexao_externa" && (!c.conexao_oficial_id || c.dialogos.length === 0)) {
+    return fail("validation_failed", "Para ligar, escolha a conexão oficial e ao menos um diálogo.", 400, { requestId });
+  }
+  if (c.ligada && modo === "canal_proprio" && (!canalProprioId || mensagens.length === 0)) {
+    return fail("validation_failed", "Para ligar, escolha o número próprio e ao menos uma mensagem.", 400, { requestId });
+  }
+
+  // O número próprio: desta organização, não arquivado, e fora do atendimento
+  // externo. Número de QR manda texto; número oficial, só modelo aprovado.
+  if (canalProprioId) {
+    const { data: canal } = await admin
+      .from("channel_sessions")
+      .select("id, provider, archived_at")
+      .eq("organization_id", org)
+      .eq("id", canalProprioId)
+      .maybeSingle();
+    if (!canal || canal.archived_at || canal.provider === CHANNEL_PROVIDER_ATENDIMENTO_EXTERNO) {
+      return fail("validation_failed", "Número próprio não encontrado nesta empresa.", 400, { requestId });
+    }
+    const porQr = numeroPostaNaAgenda(canal.provider as string);
+    if (mensagens.some((m) => ("texto" in m) !== porQr)) {
+      return fail(
+        "validation_failed",
+        porQr ? "Pelo número de QR, as mensagens são texto." : "Pelo número oficial, as mensagens são modelos aprovados.",
+        400,
+        { requestId },
+      );
+    }
+  }
 
   // A conexão oficial precisa ser desta organização e do canal de atendimento externo.
   if (c.conexao_oficial_id) {
@@ -174,6 +212,10 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
       intervalo_envios_s: c.intervalo_envios_s,
       intervalo_toques_h: c.intervalo_toques_h,
       numeros_ignorados: unicos(ignorados),
+      modo,
+      canal_proprio_id: canalProprioId,
+      mensagens_canal_proprio: mensagens,
+      limite_diario: limiteDiario,
     },
     { onConflict: "organization_id" },
   );
@@ -212,6 +254,9 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
       intervalo_envios_s: c.intervalo_envios_s,
       intervalo_toques_h: c.intervalo_toques_h,
       numeros_ignorados: unicos(ignorados).length,
+      modo,
+      mensagens_canal_proprio: mensagens.length,
+      limite_diario: limiteDiario,
       fila_descartada: descartadas,
     },
   });

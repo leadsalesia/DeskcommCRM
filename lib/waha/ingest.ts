@@ -43,6 +43,7 @@ import { ackToStatus } from "@/lib/types/messaging";
 import type { WahaEnvelope, WahaPayload } from "@/lib/waha/envelope";
 import { bareWaMessageId, chatIdFromWaMessageId, wahaEchoExternalIds } from "@/lib/waha/message-id";
 import { registrarMovimentoNoGrupo } from "@/lib/channels/abordagem-de-grupo/entrada";
+import { registrarInteracaoNaPostagem } from "@/lib/channels/agenda-dos-grupos/interacao";
 import { registrarVotoNaEnquete } from "@/lib/channels/abordagem-de-grupo/voto";
 import { logger } from "@/lib/logger";
 import { numeroJaAquecido } from "@/lib/ai/pacing-knobs";
@@ -1952,6 +1953,13 @@ async function handleReaction(admin: Admin, session: Session, p: WahaPayload): P
  * Roteador único de eventos WAHA. Os dois route handlers convergem aqui após
  * resolver a sessão e validar HMAC.
  */
+/** O tradutor de `@lid` em telefone da sessão (voto e interação no grupo). */
+function resolvedorDeLid(session: Session): { resolverLid?: (lid: string) => Promise<string | null> } {
+  const nome = session.waha_session_name;
+  const client = nome ? getWahaClient() : null;
+  return { resolverLid: client && nome ? (lid) => client.resolvePhoneForLid(nome, lid) : undefined };
+}
+
 export async function dispatchWahaEvent(
   admin: Admin,
   session: SessionStatusRow,
@@ -1966,6 +1974,9 @@ export async function dispatchWahaEvent(
       await handleOutboundFromUserPhone(admin, session, payload, requestId);
     } else {
       await handleInbound(admin, session, payload, requestId);
+      // PC-092: resposta em cima de postagem da agenda dos grupos, com a chave
+      // ligada, põe o autor na fila da abordagem. Nunca lança.
+      await registrarInteracaoNaPostagem(admin as unknown as SupabaseClient, session, eventType, payload, resolvedorDeLid(session));
     }
   } else if (eventType === "message.ack") {
     await handleAck(admin, session, payload);
@@ -1975,6 +1986,8 @@ export async function dispatchWahaEvent(
     await handleMessageRevoked(admin, session, payload);
   } else if (eventType === "message.reaction") {
     await handleReaction(admin, session, payload);
+    // PC-092: reação a postagem da agenda dos grupos (chave própria). Nunca lança.
+    await registrarInteracaoNaPostagem(admin as unknown as SupabaseClient, session, eventType, payload, resolvedorDeLid(session));
   } else if (eventType === "session.status" || eventType === "state.change") {
     await handleSessionStatus(admin, session, payload);
   } else if (eventType === "group.v2.participants") {
@@ -1987,10 +2000,6 @@ export async function dispatchWahaEvent(
     // entra na mesma fila de quem entra no grupo. Mesmas guardas (chave e
     // grupo na lista da organização desta sessão). `poll.vote.failed` fica só
     // no arquivo de webhooks. Nunca lança.
-    const sessionName = session.waha_session_name;
-    const client = sessionName ? getWahaClient() : null;
-    await registrarVotoNaEnquete(admin, session, payload, {
-      resolverLid: client && sessionName ? (lid) => client.resolvePhoneForLid(sessionName, lid) : undefined,
-    });
+    await registrarVotoNaEnquete(admin, session, payload, resolvedorDeLid(session));
   }
 }

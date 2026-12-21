@@ -28,7 +28,13 @@
  * Conexão sem credencial devolve a linha à fila e pula a organização.
  * Nenhum telefone vai para log nem para a auditoria.
  */
+import { randomUUID } from "node:crypto";
+
 import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { sendMessageHandler } from "@/app/api/v1/messages/_handler";
+import { openSharedContactConversation } from "@/lib/messaging/open-shared-contact-conversation";
+import { sendMessageSchema } from "@/lib/schemas/messaging";
 
 import { audit as auditReal } from "@/lib/audit";
 import { logger } from "@/lib/logger";
@@ -37,6 +43,7 @@ import { idsDeOrgsParadas } from "@/lib/organizacao/operante";
 import { chamarApi, semDigitosLongos } from "../atendimento-externo/api";
 import { resolverCredenciais } from "../atendimento-externo/credenciais";
 import { CHANNEL_PROVIDER_ATENDIMENTO_EXTERNO } from "../capabilities";
+import { canalDesativado } from "../desativado";
 import { encontrarContatoPorTelefoneComBloqueio, idsDoContatoEGemeos } from "../contato-por-telefone";
 
 import {
@@ -48,7 +55,9 @@ import {
   espacoCumprido,
   IDADE_MAXIMA_NA_FILA_H,
   lerConfig,
+  passosDaSequencia,
   type ConfigDaAbordagem,
+  type MensagemDoCanalProprio,
 } from "./regras";
 
 /** Fuso de quem não declarou o seu — o mesmo padrão do resto do produto. */
@@ -65,6 +74,47 @@ export interface DepsDoEnvio {
   audit?: typeof auditReal;
   /** Troca a leitura da credencial (testes); o padrão decifra a chave da conexão. */
   credenciais?: typeof resolverCredenciais;
+  /** Troca o envio pelo número próprio (testes); o padrão abre a conversa e manda pela porta de saída. */
+  enviarPeloCanal?: typeof enviarPeloCanalProprio;
+}
+
+/**
+ * O toque pelo NÚMERO PRÓPRIO da organização (modo `canal_proprio`, PC-092):
+ * abre (ou reaproveita) a conversa com a pessoa nesse número e manda a
+ * mensagem do toque — texto, ou modelo aprovado quando o número é oficial —
+ * pela porta de saída de toda mensagem (`sendMessageHandler`), com as travas
+ * dela: organização parada, modo de teste do canal, conversa com humano,
+ * bloqueio. O ator é de automação, nunca uma pessoa.
+ */
+export async function enviarPeloCanalProprio(
+  admin: SupabaseClient,
+  p: { org: string; canalId: string; telefone: string; mensagem: MensagemDoCanalProprio; linhaId: string },
+): Promise<void> {
+  const { data: canal } = await admin
+    .from("channel_sessions")
+    .select("id, archived_at, metadata")
+    .eq("organization_id", p.org)
+    .eq("id", p.canalId)
+    .maybeSingle();
+  if (!canal || canal.archived_at || canalDesativado(canal.metadata)) throw new Error("O número escolhido para chamar não está disponível.");
+  const aberta = await openSharedContactConversation(admin, p.org, { channel_session_id: p.canalId, phone_number: `+${p.telefone}` });
+  const entrada = sendMessageSchema.parse(
+    "texto" in p.mensagem
+      ? { conversation_id: aberta.conversation_id, type: "text", body: p.mensagem.texto }
+      : {
+          conversation_id: aberta.conversation_id,
+          type: "template",
+          template_name: p.mensagem.modelo,
+          template_language: p.mensagem.idioma,
+          ...(p.mensagem.valores ? { template_values: p.mensagem.valores } : {}),
+        },
+  );
+  const enviada = await sendMessageHandler(
+    admin,
+    { organization_id: p.org, actor: { type: "webhook_source", id: p.linhaId }, requestId: randomUUID() },
+    entrada,
+  );
+  if (enviada.status === "failed") throw new Error("O envio pelo número próprio falhou.");
 }
 
 export interface ResumoDaRodada {
@@ -209,6 +259,16 @@ async function rodadaDaOrganizacao(
   if (!candidata) return;
   const linha = candidata as LinhaDaAbordagem;
 
+  // Número próprio: no máximo `limite_diario` 1ºs toques em 24 horas (anti-banimento).
+  if (config.modo === "canal_proprio" && linha.toques === 0) {
+    const { count } = await admin
+      .from(TABELA)
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", org)
+      .gte("primeiro_toque_em", new Date(agora.getTime() - 86_400_000).toISOString());
+    if ((count ?? 0) >= config.limite_diario) return somar(resumo.pulados, "limite_diario");
+  }
+
   // A reivindicação: só quem trocar o estado desta linha segue.
   const { data: reivindicada, error: erroReivindicar } = await admin
     .from(TABELA)
@@ -247,6 +307,34 @@ async function rodadaDaOrganizacao(
       return somar(resumo.pulados, "gravacao_falhou");
     }
     somar(resumo.parados, decisao.motivo ?? decisao.estado);
+    return;
+  }
+
+  const telefoneDoToque = linha.telefone!;
+  const registrarAudit = deps.audit ?? auditReal;
+  if (decisao.acao === "mensagem") {
+    try {
+      if (!config.canal_proprio_id) throw new Error("Sem número próprio escolhido.");
+      await (deps.enviarPeloCanal ?? enviarPeloCanalProprio)(admin, {
+        org,
+        canalId: config.canal_proprio_id,
+        telefone: telefoneDoToque,
+        mensagem: decisao.mensagem,
+        linhaId: linha.id,
+      });
+    } catch (err) {
+      await falharToque(admin, org, linha, agora, err);
+      resumo.falhas += 1;
+      void registrarAudit({
+        action: "grupo.abordagem_falhou",
+        organizationId: org,
+        resourceType: TABELA,
+        resourceId: linha.id,
+        metadata: { toque: decisao.toque, acao: decisao.acao, motivo: motivoDoErro(err) },
+      });
+      return;
+    }
+    await gravarToque(admin, org, linha, agora, config, decisao.toque, resumo, registrarAudit, decisao.acao);
     return;
   }
 
@@ -298,32 +386,53 @@ async function rodadaDaOrganizacao(
       await chamarApi(creds, "dialog_execute", { chat_number: telefone, dialog_id: decisao.dialogo }, { fetch: deps.fetch });
     }
   } catch (err) {
-    const motivo = semDigitosLongos(err instanceof Error ? err.message : String(err)).slice(0, 300);
-    const { error } = await admin
-      .from(TABELA)
-      .update({ estado: "falhou", ultimo_erro: motivo, telefone: null, proximo_toque_em: null, ultimo_toque_em: agora.toISOString() })
-      .eq("organization_id", org)
-      .eq("id", linha.id)
-      .eq("estado", "enviando");
-    if (error) logger.warn("abordagem-de-grupo: não gravei a falha", { organization_id: org, error: error.message });
+    await falharToque(admin, org, linha, agora, err);
     resumo.falhas += 1;
     void audit({
       action: "grupo.abordagem_falhou",
       organizationId: org,
       resourceType: TABELA,
       resourceId: linha.id,
-      metadata: { toque: decisao.toque, acao: decisao.acao, motivo },
+      metadata: { toque: decisao.toque, acao: decisao.acao, motivo: motivoDoErro(err) },
     });
     return;
   }
 
-  const depois = depoisDoToque(decisao.toque, agora, config);
+  await gravarToque(admin, org, linha, agora, config, decisao.toque, resumo, audit, decisao.acao);
+}
+
+function motivoDoErro(err: unknown): string {
+  return semDigitosLongos(err instanceof Error ? err.message : String(err)).slice(0, 300);
+}
+
+async function falharToque(admin: SupabaseClient, org: string, linha: LinhaDaAbordagem, agora: Date, err: unknown): Promise<void> {
+  const { error } = await admin
+    .from(TABELA)
+    .update({ estado: "falhou", ultimo_erro: motivoDoErro(err), telefone: null, proximo_toque_em: null, ultimo_toque_em: agora.toISOString() })
+    .eq("organization_id", org)
+    .eq("id", linha.id)
+    .eq("estado", "enviando");
+  if (error) logger.warn("abordagem-de-grupo: não gravei a falha", { organization_id: org, error: error.message });
+}
+
+async function gravarToque(
+  admin: SupabaseClient,
+  org: string,
+  linha: LinhaDaAbordagem,
+  agora: Date,
+  config: ConfigDaAbordagem,
+  toque: number,
+  resumo: ResumoDaRodada,
+  audit: typeof auditReal,
+  acao: string,
+): Promise<void> {
+  const depois = depoisDoToque(toque, agora, config);
   const quando = agora.toISOString();
   const { error: erroGravar } = await admin
     .from(TABELA)
     .update({
       estado: depois.estado,
-      toques: decisao.toque,
+      toques: toque,
       ultimo_toque_em: quando,
       primeiro_toque_em: linha.primeiro_toque_em ?? quando,
       proximo_toque_em: depois.proximo?.toISOString() ?? null,
@@ -344,7 +453,7 @@ async function rodadaDaOrganizacao(
     resourceType: TABELA,
     resourceId: linha.id,
     // Só a forma: nada do número de quem recebeu.
-    metadata: { toque: decisao.toque, acao: decisao.acao, de: config.dialogos.length },
+    metadata: { toque, acao, de: passosDaSequencia(config), modo: config.modo },
   });
 }
 

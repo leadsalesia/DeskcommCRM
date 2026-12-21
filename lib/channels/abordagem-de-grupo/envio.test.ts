@@ -397,3 +397,60 @@ describe("a arrumação (o número não fica guardado sem uso)", () => {
     expect(r.parados.bloqueado).toBe(1);
   });
 });
+
+describe("modo número próprio (PC-092)", () => {
+  const PROPRIO = "00000000-0000-4000-8000-0000000000c3";
+  const proprio = (extra: Record<string, unknown> = {}) =>
+    config(ORG, {
+      modo: "canal_proprio",
+      canal_proprio_id: PROPRIO,
+      mensagens_canal_proprio: [{ texto: "Oi, vi que você se interessou no grupo" }, { texto: "Posso te ajudar?" }],
+      ...extra,
+    });
+
+  it("o 1º toque sai pelo número próprio com a 1ª mensagem, sem tocar a plataforma externa", async () => {
+    const b = cenario({ abordagem_grupo_config: [proprio()] });
+    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), ENTRADA, S);
+    const enviarPeloCanal = vi.fn(async () => {});
+    const p = plataforma();
+    const r = await rodadaDaAbordagem(b.admin, { agora: () => SEGUNDA_10H, fetch: p.fetch, credenciais, enviarPeloCanal });
+    expect(r.enviados).toBe(1);
+    expect(enviarPeloCanal).toHaveBeenCalledWith(b.admin, expect.objectContaining({ org: ORG, canalId: PROPRIO, telefone: TEL, mensagem: { texto: "Oi, vi que você se interessou no grupo" } }));
+    expect(p.todas).toHaveLength(0);
+    expect(b.tabelas.abordagens_de_grupo![0]).toMatchObject({ estado: "em_sequencia", toques: 1 });
+  });
+
+  it("falha no envio próprio: a linha vai a falhou, sem reenvio", async () => {
+    const b = cenario({ abordagem_grupo_config: [proprio()] });
+    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), ENTRADA, S);
+    const r = await rodadaDaAbordagem(b.admin, { agora: () => SEGUNDA_10H, credenciais, enviarPeloCanal: async () => { throw new Error("canal em teste"); } });
+    expect(r.falhas).toBe(1);
+    expect(b.tabelas.abordagens_de_grupo![0]).toMatchObject({ estado: "falhou", telefone: null });
+  });
+
+  it("sem número próprio escolhido a configuração não está pronta: ninguém é chamado", async () => {
+    const b = cenario({ abordagem_grupo_config: [proprio({ canal_proprio_id: null })] });
+    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), ENTRADA, S);
+    const enviarPeloCanal = vi.fn(async () => {});
+    await rodadaDaAbordagem(b.admin, { agora: () => SEGUNDA_10H, credenciais, enviarPeloCanal });
+    expect(enviarPeloCanal).not.toHaveBeenCalled();
+  });
+});
+
+describe("limite diário do número próprio", () => {
+  it("com o limite batido nas últimas 24h, o 1º toque espera", async () => {
+    const PROPRIO = "00000000-0000-4000-8000-0000000000c3";
+    const b = cenario({
+      abordagem_grupo_config: [
+        config(ORG, { modo: "canal_proprio", canal_proprio_id: PROPRIO, mensagens_canal_proprio: [{ texto: "Oi" }], limite_diario: 1 }),
+      ],
+      abordagens_de_grupo: [
+        { id: "ja", organization_id: ORG, telefone_hash: "h0", estado: "concluida", toques: 1, primeiro_toque_em: new Date(SEGUNDA_10H.getTime() - 3_600_000).toISOString(), ultimo_toque_em: new Date(SEGUNDA_10H.getTime() - 3_600_000).toISOString() },
+      ],
+    });
+    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), ENTRADA, S);
+    const enviarPeloCanal = vi.fn(async () => {});
+    await rodadaDaAbordagem(b.admin, { agora: () => SEGUNDA_10H, credenciais, enviarPeloCanal });
+    expect(enviarPeloCanal).not.toHaveBeenCalled();
+  });
+});

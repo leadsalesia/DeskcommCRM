@@ -23,6 +23,8 @@ const CHAMADORES: Record<string, string> = {
     "org parada não é varrida (idsDeOrgsParadas); na corrida, o catch devolve a linha a 'scheduled' sem nota e ela sai na reativação",
   "app/api/v1/cron/task-reminder/route.ts": TRATA, // app/api/v1/cron/task-reminder/route.test.ts (OrgNaoOperanteError no catch do WhatsApp)
   "lib/campanhas/rodada.ts": TRATA, // registrarExcecaoDoEnvio, tests/unit/suspensao-nao-dispara-campanha.test.ts
+  "lib/channels/abordagem-de-grupo/envio.ts":
+    "org parada não é varrida (idsDeOrgsParadas); na corrida, o catch leva a linha a falhou, sem reenvio",
   "lib/prospecting/worker.ts": TRATA, // tests/unit/prospecting-worker.test.ts
   "lib/followup/enviar-texto-fixo.ts": TRATA, // lib/followup/enviar-texto-fixo.test.ts
   "lib/agent-engine/edge/crm/send-message.ts":

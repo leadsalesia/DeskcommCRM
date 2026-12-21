@@ -60,6 +60,8 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
         janela_inicio: c.janela_inicio,
         janela_fim: c.janela_fim,
         dias: [...new Set(c.dias)].sort((a, b) => a - b),
+        gatilho_resposta: c.gatilho_resposta,
+        gatilho_reacao: c.gatilho_reacao,
       },
       { onConflict: "organization_id" },
     );
@@ -72,7 +74,7 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
     resourceType: RECURSO,
     resourceId: authz.org.orgId,
     requestId,
-    metadata: { ligada: c.ligada, ritmo_unidade: c.ritmo_unidade, ritmo_maximo: c.ritmo_maximo },
+    metadata: { ligada: c.ligada, ritmo_unidade: c.ritmo_unidade, ritmo_maximo: c.ritmo_maximo, gatilho_resposta: c.gatilho_resposta, gatilho_reacao: c.gatilho_reacao },
   });
   return ok({ salvo: true }, { requestId });
 }

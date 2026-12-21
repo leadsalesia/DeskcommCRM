@@ -23,6 +23,7 @@ export function bancoFalso(inicial: Record<string, Linha[]>) {
     };
     const q = {
       select: () => q,
+      // `count: "exact"` é respondido em toda leitura (o campo extra não atrapalha quem não o pede).
       eq: (c: string, v: unknown) => (filtros.push((l) => l[c] === v), q),
       neq: (c: string, v: unknown) => (filtros.push((l) => l[c] !== v), q),
       in: (c: string, vs: unknown[]) => (filtros.push((l) => vs.includes(l[c])), q),
@@ -70,8 +71,9 @@ export function bancoFalso(inicial: Record<string, Linha[]>) {
           const { col, asc } = ordem;
           alvo = [...alvo].sort((a, b) => (String(a[col]) < String(b[col]) ? -1 : 1) * (asc ? 1 : -1));
         }
+        const total = alvo.length;
         if (teto !== null) alvo = alvo.slice(0, teto);
-        return { data: alvo.map((r) => ({ ...r })), error: null };
+        return { data: alvo.map((r) => ({ ...r })), error: null, count: total } as { data: Linha[]; error: null };
       },
       maybeSingle: async () => {
         const { data } = q.executar();

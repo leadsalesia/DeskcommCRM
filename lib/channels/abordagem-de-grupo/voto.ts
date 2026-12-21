@@ -29,7 +29,7 @@ import { z } from "zod";
 import { lerEnquetes, type OpcaoDaEnquete } from "@/lib/channels/atendimento-externo/enquete";
 import { logger } from "@/lib/logger";
 
-import { ATRASO_DO_PRIMEIRO_TOQUE_S } from "./entrada";
+import { enfileirarNaAbordagem } from "./fila";
 import { CHAT_ID_DE_GRUPO, hashDoTelefone, lerConfig, SO_DIGITOS } from "./regras";
 import { segredoDoServidor } from "./segredo";
 
@@ -102,7 +102,7 @@ export function opcaoCadastrada(
 }
 
 /** Só dígitos de um jid de pessoa com número (`…@c.us`); `@lid` não tem número. */
-function digitosDoJid(jid: string): string | null {
+export function digitosDoJid(jid: string): string | null {
   const m = /^([0-9]{10,15})@(c\.us|s\.whatsapp\.net)$/.exec(jid);
   return m ? m[1]! : null;
 }
@@ -190,57 +190,8 @@ export async function registrarVotoNaEnquete(
       return { status: "fora_da_fila", encerradas: encerradas?.length ?? 0 };
     }
 
-    const quando = new Date(agora.getTime() + ATRASO_DO_PRIMEIRO_TOQUE_S * 1000).toISOString();
-    const { data: inseridas, error } = await admin
-      .from("abordagens_de_grupo")
-      .upsert(
-        {
-          organization_id: org,
-          telefone_hash: hash,
-          telefone,
-          group_chat_id: voto.grupo,
-          observado_por: sessao.id,
-          estado: "pendente",
-          proximo_toque_em: quando,
-        },
-        { onConflict: "organization_id,telefone_hash", ignoreDuplicates: true },
-      )
-      .select("id");
-    if (error) {
-      logger.warn("abordagem-de-grupo: não gravei o voto", { organization_id: org, error: error.message });
-      return null;
-    }
-    let novas = inseridas?.length ?? 0;
-
-    // Já existia e parou ANTES de qualquer toque (votou "não" e voltou atrás, ou
-    // saiu do grupo e voltou): de volta à fila. Quem já recebeu toque, ou parou
-    // por ser contato, ignorado ou bloqueado, não volta.
-    if (novas === 0) {
-      const { data: paradas } = await admin
-        .from("abordagens_de_grupo")
-        .select("id, motivo")
-        .eq("organization_id", org)
-        .eq("telefone_hash", hash)
-        .eq("estado", "descartada")
-        .eq("toques", 0);
-      for (const p of (paradas ?? []) as Array<{ id: string; motivo: string | null }>) {
-        if (p.motivo !== null && p.motivo !== "saiu_do_grupo") continue;
-        const { error: erroVolta } = await admin
-          .from("abordagens_de_grupo")
-          .update({
-            estado: "pendente",
-            motivo: null,
-            telefone,
-            group_chat_id: voto.grupo,
-            observado_por: sessao.id,
-            proximo_toque_em: quando,
-          })
-          .eq("organization_id", org)
-          .eq("id", p.id)
-          .eq("estado", "descartada");
-        if (!erroVolta) novas += 1;
-      }
-    }
+    const novas = await enfileirarNaAbordagem(admin, { org, sessaoId: sessao.id, grupo: voto.grupo, telefone, hash, agora });
+    if (novas === null) return null;
 
     logger.info("abordagem-de-grupo: voto registrado", { organization_id: org, novas });
     return { status: "na_fila", novas };
