@@ -84,18 +84,22 @@ describe("9064 — a limpeza dos códigos antigos acontece uma vez só", () => {
   const gravar = (c: pg.PoolClient) =>
     c.query(`insert into public.user_recovery_codes (user_id, code_hash) values ($1, $2::bytea)`, [ADMIN, HASH]);
 
-  it("apaga na primeira aplicação e preserva os códigos novos ao reaplicar", async () => {
+  it("apaga na primeira aplicação e preserva os novos ao reaplicar, mesmo se o GRANT voltar", async () => {
     const c = await pool.connect();
     try {
       await c.query("begin");
-      // O estado de quem ainda não recebeu a 9064: a sessão lê a tabela.
-      await c.query(`grant select on public.user_recovery_codes to authenticated`);
+      // O estado de quem ainda não recebeu a 9064.
+      await c.query(`comment on table public.user_recovery_codes is null`);
       await gravar(c);
       await c.query(MIGRATION);
       expect(await contar(c)).toBe(0);
       await gravar(c);
+      // Restaurar um backup em projeto novo devolve o privilégio padrão do Supabase.
+      await c.query(`grant all on public.user_recovery_codes to anon, authenticated`);
       await c.query(MIGRATION);
       expect(await contar(c)).toBe(1);
+      const { rows } = await c.query(`select has_table_privilege('authenticated', 'public.user_recovery_codes', 'SELECT') as le`);
+      expect(rows[0].le).toBe(false);
     } finally {
       await c.query("rollback");
       c.release();

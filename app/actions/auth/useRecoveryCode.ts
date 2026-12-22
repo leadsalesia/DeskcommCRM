@@ -19,6 +19,7 @@ export type UseRecoveryCodeResult =
 
 /** 10 mil contas: teto de segurança da varredura, não limite do produto. */
 const MAX_PAGES = 50;
+const PER_PAGE = 200;
 
 const inputSchema = z.object({
   email: z.string().email(),
@@ -72,9 +73,10 @@ export async function useRecoveryCode(
   // filtra por e-mail, então percorre as páginas até achar.
   let targetUser: { id: string } | null = null;
   for (let page = 1; page <= MAX_PAGES && !targetUser; page++) {
-    const { data: list, error: listErr } = await admin.auth.admin.listUsers({ page, perPage: 200 });
-    if (listErr || list.users.length === 0) break;
+    const { data: list, error: listErr } = await admin.auth.admin.listUsers({ page, perPage: PER_PAGE });
+    if (listErr) break;
     targetUser = list.users.find((u) => u.email?.toLowerCase() === email) ?? null;
+    if (list.users.length < PER_PAGE) break;
   }
   if (!targetUser) {
     await delay(200);

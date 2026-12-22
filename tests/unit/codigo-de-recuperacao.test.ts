@@ -19,9 +19,11 @@ const e = vi.hoisted(() => ({
   erroAoApagarFator: null as string | null,
   fatoresApagados: [] as string[],
   destino: null as string | null,
+  cabecalhos: {} as Record<string, string>,
+  contasAntes: 0,
 }));
 
-vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers(e.cabecalhos) }));
 vi.mock("next/navigation", () => ({
   redirect: (para: string) => {
     e.destino = para;
@@ -49,7 +51,11 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     auth: {
       admin: {
-        listUsers: async () => ({ data: { users: [{ id: "u1", email: "dono@x.test" }] }, error: null }),
+        listUsers: async ({ page, perPage }: { page: number; perPage: number }) => {
+          const todas = Array.from({ length: e.contasAntes }, (_, i) => ({ id: `x${i}`, email: `x${i}@x.test` }));
+          todas.push({ id: "u1", email: "dono@x.test" });
+          return { data: { users: todas.slice((page - 1) * perPage, page * perPage) }, error: null };
+        },
         mfa: {
           listFactors: async () => ({ data: { factors: [{ id: "f1" }] }, error: null }),
           deleteFactor: async ({ id }: { id: string }) => {
@@ -115,6 +121,8 @@ beforeEach(() => {
   e.erroAoApagarFator = null;
   e.fatoresApagados = [];
   e.destino = null;
+  e.cabecalhos = {};
+  e.contasAntes = 0;
 });
 
 async function gerar(): Promise<string[]> {
@@ -143,6 +151,18 @@ describe("código de recuperação", () => {
     await expect(usarCodigo({ email: "dono@x.test", code: codigo! })).rejects.toThrow("NEXT_REDIRECT");
     expect(await usarCodigo({ email: "dono@x.test", code: codigo! })).toEqual({ ok: false, error: "invalid_or_used" });
     expect(await usarCodigo({ email: "dono@x.test", code: "ZZZZ9999" })).toEqual({ ok: false, error: "invalid_or_used" });
+  });
+
+  it("acha a conta além da primeira página e grava o IP só quando cabe na coluna inet", async () => {
+    const [a, b] = await gerar();
+    e.contasAntes = 450;
+    e.cabecalhos = { "x-forwarded-for": "203.0.113.7" };
+    await expect(usarCodigo({ email: "dono@x.test", code: a! })).rejects.toThrow("NEXT_REDIRECT");
+    e.cabecalhos = { "x-forwarded-for": "203.0.113.7:5678" };
+    await expect(usarCodigo({ email: "dono@x.test", code: b! })).rejects.toThrow("NEXT_REDIRECT");
+    const ips = e.linhas.filter((l) => l.used_at !== null).map((l) => l.used_ip);
+    expect(ips[0]).toBe("203.0.113.7");
+    expect(ips[1]).not.toBe("203.0.113.7:5678");
   });
 
   it("duas tentativas ao mesmo tempo com o mesmo código: só uma passa", async () => {
