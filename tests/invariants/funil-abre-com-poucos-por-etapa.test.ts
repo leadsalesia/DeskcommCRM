@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import pg from "pg";
 
 /**
- * Migration 9060 (PC-096) — `fn_funil_abertura`, contra o Postgres do baseline.
+ * Migration 9062 (PC-096) — `fn_funil_abertura`, contra o Postgres do baseline.
  *
  * O que está em jogo:
  *  - ⭐ quem acabou de CHEGAR na etapa aparece entre os primeiros, mesmo tendo
@@ -22,11 +22,11 @@ if (!container) {
 const PORT = Number(process.env.TEST_DB_PORT ?? 54329);
 const pool = new pg.Pool({ connectionString: `postgresql://postgres:postgres@127.0.0.1:${PORT}/postgres`, max: 3 });
 
-const ORG = "90600000-0000-4000-8000-00000000000a";
-const OUTRA = "90600000-0000-4000-8000-00000000000b";
-const GERENTE = "90600000-1111-4000-8000-000000000001";
-const ATENDENTE = "90600000-1111-4000-8000-000000000002";
-const DE_FORA = "90600000-1111-4000-8000-000000000003";
+const ORG = "90620000-0000-4000-8000-00000000000a";
+const OUTRA = "90620000-0000-4000-8000-00000000000b";
+const GERENTE = "90620000-1111-4000-8000-000000000001";
+const ATENDENTE = "90620000-1111-4000-8000-000000000002";
+const DE_FORA = "90620000-1111-4000-8000-000000000003";
 
 interface Moeda { moeda: string; soma: number; com_valor: number; ponderado: number | null }
 interface Abertura {
@@ -105,7 +105,7 @@ async function conversa(titulo: string, ultimaDoCliente: string, o: { tags?: str
 }
 
 beforeAll(async () => {
-  for (const [id, slug] of [[ORG, "org-9060-a"], [OUTRA, "org-9060-b"]] as const) {
+  for (const [id, slug] of [[ORG, "org-9062-a"], [OUTRA, "org-9062-b"]] as const) {
     await pool.query(
       `insert into organizations (id, slug, legal_name, display_name, settings)
        values ($1,$2::text,$2::text,$2::text, jsonb_build_object('visibility_mode','own'))`,
@@ -118,9 +118,9 @@ beforeAll(async () => {
   }
   sessao = (await pool.query<{ id: string }>(
     `insert into channel_sessions (organization_id, provider, waha_session_name, status, webhook_secret_encrypted)
-     values ($1,'waha','sessao-9060','WORKING','\\x00'::bytea) returning id`, [ORG])).rows[0]!.id;
+     values ($1,'waha','sessao-9062','WORKING','\\x00'::bytea) returning id`, [ORG])).rows[0]!.id;
   funil = (await pool.query<{ id: string }>(
-    `insert into crm_pipelines (organization_id, name, slug) values ($1,'Funil 9060','funil-9060') returning id`, [ORG])).rows[0]!.id;
+    `insert into crm_pipelines (organization_id, name, slug) values ($1,'Funil 9062','funil-9062') returning id`, [ORG])).rows[0]!.id;
   const nova = async (nome: string, pos: number, extra = "") =>
     (await pool.query<{ id: string }>(
       `insert into crm_stages (organization_id, pipeline_id, name, slug, position, is_won, win_probability)
@@ -136,31 +136,34 @@ beforeAll(async () => {
   await card("sem valor", { posicao: 4000, chegou: "2026-01-10" });
   await card("acabou de chegar", { posicao: 9000, chegou: "2026-12-21", valor: 101 });
   await card("pessoal", { posicao: 9900, chegou: "2026-12-21", valor: 999, tags: ["so-do-pessoal"], pessoal: true });
+  await card("grupo do cliente", { posicao: 9950, chegou: "2026-01-05", stage: ganho });
   await card("fechado", { posicao: 1000, chegou: "2026-05-01", valor: 200, stage: ganho });
   await conversa("respondeu ontem", "2026-12-20", { tags: ["da-conversa"] });
-  await conversa("meio", "2026-12-22", { grupo: true });
+  await conversa("grupo do cliente", "2026-12-22", { grupo: true });
 });
 
 afterAll(async () => {
   await pool.end();
 });
 
-describe("9060 — os cards que abrem", () => {
+describe("9062 — os cards que abrem", () => {
   it("⭐ os mais recentes de cada etapa: quem acabou de chegar e quem respondeu, e não os primeiros por posição", async () => {
     const a = await abrir(GERENTE);
     expect(titulos(a)).toEqual(["acabou de chegar", "respondeu ontem"]);
-    // O limite é por etapa: a outra traz o dela.
-    expect(titulos(a, ganho)).toEqual(["fechado"]);
+    // O limite é por etapa: a outra traz a dela, com o grupo que falou por último em cima.
+    expect(titulos(a, ganho)).toEqual(["grupo do cliente", "fechado"]);
   });
 
-  it("mensagem de GRUPO não faz o card subir (a régua da 9013)", async () => {
+  it("a ordem da etapa inteira: chegada ou última mensagem do cliente, o que for mais novo", async () => {
     expect(titulos(await abrir(GERENTE, 10))).toEqual([
       "acabou de chegar", "respondeu ontem", "meio", "antigo no topo", "sem valor",
     ]);
   });
 
   it("'ver mais' vale só para a etapa pedida, e o card incluído vem mesmo fora do limite", async () => {
-    expect(titulos(await abrir(GERENTE, 2, { [etapa]: 3 }))).toHaveLength(3);
+    const mais = await abrir(GERENTE, 1, { [etapa]: 3 });
+    expect(titulos(mais)).toHaveLength(3);
+    expect(titulos(mais, ganho)).toHaveLength(1);
     expect(titulos(await abrir(GERENTE, 1, {}, [ids["sem valor"]!]))).toEqual(["acabou de chegar", "sem valor"]);
   });
 
@@ -177,7 +180,7 @@ describe("9060 — os cards que abrem", () => {
   });
 });
 
-describe("9060 — o cabeçalho fala da etapa inteira", () => {
+describe("9062 — o cabeçalho fala da etapa inteira", () => {
   it("total, última posição, soma por moeda e ponderado arredondado por negócio", async () => {
     const e = (await abrir(GERENTE, 1))!.etapas;
     expect(e[etapa]).toMatchObject({ total: 5, ultima_posicao: 9000 });
@@ -196,7 +199,7 @@ describe("9060 — o cabeçalho fala da etapa inteira", () => {
   });
 });
 
-describe("9060 — quem vê o quê", () => {
+describe("9062 — quem vê o quê", () => {
   it("⭐ o atendente em 'só os seus' vê, conta e soma só o dele — o mesmo que a RLS", async () => {
     const a = (await abrir(ATENDENTE, 10))!;
     const pelaRls = await como<{ id: string }>(ATENDENTE, `select id from crm_leads where pipeline_id = $1`, [funil]);

@@ -41,7 +41,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Plus } from "@/lib/ui/icons";
-import { CARDS_POR_ETAPA, type PedidoDoQuadro } from "@/lib/kanban/funil-por-etapa";
+import { CARDS_POR_ETAPA, idsAVista, type PedidoDoQuadro } from "@/lib/kanban/funil-por-etapa";
 import type { LeadFilters } from "@/lib/kanban/filters";
 import { useEsperandoAEquipe } from "@/hooks/dados/useEsperandoAEquipe";
 import { applyFilters, filtersFromParams, filtersToParams, filtroLigado } from "@/lib/kanban/filters";
@@ -149,6 +149,14 @@ export function PipelinePageClient({
       [...new Set([...(data?.recorte?.tags_do_negocio ?? []), ...(data?.leads ?? []).flatMap((l) => l.tags)])].sort(),
     [data?.leads, data?.recorte?.tags_do_negocio],
   );
+  // PC-096: a ação em lote vale para TODOS os marcados, e um marcado sai da vista
+  // quando chegam cards mais novos. Sem dizer quantos, "Excluir" pegaria cards que
+  // a pessoa não está vendo.
+  const marcadosForaDaVista = useMemo(() => {
+    if (!data?.recorte || selectedIds.length === 0) return 0;
+    const aVista = idsAVista(data.leads, limites);
+    return selectedIds.filter((id) => !aVista.has(id)).length;
+  }, [data, selectedIds, limites]);
   const nomeAtual = data?.pipeline.name ?? initialName;
   // A aba "Funil" (nas telas de Agenda, Ligações e Recuperação) volta para o
   // ÚLTIMO quadro aberto neste navegador — é este efeito que o registra.
@@ -361,9 +369,10 @@ export function PipelinePageClient({
         </div>
       </div>
       </div>
-      {/* Com filtro ligado e só 15 cards por etapa na mão, uma coluna vazia ainda
-          não quer dizer "não tem": diz que a busca no funil inteiro está no ar. */}
-      {buscandoOInteiro && visao === "quadro" && comFiltro ? (
+      {/* Com filtro ligado (ou no calendário) e só 15 cards por etapa na mão, uma
+          coluna ou um dia vazio ainda não quer dizer "não tem": diz que a busca no
+          funil inteiro está no ar. */}
+      {buscandoOInteiro && (visao === "calendario" || comFiltro) ? (
         <p role="status" className="text-xs text-muted-foreground" data-testid="buscando-no-funil-inteiro">
           {t("Buscando no funil inteiro…")}
         </p>
@@ -410,6 +419,7 @@ export function PipelinePageClient({
         pipelineId={pipelineId}
         vocabulary={data?.pipeline.vocabulary ?? null}
         tagsExistentes={tagsDoQuadro}
+        foraDaVista={marcadosForaDaVista}
         onClear={() => setSelectedIds([])}
       />
     </div>

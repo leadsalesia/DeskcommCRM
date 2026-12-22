@@ -1,5 +1,5 @@
 -- manifest: PC-096 — o funil abre com poucos cards por etapa (15, chave por organização, desligada). `fn_funil_abertura` devolve numa ida ao banco os cards mais recentes de cada etapa (quem chegou ou respondeu por último), o total e a soma da etapa INTEIRA e os marcadores do funil. Só leitura: nenhuma tabela, coluna ou dado muda
--- 9060: o funil abre com poucos cards por etapa (PC-096).
+-- 9062: o funil abre com poucos cards por etapa (PC-096).
 --
 -- ─── O defeito ──────────────────────────────────────────────────────────────
 --
@@ -24,8 +24,9 @@
 -- numa etapa entra no FIM dela (MAX + 1000), então os N primeiros esconderiam
 -- justamente quem acabou de chegar. `recente_em` é o maior entre a chegada na
 -- etapa e a última mensagem do CLIENTE — a régua da 9013 ("quem respondeu sobe,
--- os antigos vão para o final"), agora valendo também para quem chega. Grupo
--- fica de fora, como na 9013.
+-- os antigos vão para o final"), agora valendo também para quem chega. Mensagem
+-- de grupo conta: o contato de grupo só tem a conversa dele, e o card dele (a
+-- organização que põe grupo no funil) é o próprio grupo.
 --
 -- ─── Quem vê o quê ──────────────────────────────────────────────────────────
 --
@@ -65,7 +66,7 @@ begin
       left join public.contacts ct
         on ct.id = l.contact_id and ct.organization_id = v_org
       left join lateral (
-        select max(c.last_inbound_at) filter (where not c.is_group) as ultima_do_cliente,
+        select max(c.last_inbound_at) as ultima_do_cliente,
                array_agg(distinct m.tag) filter (where m.tag is not null) as tags
           from public.conversations c
           left join lateral unnest(c.tags) as m(tag) on true
@@ -139,6 +140,6 @@ revoke all on function public.fn_funil_abertura(uuid, integer, jsonb, uuid[]) fr
 grant execute on function public.fn_funil_abertura(uuid, integer, jsonb, uuid[]) to authenticated, service_role;
 
 comment on function public.fn_funil_abertura(uuid, integer, jsonb, uuid[]) is
-  'Migration 9060 (PC-096): o que o funil precisa para ABRIR — os N cards mais recentes de cada etapa, o total e a soma da etapa inteira e os marcadores do funil. SECURITY DEFINER com a pergunta de acesso no corpo: quem não é da organização recebe NULL, e quem não vê a organização inteira passa por fn_can_view_lead/fn_can_view_conversation linha a linha.';
+  'Migration 9062 (PC-096): o que o funil precisa para ABRIR — os N cards mais recentes de cada etapa, o total e a soma da etapa inteira e os marcadores do funil. SECURITY DEFINER com a pergunta de acesso no corpo: quem não é da organização recebe NULL, e quem não vê a organização inteira passa por fn_can_view_lead/fn_can_view_conversation linha a linha.';
 
 notify pgrst, 'reload schema';

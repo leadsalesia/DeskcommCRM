@@ -14,7 +14,7 @@
  * mais RECENTES (quem chegou na etapa ou respondeu por último), porque quem
  * chega entra no fim da etapa e os primeiros por posição esconderiam justamente
  * quem acabou de chegar. O cabeçalho continua com o total e a soma da etapa
- * inteira, que vêm prontos do banco (`fn_funil_abertura`, migration 9060).
+ * inteira, que vêm prontos do banco (`fn_funil_abertura`, migration 9062).
  *
  * Filtro, busca, calendário, exportação e "Novo lead" pedem o funil INTEIRO:
  * nenhum deles pode responder só sobre o que está à vista.
@@ -115,6 +115,17 @@ export function porRecencia(a: Lead, b: Lead): number {
     if (Number.isFinite(d) && d !== 0) return d;
   }
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/** Os cards que a tela mostra: os `limite` mais recentes de cada etapa. */
+export function idsAVista(leads: readonly Lead[], limites: Readonly<Record<string, number>>): Set<string> {
+  const porEtapa = new Map<string, Lead[]>();
+  for (const l of leads) porEtapa.set(l.stage_id, [...(porEtapa.get(l.stage_id) ?? []), l]);
+  const ids = new Set<string>();
+  for (const [etapa, lista] of porEtapa) {
+    for (const l of lista.sort(porRecencia).slice(0, limites[etapa] ?? CARDS_POR_ETAPA)) ids.add(l.id);
+  }
+  return ids;
 }
 
 const VAZIA: ResumoDaEtapa = { total: 0, ultima_posicao: null, moedas: [] };

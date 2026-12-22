@@ -48,6 +48,7 @@ import { useBoard } from "@/hooks/kanban/useBoard";
 import {
   CARDS_POR_ETAPA,
   configFunilPorEtapa,
+  idsAVista,
   lerPedido,
   moverNoQuadro,
   paramsDoPedido,
@@ -56,6 +57,7 @@ import {
   type PedidoDoQuadro,
 } from "@/lib/kanban/funil-por-etapa";
 import type { BoardData } from "@/lib/kanban/types";
+import { makeQueryClient } from "@/lib/query/client";
 import type { Lead } from "@/lib/types/leads";
 
 const ETAPA = "11111111-1111-4111-8111-111111111111";
@@ -171,6 +173,14 @@ describe("as contas do quadro", () => {
     );
   });
 
+  it("à vista são os mais recentes até o limite de CADA etapa", () => {
+    const leads = [...quadro(40, 40).leads, card(50, { stage_id: OUTRA })].reverse();
+    const vista = idsAVista(leads, { [ETAPA]: 30 });
+    expect(vista.size).toBe(31);
+    expect([vista.has("c029"), vista.has("c030"), vista.has("c050")]).toEqual([true, false, true]);
+    expect(idsAVista(leads, {}).has("c015")).toBe(false);
+  });
+
   it("sem recorte, mover é a troca de sempre", () => {
     const { recorte: _fora, ...q } = quadro(2, 2);
     const depois = moverNoQuadro(q, { leadId: "c001", stageId: OUTRA, positionInStage: 5 });
@@ -210,6 +220,56 @@ function abrir(ui: React.ReactElement) {
   return { ...r, trocar: (n: React.ReactElement) => r.rerender(com(n)) };
 }
 const cards = () => screen.queryAllByTestId("card").map((c) => c.textContent);
+
+/**
+ * O quadro guardado vale 30 s, e é o cliente DE VERDADE que prova isto: com um
+ * `new QueryClient()` cru, toda montagem relê e o defeito não aparece.
+ */
+describe("voltar ao funil em menos de 30 s (o quadro guardado)", () => {
+  function voltarCom(guardado: BoardData, pedido: PedidoDoQuadro | null) {
+    const qc = makeQueryClient();
+    qc.setQueryData(["board", "p-1"], guardado);
+    function Ler() {
+      const { data } = useBoard("p-1", pedido);
+      return <span data-testid="n">{data?.leads.length}</span>;
+    }
+    render(<QueryClientProvider client={qc}><Ler /></QueryClientProvider>);
+  }
+  const { recorte: _semRecorte, ...inteiroDeSempre } = quadro(40, 40);
+  const pedido = (extra: Partial<PedidoDoQuadro> = {}): PedidoDoQuadro => ({ inteiro: false, limites: {}, incluir: [], ...extra });
+
+  it("nada mudou: usa o guardado, sem nova leitura", async () => {
+    voltarCom(quadro(15, 307), pedido({ incluir: ["c003"] }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it("o link aponta para um card que o guardado não tem: relê já com ele", async () => {
+    get.mockResolvedValue({ data: quadro(16, 307) });
+    voltarCom(quadro(15, 307), pedido({ incluir: ["c015"] }));
+    await waitFor(() => expect(screen.getByTestId("n")).toHaveTextContent("16"));
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(get.mock.calls[0]![0]).toContain("incluir=c015");
+  });
+
+  it("card de outro funil no link: relê uma vez e para, sem laço", async () => {
+    get.mockResolvedValue({ data: quadro(15, 307) });
+    voltarCom(quadro(15, 307), pedido({ incluir: ["de-outro-funil"] }));
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["ligou a chave", inteiroDeSempre as BoardData, pedido(), quadro(15, 40), "15"],
+    ["desligou a chave", quadro(15, 40), null, inteiroDeSempre as BoardData, "40"],
+  ] as const)("%s e voltou: relê no modo novo", async (_r, guardado, p, resposta, n) => {
+    get.mockResolvedValue({ data: resposta });
+    voltarCom(guardado, p);
+    await waitFor(() => expect(screen.getByTestId("n")).toHaveTextContent(n));
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("a tela", () => {
   it("chave desligada: todos os cards, na ordem de posição, sem 'ver mais' e com a URL de sempre", async () => {

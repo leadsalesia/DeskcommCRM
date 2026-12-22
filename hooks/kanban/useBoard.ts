@@ -114,12 +114,21 @@ export function useBoard(pipelineId: string | null, pedido: PedidoDoQuadro | nul
 
   // Olha para o DADO, e não só para o pedido: o filtro pode ser ligado com a
   // primeira leitura ainda no ar, e ela volta com o recorte pequeno. Um booleano
-  // na lista de dependências (e não o quadro) é o que impede releitura em laço.
-  const faltaOInteiro = pedido?.inteiro === true && query.data?.recorte?.completo === false;
+  // na lista de dependências (e não o quadro) é o que impede releitura em laço:
+  // o que não se resolve (card de outro funil no link) relê uma vez e para.
+  const naTela = query.data;
+  const faltaOInteiro = pedido?.inteiro === true && naTela?.recorte?.completo === false;
+  // O quadro GUARDADO vale 30 s (`lib/query/client.ts`), e quem volta ao funil
+  // nesse meio-tempo recebe o de antes: sem o card do link que acabou de clicar,
+  // ou do modo antigo da chave que acabou de mudar. Nos dois casos ele é relido.
+  const faltaIncluido =
+    naTela?.recorte?.completo === false &&
+    (pedido?.incluir ?? []).some((id) => !naTela.leads.some((l) => l.id === id));
+  const outroModo = naTela !== undefined && (naTela.recorte !== undefined) !== (pedido !== null);
   useEffect(() => {
-    if (!pipelineId || !faltaOInteiro) return;
+    if (!pipelineId || !(faltaOInteiro || faltaIncluido || outroModo)) return;
     void qc.invalidateQueries({ queryKey: chaveDoQuadro(pipelineId) });
-  }, [qc, pipelineId, faltaOInteiro]);
+  }, [qc, pipelineId, faltaOInteiro, faltaIncluido, outroModo]);
 
   const onChange = useCallback(
     (payload: unknown) => {

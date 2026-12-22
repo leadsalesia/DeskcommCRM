@@ -18500,6 +18500,7 @@ export const DICIONARIO: Traducoes = {
   "A ordem da etapa é automática: quem chegou ou respondeu por último fica em cima.": { es: "El orden de la etapa es automático: quien llegó o respondió por último queda arriba." },
   "Selecionar os cards à vista em": { es: "Seleccionar las tarjetas a la vista en" },
   "Ver mais cards em": { es: "Ver más tarjetas en" },
+  "fora da vista": { es: "fuera de la vista" },
   "Ver mais": { es: "Ver más" },
   "faltam": { es: "faltan" },
   "Buscando no funil inteiro…": { es: "Buscando en todo el embudo…" },

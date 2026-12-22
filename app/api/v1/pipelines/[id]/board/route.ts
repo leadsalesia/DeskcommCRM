@@ -539,7 +539,7 @@ async function withQualidade(
 
 /**
  * PC-096: os cards mais recentes de cada etapa e os totais da etapa INTEIRA, numa
- * ida ao banco (`fn_funil_abertura`, migration 9060). Pedido do funil inteiro usa
+ * ida ao banco (`fn_funil_abertura`, migration 9062). Pedido do funil inteiro usa
  * a mesma função com o limite aberto — é o que mantém a ordem igual nos dois
  * modos, e não corta em 1.000 cards como a leitura direta da tabela.
  *
