@@ -31,6 +31,12 @@ export function generateRecoveryCodes(): string[] {
   return Array.from({ length: CODE_COUNT }, () => generateRecoveryCode());
 }
 
-export function hashRecoveryCode(code: string): Buffer {
-  return createHash("sha256").update(code).digest();
+/**
+ * sha256 no literal hex do `bytea` (`\\x<64 hex>`), o MESMO formato para gravar e
+ * para buscar. Devolver `Buffer` quebrava os dois lados em silêncio: o PostgREST
+ * recebe JSON, `JSON.stringify(Buffer)` vira `{"type":"Buffer","data":[…]}`, e a
+ * busca por `.eq()` mandava outro texto — nenhum código casava no login.
+ */
+export function hashRecoveryCode(code: string): string {
+  return `\\x${createHash("sha256").update(code).digest("hex")}`;
 }

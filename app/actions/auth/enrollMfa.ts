@@ -4,6 +4,7 @@ import QRCode from "qrcode";
 import { redirect } from "next/navigation";
 
 import { marcaDaSaida } from "@/lib/branding/saida";
+import { mfaEmDivida } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 
 export type EnrollMfaResult =
@@ -24,6 +25,9 @@ export async function enrollMfa(): Promise<EnrollMfaResult> {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+
+  // Quem já tem segundo fator o confirma nesta sessão antes de cadastrar outro.
+  if (await mfaEmDivida()) return { ok: false, error: "enroll_failed" };
 
   // Drop any stale unverified TOTP factors (idempotent re-enroll).
   const { data: existing } = await supabase.auth.mfa.listFactors();

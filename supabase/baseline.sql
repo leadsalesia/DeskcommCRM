@@ -4754,8 +4754,6 @@ GRANT ALL ON TABLE "public"."user_organizations" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."user_recovery_codes" TO "anon";
-GRANT ALL ON TABLE "public"."user_recovery_codes" TO "authenticated";
 GRANT ALL ON TABLE "public"."user_recovery_codes" TO "service_role";
 
 
@@ -65215,6 +65213,20 @@ notify pgrst, 'reload schema';
 -- ---- trava de segurança A2: escrita de código de recuperação só pelo servidor (migration 9060) ----
 -- Tira de 'authenticated' a escrita direta em user_recovery_codes: a app grava
 -- os códigos pelo service_role (admin client). Sem isto, um usuário logado
--- plantava o próprio código de recuperação só com a senha. Leitura do próprio
--- código segue permitida pela policy recovery_codes_self já existente + grant de SELECT.
+-- plantava o próprio código de recuperação só com a senha. A leitura
+-- pela sessão saiu depois, na 9064 (bloco seguinte).
 revoke insert, update, delete, truncate on public.user_recovery_codes from authenticated;
+
+-- ---- código de recuperação: a tabela é só do servidor (migration 9064) ----
+-- Complementa a 9060. Nenhuma tela lê esta tabela pela sessão do usuário. Os códigos
+-- emitidos antes desta versão não eram aceitos no login: saem uma vez só. O comentário
+-- da tabela marca que a limpeza já aconteceu e sobrevive a backup e restauração.
+do $$
+begin
+  if coalesce(obj_description('public.user_recovery_codes'::regclass, 'pg_class'), '') not like '%[9064]%' then
+    delete from public.user_recovery_codes;
+    comment on table public.user_recovery_codes is
+      'Códigos de recuperação das duas etapas (sha256). Só a service role alcança. [9064]';
+  end if;
+end $$;
+revoke all on table public.user_recovery_codes from anon, authenticated;

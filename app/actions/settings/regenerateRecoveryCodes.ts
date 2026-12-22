@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { audit, isServiceRoleConfigured } from "@/lib/audit";
 import { generateRecoveryCodes, hashRecoveryCode } from "@/lib/auth/recovery-codes";
+import { mfaEmDivida } from "@/lib/auth/server";
 
 export type RegenerateRecoveryCodesResult =
   | { ok: true; recovery_codes: string[] }
@@ -33,11 +34,15 @@ export async function regenerateRecoveryCodes(): Promise<RegenerateRecoveryCodes
   const hasFactor = factors?.totp?.some((f) => f.status === "verified");
   if (!hasFactor) return { ok: false, error: "mfa_not_enrolled" };
 
+  // Mesma régua das outras ações sensíveis: quem tem segundo fator o confirma
+  // nesta sessão antes.
+  if (await mfaEmDivida()) return { ok: false, error: "mfa_required" };
+
   const codes = generateRecoveryCodes();
   const rows = codes.map((c) => ({ user_id: user.id, code_hash: hashRecoveryCode(c) }));
 
-  // Delete + insert SOMENTE pela service role: migration 9060 (achado A2) deixa
-  // `user_recovery_codes` só-leitura para a sessão. Sem service role não dá para
+  // Delete + insert SOMENTE pela service role: as migrations 9060 e 9064
+  // tiram a sessão de `user_recovery_codes`, inclusive a leitura. Sem service role não dá para
   // gravar, e não devolvemos códigos que não foram persistidos.
   if (!isServiceRoleConfigured()) {
     return { ok: false, error: "service_unavailable" };

@@ -6,14 +6,20 @@ import { redirect } from "next/navigation";
 import { safeNext } from "@/lib/auth/safe-next";
 import { z } from "zod";
 
-import { ipDoCliente } from "@/lib/http/ip-do-cliente";
+import { ipDoCliente, ipDoClienteParaInet } from "@/lib/http/ip-do-cliente";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { audit, isServiceRoleConfigured } from "@/lib/audit";
 import { hashRecoveryCode } from "@/lib/auth/recovery-codes";
+import { authRateLimited, AUTH_LIMITS } from "@/lib/auth/rate-limit";
 
 export type UseRecoveryCodeResult =
   | { ok: false; error: "invalid_or_used" }
+  | { ok: false; error: "rate_limited" }
   | { ok: false; error: "service_unavailable" };
+
+/** 10 mil contas: teto de segurança da varredura, não limite do produto. */
+const MAX_PAGES = 50;
+const PER_PAGE = 200;
 
 const inputSchema = z.object({
   email: z.string().email(),
@@ -27,7 +33,7 @@ const inputSchema = z.object({
  *
  * Security:
  *  - 200ms artificial delay on miss (timing leak protection).
- *  - hashRecoveryCode = sha256 → bytea match.
+ *  - hashRecoveryCode = sha256 no literal hex do bytea, igual ao que o cadastro grava.
  *  - Audit emits with masked code (`AB****YZ`).
  */
 export async function useRecoveryCode(
@@ -58,16 +64,20 @@ export async function useRecoveryCode(
   const admin = createAdminClient();
   const { email, code } = parsed.data;
 
-  // 1) Resolve user by email via admin API. Generic error if missing.
-  const { data: list, error: listErr } = await admin.auth.admin.listUsers({
-    page: 1,
-    perPage: 200,
-  });
-  if (listErr) {
-    await delay(200);
-    return { ok: false, error: "invalid_or_used" };
+  // Mesmo teto exista ou não a conta: a resposta não revela se o e-mail existe.
+  if (await authRateLimited("recovery_code", email, AUTH_LIMITS.recovery_code)) {
+    return { ok: false, error: "rate_limited" };
   }
-  const targetUser = list.users.find((u) => u.email?.toLowerCase() === email);
+
+  // 1) Resolve user by email via admin API. Generic error if missing. `listUsers` não
+  // filtra por e-mail, então percorre as páginas até achar.
+  let targetUser: { id: string } | null = null;
+  for (let page = 1; page <= MAX_PAGES && !targetUser; page++) {
+    const { data: list, error: listErr } = await admin.auth.admin.listUsers({ page, perPage: PER_PAGE });
+    if (listErr) break;
+    targetUser = list.users.find((u) => u.email?.toLowerCase() === email) ?? null;
+    if (list.users.length < PER_PAGE) break;
+  }
   if (!targetUser) {
     await delay(200);
     return { ok: false, error: "invalid_or_used" };
@@ -89,27 +99,29 @@ export async function useRecoveryCode(
     return { ok: false, error: "invalid_or_used" };
   }
 
-  // 3) Burn it.
-  const { error: updErr } = await admin
+  // 3) Burn it. O `used_at is null` vai também no UPDATE: duas tentativas ao mesmo
+  // tempo com o mesmo código leem a linha livre, e só uma pode queimá-la.
+  const { data: queimado, error: updErr } = await admin
     .from("user_recovery_codes")
-    .update({ used_at: new Date().toISOString(), used_ip: ip })
-    .eq("id", row.id);
-  if (updErr) {
+    .update({ used_at: new Date().toISOString(), used_ip: ipDoClienteParaInet(hdrs) })
+    .eq("id", row.id)
+    .is("used_at", null)
+    .select("id");
+  if (updErr || !queimado?.length) {
     return { ok: false, error: "invalid_or_used" };
   }
 
-  // 4) Delete ALL TOTP factors for the user so they re-enroll on next login.
-  try {
-    const { data: factors } = await admin.auth.admin.mfa.listFactors({
-      userId: targetUser.id,
-    });
-    for (const f of factors?.factors ?? []) {
-      await admin.auth.admin.mfa.deleteFactor({ userId: targetUser.id, id: f.id });
-    }
-  } catch (err) {
-    console.error("[useRecoveryCode] failed to delete factors", err);
-    // Non-fatal: user still gets a recovery_used redirect; on next login the
-    // residual factor would block them, but seeded user has no factor anyway.
+  // 4) Delete ALL factors for the user so they re-enroll on next login.
+  // A API de admin devolve `{ error }`, não lança: sem olhar esse campo, a pessoa
+  // perdia um código e caía no login ainda travada pelo fator que ficou.
+  const falha = await apagarFatores(admin, targetUser.id);
+  if (falha) {
+    console.error("[useRecoveryCode] failed to delete factors:", falha);
+    await admin
+      .from("user_recovery_codes")
+      .update({ used_at: null, used_ip: null })
+      .eq("id", row.id);
+    return { ok: false, error: "service_unavailable" };
   }
 
   // 5) Audit (masked).
@@ -133,6 +145,24 @@ export async function useRecoveryCode(
   const destino = safeNext(next, "");
   if (destino) params.set("next", destino);
   redirect(`/login?${params.toString()}`);
+}
+
+/** Devolve a mensagem da falha, ou `null` quando nenhum fator sobrou. */
+async function apagarFatores(
+  admin: ReturnType<typeof createAdminClient>,
+  userId: string,
+): Promise<string | null> {
+  try {
+    const { data, error } = await admin.auth.admin.mfa.listFactors({ userId });
+    if (error) return error.message;
+    for (const f of data?.factors ?? []) {
+      const r = await admin.auth.admin.mfa.deleteFactor({ userId, id: f.id });
+      if (r.error) return r.error.message;
+    }
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : "unknown";
+  }
 }
 
 function delay(ms: number): Promise<void> {
