@@ -64,6 +64,10 @@ export const PALAVRAS_DE_OPT_OUT: ReadonlySet<string> = new Set([
   "descadastrar",
   "remover",
   "unsubscribe",
+  // Texto do botão "Bloquear" dos modelos de retomada (PC-094): o toque chega
+  // como mensagem com a palavra sozinha. Só ela conta — "vou bloquear o cartão"
+  // e "como bloquear?" continuam sendo conversa.
+  "bloquear",
   // ── espanhol ──────────────────────────────────────────────────────────────
   //
   // `baja` não é preferência de vocabulário: é a palavra que a PLANTILLA pede.
