@@ -19,9 +19,11 @@ begin
     ) s
    where s like 'agencia:%';
 
-  -- Trava C1: escopo de agência só pela service role. Pela sessão (tela/REST) de
-  -- qualquer usuário, inclusive admin de escritório, é recusado.
-  if cardinality(v_novo_agencia) > 0 and auth.uid() is not null then
+  -- Trava C1: criar chave de escopo agencia:* só pela service role. Pela sessão
+  -- (tela/REST) de qualquer usuário, inclusive admin de escritório, é recusado.
+  -- Escopo só no INSERT: o revogar/carimbar da chave viva (UPDATE) segue valendo,
+  -- e a imutabilidade dela já é guardada no ramo UPDATE abaixo.
+  if tg_op = 'INSERT' and cardinality(v_novo_agencia) > 0 and auth.uid() is not null then
     raise exception 'chave da agência só pode ser criada pelo servidor da instalação'
       using errcode = '42501';
   end if;
@@ -86,8 +88,8 @@ begin
 end;
 $function$;
 
--- ---- A2: código de recuperação só pelo servidor (service role). authenticated lê o próprio, não escreve.
-drop policy if exists "recovery_codes_self" on public.user_recovery_codes;
-create policy "recovery_codes_self_select" on public.user_recovery_codes
-  for select to authenticated using (user_id = auth.uid());
+-- ---- A2: código de recuperação só pelo servidor (service role). authenticated
+-- segue lendo o próprio código pela policy recovery_codes_self existente, mas
+-- perde a escrita direta: sem isto, alguém com apenas a senha plantava um código
+-- de recuperação e derrubava o 2FA. A app grava pelo service_role (admin client).
 revoke insert, update, delete, truncate on public.user_recovery_codes from authenticated;
