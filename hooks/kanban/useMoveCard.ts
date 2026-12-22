@@ -1,6 +1,7 @@
 "use client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api/client";
+import { moverNoQuadro } from "@/lib/kanban/funil-por-etapa";
 import { liberarEcoLocal, marcarEcoLocal } from "@/lib/kanban/local-echo";
 import { ApiError } from "@/lib/api/types";
 import { showApiError } from "@/components/feedback/ApiErrorToast";
@@ -77,14 +78,7 @@ export function useMoveCard(pipelineId: string, opcoes: OpcoesDeMove = {}) {
       await qc.cancelQueries({ queryKey });
       const snapshot = qc.getQueryData<BoardData>(queryKey);
       if (snapshot) {
-        qc.setQueryData<BoardData>(queryKey, {
-          ...snapshot,
-          leads: snapshot.leads.map((l) =>
-            l.id === args.leadId
-              ? { ...l, stage_id: args.stageId, position_in_stage: args.positionInStage }
-              : l,
-          ),
-        });
+        qc.setQueryData<BoardData>(queryKey, moverNoQuadro(snapshot, args));
       }
       return { snapshot };
     },

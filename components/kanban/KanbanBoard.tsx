@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useMemo, useState } from "react";
 import { DragDropContext, type DropResult } from "@hello-pangea/dnd";
+import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { useT } from "@/hooks/i18n/useT";
 import { Card } from "@/components/ui/card";
@@ -13,9 +14,10 @@ import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useAtRiskLeads } from "@/hooks/leads/useAtRiskLeads";
 import { useReactivations } from "@/hooks/leads/useReactivations";
 import { midpoint } from "@/lib/kanban/fractional-indexing";
+import { CARDS_POR_ETAPA, porRecencia, posicaoDeChegada } from "@/lib/kanban/funil-por-etapa";
 import { proximoNaEtapaInteira } from "@/lib/kanban/vizinho-na-etapa";
 import type { Lead } from "@/lib/types/leads";
-import type { BoardData, Pipeline, Stage } from "@/lib/kanban/types";
+import type { BoardData, Pipeline, RecorteDoQuadro, Stage } from "@/lib/kanban/types";
 import { StageColumn } from "./StageColumn";
 import { LeadDossier } from "./LeadDossier";
 import { RetomarComoNovoNegocioDialog } from "./RetomarComoNovoNegocioDialog";
@@ -48,9 +50,23 @@ interface KanbanBoardProps {
    * então o cabeçalho fica só leitura para eles.
    */
   podeRenomearEtapa?: boolean;
+  /**
+   * PC-096: presente = a organização ligou "poucos cards por etapa". A coluna
+   * mostra os mais recentes até o limite dela, com "ver mais", e a ordem passa a
+   * ser automática. Ausente = o quadro de sempre, sem nenhuma diferença.
+   */
+  recorte?: RecorteDoQuadro;
+  /** etapa → quantos cards mostrar, de quem clicou em "ver mais". */
+  limites?: Readonly<Record<string, number>>;
+  /** Com filtro, o cabeçalho conta o que o filtro achou, e não a etapa inteira. */
+  comFiltro?: boolean;
+  onVerMais?: (etapaId: string) => void;
+  buscandoMais?: boolean;
+  /** Qual card está aberto no pop-up — ele não pode sair do recorte enquanto está. */
+  onCardAbertoChange?: (leadId: string | null) => void;
 }
 
-function groupLeadsByStage(stages: Stage[], leads: Lead[]): Map<string, Lead[]> {
+function groupLeadsByStage(stages: Stage[], leads: Lead[], porRecentes: boolean): Map<string, Lead[]> {
   const map = new Map<string, Lead[]>();
   for (const stage of stages) map.set(stage.id, []);
   for (const lead of leads) {
@@ -59,7 +75,7 @@ function groupLeadsByStage(stages: Stage[], leads: Lead[]): Map<string, Lead[]> 
   }
   // Already ordered by position_in_stage at fetch time, but be defensive.
   for (const list of map.values()) {
-    list.sort((a, b) => a.position_in_stage - b.position_in_stage);
+    list.sort(porRecentes ? porRecencia : (a, b) => a.position_in_stage - b.position_in_stage);
   }
   return map;
 }
@@ -92,6 +108,12 @@ export function KanbanBoard({
   onSelectionChange,
   leadInicial,
   podeRenomearEtapa = false,
+  recorte,
+  limites,
+  comFiltro = false,
+  onVerMais,
+  buscandoMais = false,
+  onCardAbertoChange,
 }: KanbanBoardProps) {
   const t = useT();
   const useExternal = stagesProp !== undefined && leadsProp !== undefined;
@@ -153,6 +175,13 @@ export function KanbanBoard({
   // o histórico de captação tinha o id e nenhum lugar para levá-lo. Uma vez
   // aberto, o estado local manda (fechar não reabre pela URL).
   const [dossieId, setDossieId] = useState<string | null>(leadInicial ?? null);
+  const abrirDossie = useCallback(
+    (leadId: string | null) => {
+      setDossieId(leadId);
+      onCardAbertoChange?.(leadId);
+    },
+    [onCardAbertoChange],
+  );
   const [internalSelected, setInternalSelected] = useState<Set<string>>(new Set());
   const selectedLeadIds = useMemo(
     () => (selectedIds ? new Set(selectedIds) : internalSelected),
@@ -176,8 +205,8 @@ export function KanbanBoard({
 
   const grouped = useMemo(() => {
     if (!data) return null;
-    return groupLeadsByStage(data.stages, data.leads);
-  }, [data]);
+    return groupLeadsByStage(data.stages, data.leads, recorte !== undefined);
+  }, [data, recorte]);
 
   // Um conjunto por vez, e não um card por vez: o board recebe o resultado do
   // gesto já resolvido pela coluna (um card, um intervalo, a etapa inteira). A
@@ -209,6 +238,17 @@ export function KanbanBoard({
   const moverPeloPopup = useCallback(
     (lead: Lead, stageId: string) => {
       if (lead.stage_id === stageId) return;
+      if (recorte) {
+        // Com poucos cards por etapa a lista da tela não sabe quem é o último da
+        // etapa: o número vem pronto do banco, contado na etapa inteira.
+        moveCard.mutate({
+          leadId: lead.id,
+          stageId,
+          positionInStage: posicaoDeChegada(recorte, stageId),
+          expectedUpdatedAt: lead.updated_at,
+        });
+        return;
+      }
       const etapaInteira =
         qc
           .getQueryData<BoardData>(chaveDoQuadro(pipelineId))
@@ -227,7 +267,7 @@ export function KanbanBoard({
         expectedUpdatedAt: lead.updated_at,
       });
     },
-    [qc, pipelineId, data, moveCard],
+    [qc, pipelineId, data, moveCard, recorte],
   );
 
   // As etapas vivas, na ordem do funil — as mesmas que o pop-up do negócio
@@ -256,6 +296,22 @@ export function KanbanBoard({
 
       const lead = data.leads.find((l) => l.id === draggableId);
       if (!lead) return;
+
+      if (recorte) {
+        // A ordem dentro da etapa é automática aqui. Dizer isso é melhor do que
+        // aceitar o arrasto e devolver o card ao lugar sem explicação.
+        if (source.droppableId === destination.droppableId) {
+          toast.info(t("A ordem da etapa é automática: quem chegou ou respondeu por último fica em cima."));
+          return;
+        }
+        moveCard.mutate({
+          leadId: lead.id,
+          stageId: destination.droppableId,
+          positionInStage: posicaoDeChegada(recorte, destination.droppableId),
+          expectedUpdatedAt: lead.updated_at,
+        });
+        return;
+      }
 
       const destStageId = destination.droppableId;
       const destList = (grouped.get(destStageId) ?? []).filter(
@@ -300,7 +356,7 @@ export function KanbanBoard({
         expectedUpdatedAt: lead.updated_at,
       });
     },
-    [data, grouped, moveCard, qc, pipelineId],
+    [data, grouped, moveCard, qc, pipelineId, recorte, t],
   );
 
   if (isLoading) {
@@ -348,11 +404,30 @@ export function KanbanBoard({
         className="flex min-h-0 flex-1 items-start gap-3 overflow-auto px-4 pb-4"
         data-quadro-do-funil
       >
-        {data.stages.map((stage) => (
+        {data.stages.map((stage) => {
+          const daEtapa = grouped.get(stage.id) ?? [];
+          const limite = limites?.[stage.id] ?? CARDS_POR_ETAPA;
+          return (
           <StageColumn
             key={stage.id}
             stage={stage}
-            leads={grouped.get(stage.id) ?? []}
+            leads={recorte ? daEtapa.slice(0, limite) : daEtapa}
+            {...(recorte
+              ? {
+                  recorte: {
+                    // Sem filtro, quem conta é o banco (a etapa inteira). Com
+                    // filtro, conta-se o que ele achou — inclusive o que está
+                    // atrás do "ver mais".
+                    resumo: comFiltro
+                      ? null
+                      : (recorte.etapas[stage.id] ?? { total: 0, ultima_posicao: null, moedas: [] }),
+                    contados: daEtapa,
+                    limite,
+                    onVerMais: () => onVerMais?.(stage.id),
+                    buscando: buscandoMais && !recorte.completo,
+                  },
+                }
+              : {})}
             pipelineId={pipelineId}
             ownerNames={ownerNames}
             coolingIds={coolingIds}
@@ -361,7 +436,7 @@ export function KanbanBoard({
             canonicalTags={canonicalTags}
             selectedLeadIds={selectedLeadIds}
             onSelectMany={handleSelectMany}
-            onOpen={setDossieId}
+            onOpen={abrirDossie}
             podeRenomear={podeRenomearEtapa}
             onRenomear={(nome) => renameStage.mutate({ stageId: stage.id, name: nome })}
             etapas={etapasDoMenu}
@@ -371,12 +446,13 @@ export function KanbanBoard({
               if (lead) moverPeloPopup(lead, stageId);
             }}
           />
-        ))}
+          );
+        })}
       </div>
       {leadDoDossie && (
         <LeadDossier
           open
-          onOpenChange={(v: boolean) => !v && setDossieId(null)}
+          onOpenChange={(v: boolean) => !v && abrirDossie(null)}
           lead={leadDoDossie}
           pipelineId={pipelineId}
           fieldDefs={camposPorEscopo(camposDoFunil(data.pipeline.settings ?? null), "negocio")}

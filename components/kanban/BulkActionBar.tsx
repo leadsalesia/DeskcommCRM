@@ -50,6 +50,11 @@ interface BulkActionBarProps {
    * a fiação esquecida que ninguém vê.
    */
   tagsExistentes: string[];
+  /**
+   * PC-096: quantos dos marcados não estão à vista (atrás do "Ver mais" da etapa).
+   * A ação vale para todos, então a barra diz. Zero = nada a dizer.
+   */
+  foraDaVista?: number;
   onClear: () => void;
 }
 
@@ -59,6 +64,7 @@ export function BulkActionBar({
   pipelineId,
   vocabulary,
   tagsExistentes,
+  foraDaVista = 0,
   onClear,
 }: BulkActionBarProps) {
   const t = useT();
@@ -125,10 +131,11 @@ export function BulkActionBar({
   // heurística que erra ("Negociação" → "Negociaçãos"), e a contagem já diz
   // tudo que o plural diria: "12 selecionados" não fica pior que "12 Pacientes
   // selecionados", e nunca fica errado.
-  const rotuloDaContagem =
+  const contagem =
     selectedIds.length === 1
       ? `1 ${vocab.lead} ${t("selecionado")}`
       : `${selectedIds.length} ${t("selecionados")}`;
+  const rotuloDaContagem = foraDaVista > 0 ? `${contagem} (${foraDaVista} ${t("fora da vista")})` : contagem;
 
   const runMove = (stageId: string) => {
     bulk.mutate(

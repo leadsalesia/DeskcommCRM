@@ -48,8 +48,29 @@ export interface Stage {
   win_probability?: number | null;
 }
 
+/** PC-096: o que o cabeçalho da etapa mostra, contado na etapa INTEIRA pelo banco. */
+export interface ResumoDaEtapa {
+  total: number;
+  /** A maior `position_in_stage` da etapa: quem chega entra depois dela. */
+  ultima_posicao: number | null;
+  /** Só moedas com algum valor. `ponderado` nulo = etapa sem chance calibrada. */
+  moedas: Array<{ moeda: string; soma: number; com_valor: number; ponderado: number | null }>;
+}
+
+/** PC-096: presente só com a chave "poucos cards por etapa" ligada. */
+export interface RecorteDoQuadro {
+  /** `true` = `leads` traz o funil inteiro; `false` = só os mais recentes de cada etapa. */
+  completo: boolean;
+  etapas: Record<string, ResumoDaEtapa>;
+  /** As opções dos filtros, do funil inteiro (e não dos cards à vista). */
+  tags_do_negocio: string[];
+  marcadores: string[];
+  interesses: string[];
+}
+
 export interface BoardData {
   pipeline: Pipeline;
   stages: Stage[];
   leads: Lead[];
+  recorte?: RecorteDoQuadro;
 }

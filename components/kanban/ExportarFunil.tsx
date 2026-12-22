@@ -37,15 +37,28 @@ export function ExportarFunil({
   campos,
   idsVisiveis,
   filtros,
+  buscando = false,
+  onAbertoChange,
 }: {
   pipelineId: string;
   etapas: Array<{ id: string; name: string }>;
   campos: CampoDoFunil[];
   idsVisiveis: string[];
   filtros: LeadFilters;
+  /**
+   * PC-096: com poucos cards por etapa, `idsVisiveis` só tem os que estão à vista.
+   * Abrir o diálogo pede o funil inteiro, e até ele chegar não dá para exportar:
+   * a planilha sairia com 15 cards por etapa sem avisar.
+   */
+  buscando?: boolean;
+  onAbertoChange?: (aberto: boolean) => void;
 }) {
   const t = useT();
-  const [aberto, setAberto] = useState(false);
+  const [aberto, setAbertoAqui] = useState(false);
+  function setAberto(valor: boolean) {
+    setAbertoAqui(valor);
+    onAbertoChange?.(valor);
+  }
   const [formato, setFormato] = useState<FormatoDaPlanilha>("xlsx");
   const [etapaId, setEtapaId] = useState("");
   const [de, setDe] = useState("");
@@ -149,7 +162,9 @@ export function ExportarFunil({
           <DialogHeader>
             <DialogTitle>{t("Exportar o funil em planilha")}</DialogTitle>
             <DialogDescription>
-              {nenhum
+              {buscando
+                ? t("Buscando todos os cards do funil…")
+                : nenhum
                 ? t("Nenhum card no quadro com os filtros de agora.")
                 : `${idsVisiveis.length} ${idsVisiveis.length === 1 ? t("card no quadro com os filtros de agora.") : t("cards no quadro com os filtros de agora.")}`}{" "}
               {t("Conversas, notas, anexos e a descrição dos cards nunca saem na planilha.")}
@@ -244,7 +259,7 @@ export function ExportarFunil({
             <Button variant="outline" onClick={() => setAberto(false)}>
               {t("Cancelar")}
             </Button>
-            <Button disabled={nenhum} onClick={() => void exportar()} data-testid="confirmar-exportar-funil">
+            <Button disabled={nenhum || buscando} onClick={() => void exportar()} data-testid="confirmar-exportar-funil">
               {t("Exportar")}
             </Button>
           </DialogFooter>

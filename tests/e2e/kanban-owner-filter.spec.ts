@@ -295,3 +295,95 @@ test.describe("Atendente cria negócio no modo 'Só os seus' (#2547)", () => {
     expect(lead.assigned_at, "entra como atribuído, com a data").not.toBeNull();
   });
 });
+
+/**
+ * PC-096 — o funil abre com 15 cards por etapa, pela tela.
+ *
+ * Funil próprio, uma etapa com 20 negócios. O que a tela tem de dizer: 15 cards à
+ * vista e "20" no cabeçalho, o mais recente em cima, "ver mais" traz os outros 5, e
+ * a busca acha um negócio que não estava à vista. A chave é da ORGANIZAÇÃO e a
+ * suíte inteira compartilha uma: ela volta ao que era no fim, passe ou falhe.
+ */
+test.describe("o funil abre com 15 cards por etapa (PC-096)", () => {
+  test.describe.configure({ timeout: 180_000 });
+
+  const env = carregarEnvLocal();
+  const admin = createClient(env.NEXT_PUBLIC_SUPABASE_URL!, env.SUPABASE_SERVICE_ROLE_KEY!, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const SUFIXO = `${Date.now()}`.slice(-7);
+  const EVIDENCIA = path.join(process.cwd(), "evidence", "funil-15-por-etapa");
+  let settingsDeAntes: Record<string, unknown> = {};
+  let funilId = "";
+  let etapaId = "";
+
+  test.beforeAll(async () => {
+    const { data: org, error } = await admin.from("organizations").select("settings").eq("id", creds.org_id).single();
+    if (error) throw new Error(`settings: ${error.message}`);
+    settingsDeAntes = ((org as { settings: Record<string, unknown> | null }).settings ?? {}) as Record<string, unknown>;
+    const { data: funil, error: e1 } = await admin
+      .from("crm_pipelines")
+      .insert({ organization_id: creds.org_id, name: `Quinze E2E ${SUFIXO}`, slug: `quinze-e2e-${SUFIXO}` })
+      .select("id")
+      .single();
+    if (e1) throw new Error(`funil: ${e1.message}`);
+    funilId = (funil as { id: string }).id;
+    const { data: etapa, error: e2 } = await admin
+      .from("crm_stages")
+      .insert({ organization_id: creds.org_id, pipeline_id: funilId, name: "Entrada", slug: `entrada-${SUFIXO}`, position: 1000 })
+      .select("id")
+      .single();
+    if (e2) throw new Error(`etapa: ${e2.message}`);
+    etapaId = (etapa as { id: string }).id;
+    // Um por vez, do mais antigo para o mais novo: a chegada na etapa é carimbada
+    // pelo banco, e é ela que decide quem fica à vista.
+    for (let n = 1; n <= 20; n++) {
+      const { error: e3 } = await admin.from("crm_leads").insert({
+        organization_id: creds.org_id,
+        pipeline_id: funilId,
+        stage_id: etapaId,
+        title: `Quinze ${SUFIXO} n${String(n).padStart(2, "0")}`,
+        position_in_stage: n * 1000,
+        source: "manual",
+      });
+      if (e3) throw new Error(`lead ${n}: ${e3.message}`);
+    }
+    const { error: e4 } = await admin
+      .from("organizations")
+      .update({ settings: { ...settingsDeAntes, funil_por_etapa: { ligado: true } } })
+      .eq("id", creds.org_id);
+    if (e4) throw new Error(`chave: ${e4.message}`);
+  });
+
+  test.afterAll(async () => {
+    await admin.from("organizations").update({ settings: settingsDeAntes }).eq("id", creds.org_id);
+    await admin.from("crm_lead_activities").delete().eq("pipeline_id", funilId);
+    await admin.from("crm_leads").delete().eq("pipeline_id", funilId);
+    await admin.from("crm_stages").delete().eq("pipeline_id", funilId);
+    await admin.from("crm_pipelines").delete().eq("id", funilId);
+  });
+
+  test("15 à vista e o total certo; 'ver mais' traz o resto; a busca acha quem não estava à vista", async ({ page }) => {
+    await login(page, creds.users.manager!.email);
+    await page.goto(`/app/pipelines/${funilId}`);
+    const coluna = page.locator(`[data-etapa-do-quadro="${etapaId}"]`);
+    const cards = coluna.getByRole("group", { name: new RegExp(`^Lead: Quinze ${SUFIXO}`) });
+
+    await expect(cards).toHaveCount(15, { timeout: 60_000 });
+    // O último a chegar está em cima, embora tenha entrado no FIM da etapa.
+    await expect(cards.first()).toHaveAccessibleName(`Lead: Quinze ${SUFIXO} n20`);
+    await expect(coluna.locator("[data-cabecalho-da-etapa]").getByText("20", { exact: true })).toBeVisible();
+    fs.mkdirSync(EVIDENCIA, { recursive: true });
+    await page.screenshot({ path: path.join(EVIDENCIA, "01-abriu-com-15.png"), fullPage: true });
+
+    await coluna.getByTestId("ver-mais-da-etapa").click();
+    await expect(cards).toHaveCount(20);
+    await expect(coluna.getByTestId("ver-mais-da-etapa")).toHaveCount(0);
+
+    // De volta aos 15, a busca pelo mais antigo procura no funil inteiro.
+    await page.goto(`/app/pipelines/${funilId}?q=${encodeURIComponent(`Quinze ${SUFIXO} n01`)}`);
+    await expect(cards).toHaveCount(1, { timeout: 60_000 });
+    await expect(cards.first()).toHaveAccessibleName(`Lead: Quinze ${SUFIXO} n01`);
+    await page.screenshot({ path: path.join(EVIDENCIA, "02-busca-no-funil-inteiro.png"), fullPage: true });
+  });
+});

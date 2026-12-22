@@ -4,7 +4,8 @@ import { useRef, useState, type CSSProperties } from "react";
 import { useT } from "@/hooks/i18n/useT";
 import { cn } from "@/lib/utils";
 import type { Lead } from "@/lib/types/leads";
-import type { Stage } from "@/lib/kanban/types";
+import { CARDS_POR_ETAPA } from "@/lib/kanban/funil-por-etapa";
+import type { ResumoDaEtapa, Stage } from "@/lib/kanban/types";
 import { buildCardInput } from "@/lib/kanban/card-state";
 import { intervaloDaColuna } from "@/lib/kanban/selecao";
 import { formatSomaPorMoeda, formatValorDoNegocio, MOEDA_PADRAO, somaPorMoeda } from "@/lib/money";
@@ -48,6 +49,22 @@ interface StageColumnProps {
   onMover?: (leadId: string, stageId: string) => void;
   /** `rotuloDoInteresse(vocabulary)` do funil, para o porquê da nota no card. */
   rotuloDoInteresse?: string | null;
+  /**
+   * PC-096: a coluna em recorte — `leads` são só os cards à vista. Ausente = a
+   * coluna de sempre, que mostra e conta tudo o que recebe.
+   */
+  recorte?: RecorteDaColuna;
+}
+
+export interface RecorteDaColuna {
+  /** Os números da etapa inteira, do banco. `null` = contar `contados` (filtro ligado). */
+  resumo: ResumoDaEtapa | null;
+  /** Os cards desta etapa que a tela tem, à vista ou não. */
+  contados: Lead[];
+  limite: number;
+  onVerMais: () => void;
+  /** Uma leitura do servidor está no ar. */
+  buscando: boolean;
 }
 
 export function StageColumn({
@@ -67,6 +84,7 @@ export function StageColumn({
   etapas,
   onMover,
   rotuloDoInteresse,
+  recorte,
 }: StageColumnProps) {
   const t = useT();
   // O TOTAL É POR MOEDA (#1531). Antes ele somava todos os `value_cents` e
@@ -80,7 +98,14 @@ export function StageColumn({
   // `currency` NULL conta como `MOEDA_PADRAO`, porque é o que o card mostra
   // (`KanbanCard`): o total não pode discordar do card que está logo abaixo.
   const moedaDoLead = (l: Lead) => l.currency ?? MOEDA_PADRAO;
-  const totais = somaPorMoeda(leads, (l) => l.value_cents, moedaDoLead);
+  // PC-096: em recorte, o cabeçalho fala da ETAPA e não dos cards à vista. Os
+  // números vêm prontos do banco; com filtro ligado, do que o filtro achou.
+  const resumo = recorte?.resumo ?? null;
+  const contados = recorte?.contados ?? leads;
+  const total = resumo?.total ?? contados.length;
+  const totais = resumo
+    ? new Map(resumo.moedas.map((m) => [m.moeda, m.soma]))
+    : somaPorMoeda(contados, (l) => l.value_cents, moedaDoLead);
   // A ordem: primeiro a moeda com MAIS NEGÓCIOS COM VALOR na coluna (empate em
   // ordem alfabética), depois as demais em ordem alfabética. Conta negócios, não
   // soma valores — "mais valor" compararia centavos de moedas diferentes, o
@@ -95,7 +120,9 @@ export function StageColumn({
   // em `ActiveOrg`, e daí page → `PipelinePageClient` → `KanbanBoard` → uma prop
   // aqui que substitui `primeira`.
   const primeira = [
-    ...somaPorMoeda(leads, (l) => (l.value_cents == null ? null : 1), moedaDoLead),
+    ...(resumo
+      ? new Map(resumo.moedas.map((m) => [m.moeda, m.com_valor]))
+      : somaPorMoeda(contados, (l) => (l.value_cents == null ? null : 1), moedaDoLead)),
   ].sort(([ma, na], [mb, nb]) => nb - na || ma.localeCompare(mb))[0]?.[0];
   // A faixa aparece quando alguma moeda soma mais de zero — o `total > 0` de
   // antes, por moeda. Coluna sem valor nenhum não mostra "R$ 0,00".
@@ -113,8 +140,10 @@ export function StageColumn({
   const ponderados =
     probDaColuna === null
       ? null
-      : somaPorMoeda(
-          leads,
+      : resumo
+        ? new Map(resumo.moedas.map((m) => [m.moeda, m.ponderado ?? 0]))
+        : somaPorMoeda(
+          contados,
           (l) => (l.value_cents == null ? null : Math.round((l.value_cents * probDaColuna) / 100)),
           moedaDoLead,
         );
@@ -122,6 +151,8 @@ export function StageColumn({
   const idsVisiveis = leads.map((l) => l.id);
   const selecionadosAqui = idsVisiveis.filter((id) => selectedLeadIds?.has(id)).length;
   const todosSelecionados = idsVisiveis.length > 0 && selecionadosAqui === idsVisiveis.length;
+  const escondidos = Math.max(0, total - leads.length);
+  const buscandoMais = recorte?.buscando === true && leads.length < Math.min(recorte.limite, total);
 
   // A âncora do shift+clique. `useRef` e não `useState` de propósito: mudar a
   // âncora não muda nada na tela, e um `setState` aqui remontaria a coluna
@@ -195,7 +226,10 @@ export function StageColumn({
               aria-label={
                 todosSelecionados
                   ? `${t("Desmarcar todos em")} ${stage.name}`
-                  : `${t("Selecionar todos em")} ${stage.name}`
+                  : escondidos > 0
+                    ? // "Todos" seria mentira: a caixa marca só o que está à vista.
+                      `${t("Selecionar os cards à vista em")} ${stage.name}`
+                    : `${t("Selecionar todos em")} ${stage.name}`
               }
               className={cn(
                 "h-4 w-4 shrink-0 cursor-pointer accent-accent transition-opacity",
@@ -229,7 +263,7 @@ export function StageColumn({
               <h2 className="flex-1 truncate text-sm font-semibold text-text">{stage.name}</h2>
             )}
             <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-text-muted tabular-nums">
-              {selecionadosAqui > 0 ? `${selecionadosAqui}/${leads.length}` : leads.length}
+              {selecionadosAqui > 0 ? `${selecionadosAqui}/${total}` : total}
             </span>
           </div>
 
@@ -281,7 +315,7 @@ export function StageColumn({
               />
             ))}
             {provided.placeholder}
-            {leads.length === 0 && !snapshot.isDraggingOver && (
+            {total === 0 && !snapshot.isDraggingOver && (
               <div className="flex h-20 items-center justify-center text-[11px] text-text-muted">
                 {t("vazio")}
               </div>
@@ -289,6 +323,21 @@ export function StageColumn({
           </div>
         )}
       </Droppable>
+      {/* Fora do Droppable: o botão não é card, e dentro dele viraria alvo de solta. */}
+      {recorte && escondidos > 0 && (
+        <button
+          type="button"
+          data-testid="ver-mais-da-etapa"
+          disabled={buscandoMais}
+          onClick={recorte.onVerMais}
+          aria-label={`${t("Ver mais cards em")} ${stage.name}`}
+          className="mx-2 mb-2 rounded-md border border-border bg-surface px-3 py-2 text-xs font-medium text-text-muted transition-colors hover:text-text disabled:cursor-default"
+        >
+          {buscandoMais
+            ? t("Buscando…")
+            : `${t("Ver mais")} ${Math.min(CARDS_POR_ETAPA, escondidos)} · ${t("faltam")} ${escondidos}`}
+        </button>
+      )}
     </div>
   );
 }

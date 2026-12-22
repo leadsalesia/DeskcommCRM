@@ -18491,6 +18491,20 @@ export const DICIONARIO: Traducoes = {
   "Grava na ElevenLabs, uma vez só, as frases que a IA manda também como nota de voz. Cada gravação desconta da franquia de tokens; mandar a fala gravada não custa nada.": { es: "Graba en ElevenLabs, una sola vez, las frases que la IA también envía como nota de voz. Cada grabación descuenta de la franquicia de tokens; enviar la frase grabada no cuesta nada." },
   "A frase não é gravada: a IA segue mandando só o texto, sem a nota de voz.": { es: "La frase no se graba: la IA sigue enviando solo el texto, sin la nota de voz." },
   "Quem grava é a conta da ElevenLabs da própria organização, com a voz escolhida em Configurações › Atendimento. Não há modelo de conversa a escolher aqui, e a chamada só acontece quando alguém grava uma frase na tela.": { es: "Quien graba es la cuenta de ElevenLabs de la propia organización, con la voz elegida en Configuración › Atención. No hay modelo de conversación que elegir aquí, y la llamada solo ocurre cuando alguien graba una frase en la pantalla." },
+  // PC-096: o funil abre com 15 cards por etapa.
+  "Abertura do funil salva.": { es: "Apertura del embudo guardada." },
+  "Abrir o funil com 15 cards por etapa": { es: "Abrir el embudo con 15 tarjetas por etapa" },
+  "Ligada, cada etapa do funil abre com os 15 cards mais recentes e um botão para ver mais, e o funil abre mais rápido. Fica em cima quem chegou na etapa ou respondeu por último, então a ordem dentro da etapa passa a ser automática. O total da etapa continua contando todos, e a busca e os filtros procuram no funil inteiro. Desligada, todos os cards aparecem, como antes.": { es: "Activada, cada etapa del embudo se abre con las 15 tarjetas más recientes y un botón para ver más, y el embudo se abre más rápido. Queda arriba quien llegó a la etapa o respondió por último, así que el orden dentro de la etapa pasa a ser automático. El total de la etapa sigue contando todas, y la búsqueda y los filtros buscan en todo el embudo. Desactivada, aparecen todas las tarjetas, como antes." },
+  "Salvar abertura do funil": { es: "Guardar apertura del embudo" },
+  "Cada etapa do funil abre com os 15 cards mais recentes e um botão para ver mais. O total continua contando todos, e a busca procura no funil inteiro.": { es: "Cada etapa del embudo se abre con las 15 tarjetas más recientes y un botón para ver más. El total sigue contando todas, y la búsqueda busca en todo el embudo." },
+  "A ordem da etapa é automática: quem chegou ou respondeu por último fica em cima.": { es: "El orden de la etapa es automático: quien llegó o respondió por último queda arriba." },
+  "Selecionar os cards à vista em": { es: "Seleccionar las tarjetas a la vista en" },
+  "Ver mais cards em": { es: "Ver más tarjetas en" },
+  "fora da vista": { es: "fuera de la vista" },
+  "Ver mais": { es: "Ver más" },
+  "faltam": { es: "faltan" },
+  "Buscando no funil inteiro…": { es: "Buscando en todo el embudo…" },
+  "Buscando todos os cards do funil…": { es: "Buscando todas las tarjetas del embudo…" },
 };
 
 /**

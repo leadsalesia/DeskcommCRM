@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
+import { configFunilPorEtapa } from "@/lib/kanban/funil-por-etapa";
 import { createClient } from "@/lib/supabase/server";
 import { PipelinePageClient } from "./_client";
 
@@ -29,18 +30,24 @@ export default async function PipelinePage({
   // A lista que alimenta o seletor de troca rápida: os mesmos vivos da tela de
   // Funis (`app/app/kanban/page.tsx`), só `id` + `name`. Arquivado não entra —
   // trocar para um funil que não recebe negócio seria destino que não existe.
-  const { data: funis } = await supabase
-    .from("crm_pipelines")
-    .select("id, name")
-    .eq("organization_id", activeOrg.orgId)
-    .eq("is_archived", false)
-    .order("position");
+  // PC-096: a chave "poucos cards por etapa" vem junto. A leitura que falhou cai
+  // no quadro de sempre — a chave é conforto, e não pode impedir o funil de abrir.
+  const [{ data: funis }, { data: org }] = await Promise.all([
+    supabase
+      .from("crm_pipelines")
+      .select("id, name")
+      .eq("organization_id", activeOrg.orgId)
+      .eq("is_archived", false)
+      .order("position"),
+    supabase.from("organizations").select("settings").eq("id", activeOrg.orgId).maybeSingle(),
+  ]);
   return (
     <PipelinePageClient
       pipelineId={id}
       initialName={pipeline.name}
       role={activeOrg.role}
       funis={funis ?? []}
+      poucosPorEtapa={configFunilPorEtapa(org?.settings).ligado}
     />
   );
 }

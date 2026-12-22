@@ -21,6 +21,8 @@ interface Props {
   leads: Lead[];
   /** `rotuloDoInteresse(vocabulary)` do funil — Benefício, Procedimento, Serviço; null = "Interesse". */
   rotuloDoInteresse?: string | null;
+  /** PC-096: os interesses do funil INTEIRO, quando `leads` só traz os cards à vista. */
+  interessesDoFunil?: string[];
 }
 
 type Chave = "nivel" | "temperatura" | "servico" | "situacao";
@@ -36,15 +38,15 @@ type Chave = "nivel" | "temperatura" | "servico" | "situacao";
  * são as que ESTÃO no quadro (como as etiquetas): oferecer um tipo que nenhum
  * card tem seria um filtro que nunca acha nada.
  */
-export function FiltrosDaQualidade({ filters, onChange, leads, rotuloDoInteresse }: Props) {
+export function FiltrosDaQualidade({ filters, onChange, leads, rotuloDoInteresse, interessesDoFunil }: Props) {
   const t = useT();
   const interesse = rotuloDoInteresse ?? t("Interesse");
 
   const interesses = useMemo(() => {
-    const set = new Set<string>();
+    const set = new Set<string>(interessesDoFunil ?? []);
     for (const l of leads) if (l.qualidade?.interesse) set.add(l.qualidade.interesse);
     return [...set].sort((a, b) => a.localeCompare(b, "pt-BR"));
-  }, [leads]);
+  }, [leads, interessesDoFunil]);
 
   const rotuloDoNivel = (n: Nivel) =>
     `${n} · ${n === "A" ? t("Fechar agora") : n === "B" ? t("Empurrar") : n === "C" ? t("Reaquecer") : t("Nutrir no automático")}`;

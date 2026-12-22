@@ -25,13 +25,14 @@ import {
 } from "@/lib/leads/next-action";
 import type { LeadCandidate } from "@/lib/leads/active-lead";
 import { anexarDadosDoContato, type LinhaDoContatoNoQuadro } from "@/lib/kanban/dados-do-contato";
+import { lerPedido, TODOS_OS_CARDS, type RecortePedido } from "@/lib/kanban/funil-por-etapa";
 import { anexarTarefasAosNegocios, type LinhaDaTarefaNoQuadro } from "@/lib/kanban/tarefas-no-quadro";
 import { buscaEmLotes } from "@/lib/supabase/em-lotes";
 import { calcularQualidade, sinaisDaLinha, type LinhaDaQualidade } from "@/lib/dados/qualidade";
 import { logger } from "@/lib/logger";
 import { createClient } from "@/lib/supabase/server";
 import { idsDeContatosPessoais } from "@/app/api/v1/conversations/_handler";
-import type { BoardData, Pipeline, Stage } from "@/lib/kanban/types";
+import type { BoardData, Pipeline, RecorteDoQuadro, Stage } from "@/lib/kanban/types";
 import type { Lead } from "@/lib/types/leads";
 
 export const dynamic = "force-dynamic";
@@ -498,8 +499,8 @@ async function withQualidade(
   pipelineId: string,
   leads: Lead[],
   agora: Date,
-): Promise<Lead[]> {
-  if (leads.length === 0) return leads;
+): Promise<{ leads: Lead[]; interesses: string[] }> {
+  if (leads.length === 0) return { leads, interesses: [] };
   let resposta: { data: unknown; error: { code?: string; message: string } | null };
   try {
     resposta = await supabase.rpc("fn_dados_qualidade_do_lead", {
@@ -512,13 +513,18 @@ async function withQualidade(
   const { data, error } = resposta;
   if (error) {
     logger.warn("quadro sem a nota de qualidade", { pipelineId, code: error.code, message: error.message });
-    return leads;
+    return { leads, interesses: [] };
   }
   const porLead = new Map<string, LinhaDaQualidade & { no_universo?: boolean | null }>();
+  // Os interesses do funil INTEIRO, e não só dos cards que vieram: é a lista do
+  // filtro "Interesse", que no recorte por etapa (PC-096) não pode encolher.
+  const interesses = new Set<string>();
   for (const linha of (data ?? []) as Array<LinhaDaQualidade & { no_universo?: boolean | null }>) {
     porLead.set(linha.lead_id, linha);
+    const interesse = linha.interesse?.trim();
+    if (interesse && linha.status !== "archived") interesses.add(interesse);
   }
-  return leads.map((lead) => {
+  const comNota = leads.map((lead) => {
     const linha = porLead.get(lead.id);
     return linha
       ? {
@@ -528,9 +534,48 @@ async function withQualidade(
         }
       : lead;
   });
+  return { leads: comNota, interesses: [...interesses].sort() };
 }
 
-export async function GET(_req: NextRequest, ctx: RouteCtx): Promise<Response> {
+/**
+ * PC-096: os cards mais recentes de cada etapa e os totais da etapa INTEIRA, numa
+ * ida ao banco (`fn_funil_abertura`, migration 9062). Pedido do funil inteiro usa
+ * a mesma função com o limite aberto — é o que mantém a ordem igual nos dois
+ * modos, e não corta em 1.000 cards como a leitura direta da tabela.
+ *
+ * `null` = a função não reconheceu quem chama como membro (acesso de plataforma
+ * sem vínculo, por exemplo): o quadro cai na leitura de sempre, que a RLS decide.
+ */
+interface Abertura extends Omit<RecorteDoQuadro, "completo" | "interesses"> {
+  cards: Lead[];
+}
+
+async function lerAbertura(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  pipelineId: string,
+  pedido: RecortePedido,
+): Promise<{ abertura: Abertura | null; error: string | null }> {
+  const { data, error } = await supabase.rpc("fn_funil_abertura", {
+    p_pipeline: pipelineId,
+    p_por_etapa: pedido.inteiro ? TODOS_OS_CARDS : pedido.porEtapa,
+    p_mais: pedido.inteiro ? {} : pedido.mais,
+    p_incluir: pedido.incluir,
+  });
+  if (error) return { abertura: null, error: error.message };
+  return { abertura: (data as unknown as Abertura | null) ?? null, error: null };
+}
+
+/** O quadro de sempre: todos os cards do funil, na ordem de `position_in_stage`. */
+function lerTodosOsCards(supabase: Awaited<ReturnType<typeof createClient>>, pipelineId: string) {
+  return supabase
+    .from("crm_leads")
+    .select("*")
+    .eq("pipeline_id", pipelineId)
+    .neq("status", "archived")
+    .order("position_in_stage");
+}
+
+export async function GET(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   const requestId = randomUUID();
   const { id: pipelineId } = await ctx.params;
 
@@ -545,10 +590,15 @@ export async function GET(_req: NextRequest, ctx: RouteCtx): Promise<Response> {
   const authUser = await loadAuthUser();
   const t = (texto: string) => traduzir(texto, authUser?.idioma ?? "pt-BR");
 
+  // `null` = a chave "poucos cards por etapa" está desligada (quem decide é a
+  // página, que lê a organização): o quadro é o de sempre.
+  const pedido = lerPedido(req.nextUrl.searchParams);
+
   const [
     { data: pipeline, error: pipelineErr },
     { data: stages, error: stagesErr },
-    { data: leads, error: leadsErr },
+    { abertura, error: aberturaErr },
+    leadsDaPrimeiraIda,
   ] = await Promise.all([
     supabase.from("crm_pipelines").select("*").eq("id", pipelineId).maybeSingle(),
     supabase
@@ -557,13 +607,15 @@ export async function GET(_req: NextRequest, ctx: RouteCtx): Promise<Response> {
       .eq("pipeline_id", pipelineId)
       .eq("is_archived", false)
       .order("position"),
-    supabase
-      .from("crm_leads")
-      .select("*")
-      .eq("pipeline_id", pipelineId)
-      .neq("status", "archived")
-      .order("position_in_stage"),
+    pedido
+      ? lerAbertura(supabase, pipelineId, pedido)
+      : Promise.resolve({ abertura: null, error: null }),
+    pedido ? null : lerTodosOsCards(supabase, pipelineId),
   ]);
+  if (aberturaErr) return fail("internal_error", aberturaErr, 500, { requestId });
+  const { data: leads, error: leadsErr } = abertura
+    ? { data: abertura.cards, error: null }
+    : (leadsDaPrimeiraIda ?? (await lerTodosOsCards(supabase, pipelineId)));
 
   if (pipelineErr) return fail("internal_error", pipelineErr.message, 500, { requestId });
   if (stagesErr) return fail("internal_error", stagesErr.message, 500, { requestId });
@@ -574,10 +626,11 @@ export async function GET(_req: NextRequest, ctx: RouteCtx): Promise<Response> {
   // 8, decisão 2 — critério 4): o card não é listado e volta ao desmarcar, com
   // o histórico intacto. Filtro em memória sobre a lista já lida: o board não
   // pagina, então nada se perde por filtrar depois de ler. NUNCA `delete`.
-  const pessoais = await idsDeContatosPessoais(
-    supabase,
-    (pipeline as Pipeline).organization_id,
-  );
+  // No recorte por etapa (PC-096) quem deixa o contato pessoal de fora é o banco:
+  // filtrar aqui deixaria a etapa com menos cards do que o total dela promete.
+  const pessoais = abertura
+    ? []
+    : await idsDeContatosPessoais(supabase, (pipeline as Pipeline).organization_id);
   const leadsVisiveis =
     pessoais.length > 0
       ? ((leads ?? []) as Lead[]).filter(
@@ -645,7 +698,7 @@ export async function GET(_req: NextRequest, ctx: RouteCtx): Promise<Response> {
   const leadsComConversa = await withConversas(
     supabase,
     (pipeline as Pipeline).organization_id,
-    leadsComQualidade,
+    leadsComQualidade.leads,
   );
   if (leadsComConversa.error) {
     return fail("internal_error", leadsComConversa.error, 500, { requestId });
@@ -664,6 +717,17 @@ export async function GET(_req: NextRequest, ctx: RouteCtx): Promise<Response> {
     pipeline: pipeline as Pipeline,
     stages: (stages ?? []) as Stage[],
     leads: leadsComMarcadores.leads,
+    ...(abertura
+      ? {
+          recorte: {
+            completo: pedido?.inteiro === true,
+            etapas: abertura.etapas,
+            tags_do_negocio: abertura.tags_do_negocio,
+            marcadores: abertura.marcadores,
+            interesses: leadsComQualidade.interesses,
+          },
+        }
+      : {}),
   };
 
   return ok(board, { requestId });
