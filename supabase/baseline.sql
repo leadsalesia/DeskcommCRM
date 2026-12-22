@@ -59430,6 +59430,10 @@ comment on table public.leitor_rodadas is
   'PM-027 §3 (migration 9022): as rodadas do Leitor da conversa — a diária das 06:00 no fuso da organização (uma por dia), as do "Atualizar agora" e, desde a 9033 (PC-036), a do Claude (uma por dia, aberta e fechada pela porta Ficha da agência). O retrato das 06:00 espera a diária terminar. Sem texto de conversa. Leitura: membro da organização; escrita só pelo service_role.';
 
 -- ─── a porta Ficha nas chaves da agência ───────────────────────────────────
+-- Trava C1 (migration 9060): a chave da agência (escopo agencia:*) só pode
+-- nascer pelo servidor da instalação, nunca por um usuário logado — mesmo que
+-- ele seja platform admin full. auth.uid() é nulo só no caminho do service_role
+-- (bootstrap/servidor); qualquer sessão autenticada que tente criar a chave bate aqui.
 create or replace function public.fn_api_tokens_guarda_da_agencia()
 returns trigger
 language plpgsql
@@ -59446,6 +59450,11 @@ begin
       case when jsonb_typeof(new.scopes) = 'array' then new.scopes else '[]'::jsonb end
     ) s
    where s like 'agencia:%';
+
+  if tg_op = 'INSERT' and cardinality(v_novo_agencia) > 0 and auth.uid() is not null then
+    raise exception 'chave da agência só pode ser criada pelo servidor da instalação'
+      using errcode = '42501';
+  end if;
 
   if tg_op = 'UPDATE' then
     select coalesce(array_agg(s), '{}') into v_velho_agencia
@@ -64849,3 +64858,10 @@ create index if not exists abordagem_grupo_config_canal_proprio
 
 
 notify pgrst, 'reload schema';
+
+-- ---- trava de segurança A2: escrita de código de recuperação só pelo servidor (migration 9060) ----
+-- Tira de 'authenticated' a escrita direta em user_recovery_codes: a app grava
+-- os códigos pelo service_role (admin client). Sem isto, um usuário logado
+-- plantava o próprio código de recuperação só com a senha. Leitura do próprio
+-- código segue permitida pela policy recovery_codes_self já existente + grant de SELECT.
+revoke insert, update, delete, truncate on public.user_recovery_codes from authenticated;

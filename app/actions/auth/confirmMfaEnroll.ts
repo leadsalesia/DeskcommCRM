@@ -11,7 +11,11 @@ import { generateRecoveryCodes, hashRecoveryCode } from "@/lib/auth/recovery-cod
 
 export type ConfirmMfaEnrollResult =
   | { ok: true; recovery_codes: string[] }
-  | { ok: false; error: "invalid_code" | "challenge_failed" | "verify_failed"; message?: string };
+  | {
+      ok: false;
+      error: "invalid_code" | "challenge_failed" | "verify_failed" | "recovery_store_failed";
+      message?: string;
+    };
 
 /**
  * Confirms a TOTP enrollment by issuing a challenge + verifying the code, then
@@ -63,17 +67,19 @@ export async function confirmMfaEnroll(
     code_hash: hashRecoveryCode(c),
   }));
 
-  // Try user-scoped first (RLS policy `recovery_codes_self` permits insert
-  // where user_id = auth.uid()). Fall back to admin if RLS rejects (e.g. AAL
-  // policy mismatch).
-  let { error: insertErr } = await supabase.from("user_recovery_codes").insert(rows);
-  if (insertErr && isServiceRoleConfigured()) {
-    const admin = createAdminClient();
-    const r = await admin.from("user_recovery_codes").insert(rows);
-    insertErr = r.error;
+  // Recovery codes are written ONLY by the server (service role): migration 9060
+  // (achado A2) makes `user_recovery_codes` read-only to the session, so a
+  // user-scoped insert is denied by design. If the service role is missing we do
+  // NOT return codes we failed to persist — that would lock the user out later.
+  if (!isServiceRoleConfigured()) {
+    console.error("[confirmMfaEnroll] service role não configurada — códigos de recuperação não gravados");
+    return { ok: false, error: "recovery_store_failed", message: "service_role_indisponivel" };
   }
+  const admin = createAdminClient();
+  const { error: insertErr } = await admin.from("user_recovery_codes").insert(rows);
   if (insertErr) {
     console.error("[confirmMfaEnroll] failed to insert recovery codes:", insertErr.message);
+    return { ok: false, error: "recovery_store_failed", message: insertErr.message };
   }
 
   await audit({
