@@ -5,6 +5,7 @@ import { ehEcoLocal } from "@/lib/kanban/local-echo";
 import { useRealtimeChannel } from "@/hooks/realtime/useRealtimeChannel";
 import { useRefetchDeSeguranca } from "@/hooks/realtime/useRefetchDeSeguranca";
 import { apiClient } from "@/lib/api/client";
+import { CARDS_POR_ETAPA, paramsDoPedido, type PedidoDoQuadro } from "@/lib/kanban/funil-por-etapa";
 import type { BoardData } from "@/lib/kanban/types";
 
 /**
@@ -15,9 +16,9 @@ import type { BoardData } from "@/lib/kanban/types";
  * and PostgREST returns PGRST116. Routing through /api/v1/pipelines/[id]/board
  * uses the server-side cookie reader, identical to every other authed query.
  */
-async function fetchBoard(pipelineId: string): Promise<BoardData> {
+async function fetchBoard(pipelineId: string, pedido: PedidoDoQuadro | null): Promise<BoardData> {
   const res = await apiClient.get<{ data: BoardData }>(
-    `/api/v1/pipelines/${pipelineId}/board`,
+    `/api/v1/pipelines/${pipelineId}/board${paramsDoPedido(pedido)}`,
   );
   // apiClient unwraps { data, meta } envelope already in some helpers;
   // ours returns the parsed JSON literally. Handle both shapes safely.
@@ -60,9 +61,30 @@ export function chaveDoQuadro(pipelineId: string | null) {
   return ["board", pipelineId] as const;
 }
 
-export function useBoard(pipelineId: string | null) {
+/** O "ver mais" de alguma etapa pede card que ainda não veio? */
+function faltaCard(board: BoardData | undefined, pedido: PedidoDoQuadro): boolean {
+  if (!board?.recorte || board.recorte.completo) return false;
+  return Object.entries(pedido.limites).some(([etapa, limite]) => {
+    if (limite <= CARDS_POR_ETAPA) return false;
+    const total = board.recorte?.etapas[etapa]?.total ?? 0;
+    const naTela = board.leads.filter((l) => l.stage_id === etapa).length;
+    return naTela < Math.min(limite, total);
+  });
+}
+
+/**
+ * `pedido` (PC-096) é o recorte por etapa: `null` = o quadro de sempre.
+ *
+ * A CHAVE DE CACHE CONTINUA UMA SÓ, com ou sem recorte. O arrasto, a edição e a
+ * janela de perder escrevem e leem `chaveDoQuadro(pipelineId)`; uma chave por
+ * recorte faria cada um deles mexer num quadro que não é o da tela. O que muda é
+ * o que a releitura PEDE — e ela lê o pedido de uma ref, porque quem dispara a
+ * releitura (Realtime, mutações, a rede de segurança) não conhece o pedido.
+ */
+export function useBoard(pipelineId: string | null, pedido: PedidoDoQuadro | null = null) {
   const qc = useQueryClient();
   const queryKey = chaveDoQuadro(pipelineId);
+  const pedidoRef = useRef(pedido);
 
   /**
    * Cards que acabaram de mudar POR EVENTO REMOTO — o pulso da Wave 3.
@@ -77,9 +99,27 @@ export function useBoard(pipelineId: string | null) {
 
   const query = useQuery({
     queryKey,
-    queryFn: () => fetchBoard(pipelineId as string),
+    queryFn: () => fetchBoard(pipelineId as string, pedidoRef.current),
     enabled: !!pipelineId,
   });
+
+  useEffect(() => {
+    pedidoRef.current = pedido;
+    if (!pipelineId || !pedido) return;
+    const chave = chaveDoQuadro(pipelineId);
+    if (faltaCard(qc.getQueryData<BoardData>(chave), pedido)) {
+      void qc.invalidateQueries({ queryKey: chave });
+    }
+  }, [qc, pipelineId, pedido]);
+
+  // Olha para o DADO, e não só para o pedido: o filtro pode ser ligado com a
+  // primeira leitura ainda no ar, e ela volta com o recorte pequeno. Um booleano
+  // na lista de dependências (e não o quadro) é o que impede releitura em laço.
+  const faltaOInteiro = pedido?.inteiro === true && query.data?.recorte?.completo === false;
+  useEffect(() => {
+    if (!pipelineId || !faltaOInteiro) return;
+    void qc.invalidateQueries({ queryKey: chaveDoQuadro(pipelineId) });
+  }, [qc, pipelineId, faltaOInteiro]);
 
   const onChange = useCallback(
     (payload: unknown) => {

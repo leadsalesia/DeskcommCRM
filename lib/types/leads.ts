@@ -44,6 +44,12 @@ export interface Lead {
   status: LeadStatus;
   lost_reason: string | null;
   position_in_stage: number;
+  /**
+   * Derivado (não é coluna): quando o card chegou na etapa ou o cliente respondeu
+   * por último, o que for mais novo. Só vem com a chave "poucos cards por etapa"
+   * ligada (PC-096) — é a ordem da coluna nesse modo.
+   */
+  recente_em?: string;
   value_cents: number | null;
   currency: string | null;
   owner_user_id: string | null;

@@ -37,6 +37,7 @@ import { lerConfigDoJev } from "@/lib/ai/decisao/config";
 import { capacidadesLigadas, type CapacidadeDaOrganizacao } from "@/lib/organizacao/capacidades";
 import { conversaFicaComQuemAtendeu } from "@/lib/schemas/routing";
 import { configAssinatura } from "@/lib/messaging/assinatura";
+import { configFunilPorEtapa } from "@/lib/kanban/funil-por-etapa";
 import { configClienteQueVolta } from "@/lib/leads/cliente-que-volta-config";
 import { configAjustePelaConversa } from "@/lib/ai/ajustes-pela-conversa/config";
 import { configPadroesNoModeloMenor } from "@/lib/ai/padroes-de-resposta/config";
@@ -414,6 +415,16 @@ const DA_EMPRESA: RecursoOpcional[] = [
     quemDecide: "manager",
     href: "/app/settings/atendimento",
     ler: peloSettings((s) => configClienteQueVolta(s).ligado),
+  },
+  {
+    id: "funil_por_etapa",
+    nome: "Abrir o funil com 15 cards por etapa",
+    oQueFaz: "Cada etapa do funil abre com os 15 cards mais recentes e um botão para ver mais. O total continua contando todos, e a busca procura no funil inteiro.",
+    nivel: "organizacao",
+    padrao: "desligado",
+    quemDecide: "manager",
+    href: "/app/settings/atendimento",
+    ler: peloSettings((s) => configFunilPorEtapa(s).ligado),
   },
   {
     id: "ajuste_pela_conversa",

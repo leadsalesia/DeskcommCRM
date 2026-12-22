@@ -41,6 +41,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Plus } from "@/lib/ui/icons";
+import { CARDS_POR_ETAPA, type PedidoDoQuadro } from "@/lib/kanban/funil-por-etapa";
 import type { LeadFilters } from "@/lib/kanban/filters";
 import { useEsperandoAEquipe } from "@/hooks/dados/useEsperandoAEquipe";
 import { applyFilters, filtersFromParams, filtersToParams, filtroLigado } from "@/lib/kanban/filters";
@@ -53,6 +54,7 @@ export function PipelinePageClient({
   initialName,
   role,
   funis,
+  poucosPorEtapa = false,
 }: {
   pipelineId: string;
   initialName: string;
@@ -63,10 +65,11 @@ export function PipelinePageClient({
    * cabeçalho; sem ele o quadro não sabe que existem outros funis.
    */
   funis: Array<{ id: string; name: string }>;
+  /** PC-096: a chave da organização — cada etapa abre com 15 cards e um "ver mais". */
+  poucosPorEtapa?: boolean;
 }) {
   const t = useT();
   const user = useUser();
-  const { data, isLoading, error, pulses, realtimeStatus, seguranca } = useBoard(pipelineId);
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -89,6 +92,33 @@ export function PipelinePageClient({
    * e o quadro de volta no mesmo lugar onde ficou é o que se espera ao voltar.
    */
   const [visao, setVisao] = useState<"quadro" | "calendario">("quadro");
+
+  /**
+   * PC-096: o que a tela pede ao servidor com poucos cards por etapa.
+   *
+   * O funil INTEIRO só quando a pergunta é sobre ele: filtro ou busca, calendário,
+   * exportação e "Novo lead" (que avisa se o contato já tem card aberto). O card
+   * do pop-up e o do link direto vão em `incluir`: sem isso, um card que saísse
+   * dos 15 enquanto a pessoa escreve nele fecharia o pop-up na cara dela.
+   */
+  const leadDoLink = searchParams.get("lead");
+  const [limites, setLimites] = useState<Record<string, number>>({});
+  const [exportando, setExportando] = useState(false);
+  const [cardAberto, setCardAberto] = useState<string | null>(leadDoLink);
+  const inteiro = comFiltro || visao === "calendario" || newOpen || exportando;
+  const pedido = useMemo<PedidoDoQuadro | null>(
+    () =>
+      poucosPorEtapa
+        ? { inteiro, limites, incluir: [...new Set([cardAberto, leadDoLink].filter((id): id is string => !!id))] }
+        : null,
+    [poucosPorEtapa, inteiro, limites, cardAberto, leadDoLink],
+  );
+  const { data, isLoading, isFetching, error, pulses, realtimeStatus, seguranca } = useBoard(pipelineId, pedido);
+  const verMais = useCallback((etapaId: string) => {
+    setLimites((atual) => ({ ...atual, [etapaId]: (atual[etapaId] ?? CARDS_POR_ETAPA) + CARDS_POR_ETAPA }));
+  }, []);
+  // O pedido é do funil inteiro e o que está na tela ainda são só os 15 de cada etapa.
+  const buscandoOInteiro = inteiro && data?.recorte?.completo === false;
 
   /**
    * Motivo e categoria da perda (#1537): a categoria NÃO vem no lead — ela é
@@ -115,8 +145,9 @@ export function PipelinePageClient({
   // da busca (o debounce do FilterBar mexe na query string) e a cada mudança de
   // seleção de card.
   const tagsDoQuadro = useMemo(
-    () => [...new Set((data?.leads ?? []).flatMap((l) => l.tags))].sort(),
-    [data?.leads],
+    () =>
+      [...new Set([...(data?.recorte?.tags_do_negocio ?? []), ...(data?.leads ?? []).flatMap((l) => l.tags)])].sort(),
+    [data?.leads, data?.recorte?.tags_do_negocio],
   );
   const nomeAtual = data?.pipeline.name ?? initialName;
   // A aba "Funil" (nas telas de Agenda, Ligações e Recuperação) volta para o
@@ -277,6 +308,8 @@ export function PipelinePageClient({
               campos={((data.pipeline.settings as { fields?: unknown } | null)?.fields ?? []) as CampoDoFunil[]}
               idsVisiveis={filteredLeads.map((l) => l.id)}
               filtros={filters}
+              buscando={buscandoOInteiro}
+              onAbertoChange={setExportando}
             />
           )}
           <Button onClick={() => setNewOpen(true)} disabled={!data} className="shrink-0">
@@ -312,6 +345,7 @@ export function PipelinePageClient({
               onChange={setFilters}
               leads={data?.leads ?? []}
               settings={data?.pipeline.settings}
+              marcadoresDoFunil={data?.recorte?.marcadores}
             />
             {/* v3 §3: nível, temperatura, interesse e situação — os links do
                 painel de Dados chegam aqui com o chip ligado, e filtro ligado
@@ -321,11 +355,19 @@ export function PipelinePageClient({
               onChange={setFilters}
               leads={data?.leads ?? []}
               rotuloDoInteresse={rotuloDoInteresse(data?.pipeline.vocabulary)}
+              interessesDoFunil={data?.recorte?.interesses}
             />
           </div>
         </div>
       </div>
       </div>
+      {/* Com filtro ligado e só 15 cards por etapa na mão, uma coluna vazia ainda
+          não quer dizer "não tem": diz que a busca no funil inteiro está no ar. */}
+      {buscandoOInteiro && visao === "quadro" && comFiltro ? (
+        <p role="status" className="text-xs text-muted-foreground" data-testid="buscando-no-funil-inteiro">
+          {t("Buscando no funil inteiro…")}
+        </p>
+      ) : null}
       {error ? (
         <div className="rounded-md border border-destructive/30 bg-destructive/10 p-4 text-sm">
           {t("Não consegui carregar este funil:")} {formatError(error, t)}
@@ -353,6 +395,12 @@ export function PipelinePageClient({
           selectedIds={selectedIds}
           onSelectionChange={setSelectedIds}
           leadInicial={searchParams.get("lead")}
+          onCardAbertoChange={setCardAberto}
+          recorte={data.recorte}
+          limites={limites}
+          comFiltro={comFiltro}
+          onVerMais={verMais}
+          buscandoMais={isFetching}
           podeRenomearEtapa={ROLE_RANK[role] >= ROLE_RANK.manager}
         />
       )}

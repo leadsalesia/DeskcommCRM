@@ -41,6 +41,11 @@ interface FilterBarProps {
    * de categoria não teria o que oferecer.
    */
   settings?: Record<string, unknown>;
+  /**
+   * PC-096: os marcadores do funil INTEIRO, contados pelo banco. Com poucos cards
+   * por etapa, `leads` só tem os que estão à vista, e a lista sairia incompleta.
+   */
+  marcadoresDoFunil?: string[];
 }
 
 const STATUS_OPTIONS: Array<{ value: NonNullable<LeadFilters["status"]>; label: string }> = [
@@ -50,7 +55,7 @@ const STATUS_OPTIONS: Array<{ value: NonNullable<LeadFilters["status"]>; label: 
   { value: "lost", label: "Perdidos" },
 ];
 
-export function FilterBar({ filters, onChange, leads, settings }: FilterBarProps) {
+export function FilterBar({ filters, onChange, leads, settings, marcadoresDoFunil }: FilterBarProps) {
   const t = useT();
   const user = useUser();
   const { data: members } = useAssignableMembers(true);
@@ -74,13 +79,14 @@ export function FilterBar({ filters, onChange, leads, settings }: FilterBarProps
    * negócio: o marcador escrito no CONTATO não aparecia aqui nem casava lá.
    *
    * A varredura alcança o funil inteiro: a rota do quadro devolve todos os
-   * cards de uma vez, sem paginar.
+   * cards de uma vez, sem paginar. Com poucos cards por etapa (PC-096) ela não
+   * devolve, e aí a lista completa vem pronta em `marcadoresDoFunil`.
    */
   const tagOptions = useMemo(() => {
-    const set = new Set<string>();
+    const set = new Set<string>(marcadoresDoFunil ?? []);
     for (const l of leads) for (const t of marcadoresDoCard(l)) set.add(t);
     return Array.from(set).sort();
-  }, [leads]);
+  }, [leads, marcadoresDoFunil]);
 
   const filteredAgentId = parseAgentOwnerFilter(filters.owner);
 

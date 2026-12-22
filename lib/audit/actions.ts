@@ -1290,6 +1290,8 @@ export const AUDIT_ACTIONS = [
   // PC-068: a chave "cliente que volta não abre card novo" (Configurações ›
   // Atendimento). Metadata com ligado e quantos motivos voltam à entrada.
   "settings.cliente_que_volta_atualizado",
+  // PC-096: liga ou desliga "o funil abre com 15 cards por etapa".
+  "settings.funil_por_etapa_atualizado",
   // PC-069: a chave "ajustar a IA pela conversa" (Configurações › Atendimento,
   // só o administrador da instalação). Metadata com ligado e admin_do_escritorio.
   "settings.ajuste_pela_conversa_atualizado",
