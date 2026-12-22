@@ -25,7 +25,12 @@
 --      marcado ou lembrete ("Lembrar") ainda por vencer: há um próximo passo.
 --   6. Aviso do Jev que ninguém tratou (pediu uma pessoa, pediu para parar de
 --      receber): fechar o resolveria sozinho (`fn_fechar_avisos_do_jev_da_conversa`).
---   7. Grupo.
+--   7. Conversa que alguém reabriu, assumiu ou recomeçou dentro do prazo: a data
+--      da última mensagem continua velha, mas há gente em cima dela. Sem isto o
+--      botão Reabrir não seguraria — a rodada seguinte fecharia de novo.
+--   8. Última fala do celular com mais de 90 dias: a lista das automáticas só
+--      olha 90 dias, e não dá para saber se foi uma pessoa. Fica aberta.
+--   9. Grupo.
 --
 -- ─── Os textos automáticos vêm de fora ──────────────────────────────────────
 --
@@ -48,17 +53,21 @@ as $$
     from public.conversations c
     -- A última fala de verdade: reação não é fala, e envio que falhou não chegou.
     join lateral (
-      select m.direction, m.sent_via
+      select m.direction, m.sent_via, coalesce(m.sent_at, m.created_at) as quando
         from public.messages m
        where m.conversation_id = c.id
          and m.organization_id = p_org
          and m.type <> 'reaction'
          and m.status is distinct from 'failed'
          -- A mesma normalização de `fn_textos_automaticos_do_celular` (9024).
+         -- Mais os espaços especiais, que o `\s` do JavaScript troca e o do Postgres
+         -- não: sem isso, "Olá,[espaço fixo]recebemos" escaparia da lista.
          and not (
            m.direction = 'outbound'
            and m.sent_via = 'external_device'
-           and lower(btrim(regexp_replace(coalesce(m.body, ''), '\s+', ' ', 'g'))) = any (p_automaticos))
+           and lower(btrim(regexp_replace(
+                 translate(coalesce(m.body, ''), chr(160) || chr(8199) || chr(8239) || chr(65279), '    '),
+                 '\s+', ' ', 'g'))) = any (p_automaticos))
        order by m.sent_at desc nulls last, m.created_at desc
        limit 1
     ) ultima on true
@@ -70,6 +79,8 @@ as $$
      and c.status in ('open', 'pending', 'claimed', 'ai_handling')
      and not c.is_group
      and coalesce(c.last_message_at, c.created_at) < now() - make_interval(days => p_dias)
+     -- Reabrir carimba `service_started_at`; assumir, `assigned_at`.
+     and greatest(c.service_started_at, c.assigned_at, c.created_at) < now() - make_interval(days => p_dias)
      -- `last_message_at` é o resumo; quem manda é a mensagem gravada. Uma que
      -- acabou de entrar aparece aqui antes de o resumo andar.
      and not exists (
@@ -78,6 +89,7 @@ as $$
           and m.organization_id = p_org
           and greatest(m.sent_at, m.created_at) >= now() - make_interval(days => p_dias))
      and ultima.direction = 'outbound'
+     and (ultima.sent_via <> 'external_device' or ultima.quando >= now() - interval '90 days')
      and (
        ultima.sent_via in ('user', 'crm', 'external_device')
        or not (
@@ -90,13 +102,17 @@ as $$
        select 1 from public.agent_cases k
         where k.organization_id = p_org and k.conversation_id = c.id
           and k.status in ('awaiting_human', 'awaiting_lead'))
+     -- Duas perguntas, e não um `or`: com muitas tarefas abertas o `or` relia todas
+     -- para cada conversa (3,4 s contra 0,45 s, medido na revisão).
      and not exists (
        select 1 from public.crm_tasks t
-        where t.organization_id = p_org and t.status in ('pending', 'in_progress')
-          and (t.contact_id = c.contact_id
-               or t.lead_id in (
-                 select l.id from public.crm_leads l
-                  where l.organization_id = p_org and l.contact_id = c.contact_id)))
+        where t.organization_id = p_org and t.contact_id = c.contact_id
+          and t.status in ('pending', 'in_progress'))
+     and not exists (
+       select 1 from public.crm_leads l
+         join public.crm_tasks t on t.lead_id = l.id and t.organization_id = p_org
+        where l.organization_id = p_org and l.contact_id = c.contact_id
+          and t.status in ('pending', 'in_progress'))
      and not exists (
        select 1 from public.agent_inbox_items i
         where i.organization_id = p_org and i.ref_kind = 'conversation' and i.ref_id = c.id

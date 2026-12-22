@@ -66,6 +66,7 @@ describe("a chave", () => {
     ["só ligado, sem prazo", { conversa_parada: { ligado: true } }],
     ["prazo curto demais", { conversa_parada: { ligado: true, dias: 1 } }],
     ["prazo em texto", { conversa_parada: { ligado: true, dias: "20" } }],
+    ["prazo maior do que a lista das automáticas alcança", { conversa_parada: { ligado: true, dias: 61 } }],
   ])("%s = desligada, com 20 dias de sugestão", (_r, s) => {
     expect(configConversaParada(s)).toEqual({ ligado: false, dias: 20 });
   });

@@ -17,7 +17,12 @@ export const DIAS_PADRAO = 20;
  * atendimento normal (feriado, cliente que pediu para falar na semana que vem).
  */
 export const DIAS_MINIMO = 7;
-export const DIAS_MAXIMO = 365;
+/**
+ * O teto de 60 dias vem da lista das mensagens automáticas, que só olha 90 dias
+ * (`DIAS_DA_JANELA_DAS_AUTOMATICAS`): com um prazo maior a rotina chegaria numa
+ * conversa cuja última fala ela já não sabe se foi de uma pessoa.
+ */
+export const DIAS_MAXIMO = 60;
 
 export const conversaParadaSchema = z.strictObject({
   ligado: z.boolean(),

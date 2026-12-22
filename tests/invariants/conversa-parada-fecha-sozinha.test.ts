@@ -53,8 +53,8 @@ async function parada(dias: number, o: { via?: string; org?: string; grupo?: boo
     `insert into contacts (organization_id, display_name, phone_number) values ($1,$2,$3) returning id`,
     [org, `Cliente 9063-${seq}`, `+55119063${String(seq).padStart(5, "0")}`])).rows[0]!.id;
   const id = (await pool.query<{ id: string }>(
-    `insert into conversations (organization_id, contact_id, channel_session_id, status, is_group, group_chat_id)
-     values ($1,$2,$3,'open',$4,$5) returning id`,
+    `insert into conversations (organization_id, contact_id, channel_session_id, status, is_group, group_chat_id, created_at)
+     values ($1,$2,$3,'open',$4,$5, now() - interval '${dias + 2} days') returning id`,
     [org, contato, sessao[org], o.grupo ?? false, o.grupo ? `g-9063-${seq}@g.us` : null])).rows[0]!.id;
   const c = { id, contato, org };
   await mensagem(c, "inbound", dias + 1);
@@ -132,9 +132,22 @@ describe("9063 — o que fecha", () => {
     expect(rows[0]).toEqual({ status: "open", nao_lida: true, andou: true });
   });
 
+  it("⭐ quem reabre pelo botão fica com ela aberta: a rodada seguinte não fecha de novo", async () => {
+    const c = await parada(40);
+    expect(await fechar()).toContain(c.id);
+    await pool.query(`select fn_service_status($1,$2,'open')`, [ORG, c.id]);
+    expect(await status(c)).toBe("open");
+    expect(await podeFechar(c)).toBe(false);
+    expect(await fechar()).not.toContain(c.id);
+    expect(await status(c)).toBe("open");
+    // E não para sempre: 20 dias depois, sem ninguém falar, ela volta a poder fechar.
+    await pool.query(`update conversations set service_started_at = now() - interval '21 days' where id = $1`, [c.id]);
+    expect(await podeFechar(c)).toBe(true);
+  });
+
   it("⭐ deixa uma linha de auditoria com o estado e o responsável de antes, na mesma transação", async () => {
     const c = await parada(33, { via: "user" });
-    await pool.query(`update conversations set assigned_to_user_id = $2, assigned_at = now(), status = 'claimed' where id = $1`, [c.id, PESSOA]);
+    await pool.query(`update conversations set assigned_to_user_id = $2, assigned_at = now() - interval '34 days', status = 'claimed' where id = $1`, [c.id, PESSOA]);
     await resumo(c, 33);
     await fechar();
     const { rows } = await pool.query(
@@ -148,7 +161,7 @@ describe("9063 — o que fecha", () => {
   it("a conversa que uma PESSOA atendeu e o cliente não respondeu também fecha, e guarda quem atendeu", async () => {
     for (const via of ["user", "external_device"]) {
       const c = await parada(30, { via });
-      await pool.query(`update conversations set assigned_to_user_id = $2, assigned_at = now(), status = 'claimed', last_handoff_at = now() - interval '35 days' where id = $1`, [c.id, PESSOA]);
+      await pool.query(`update conversations set assigned_to_user_id = $2, assigned_at = now() - interval '31 days', status = 'claimed', last_handoff_at = now() - interval '35 days' where id = $1`, [c.id, PESSOA]);
       await resumo(c, 30);
       expect(await podeFechar(c), via).toBe(true);
       expect(await fechar()).toContain(c.id);
@@ -188,6 +201,18 @@ describe("9063 — o que NÃO fecha", () => {
       await mensagem(c, "inbound", 29);
       await mensagem(c, "outbound", 29, { via: "external_device", texto: AUSENCIA });
     }));
+  it("⭐ a mesma ausência com espaço especial no meio (o que o WhatsApp manda)", () =>
+    naoFecha(async (c) => {
+      await mensagem(c, "inbound", 29);
+      await mensagem(c, "outbound", 29, { via: "external_device", texto: "Olá!\u00a0Estamos fora do\u202fhorário." });
+    }));
+  it("⭐ alguém da equipe acabou de assumir", () =>
+    naoFecha((c) => pool.query(`update conversations set assigned_to_user_id = $2, assigned_at = now(), status = 'claimed' where id = $1`, [c.id, PESSOA]), { via: "user" }));
+  it("fala do celular com mais de 90 dias: não dá para saber se foi uma pessoa", async () => {
+    expect(await podeFechar(await parada(95, { via: "external_device" }))).toBe(false);
+    expect(await podeFechar(await parada(95, { via: "user" }))).toBe(true);
+    expect(await podeFechar(await parada(80, { via: "external_device" }))).toBe(true);
+  });
   it("⭐ passou para a equipe e quem falou por último foi a IA", () =>
     naoFecha((c) => pool.query(`update conversations set last_handoff_at = now() - interval '30 days', bot_silenced_until = 'infinity' where id = $1`, [c.id])));
 
