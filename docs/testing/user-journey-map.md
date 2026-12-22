@@ -3624,3 +3624,16 @@ direto, contra o banco; a prova em par pela tela pede a conta de teste). Fora da
 Não provado pela tela nesta entrega: o Testar mostra `confirmar_nome` como proposta (não
 executa), e o bloco aparece no card só depois de um turno real com passagem, caso ou etapa
 mudada pela IA.
+
+### J50 — Quem perdeu o celular entra com o código de recuperação `[P0]`
+
+| caso | o que se faz | o que se espera | estado |
+|---|---|---|---|
+| J50.1 | liga as duas etapas, guarda um código, perde a sessão, entra só com a senha e usa o código em `/login/recovery` | volta ao login, a senha abre o sistema e só aquele código fica gasto | **E2E** — `tests/e2e/mfa-opcional.spec.ts` (`SPECS_PARTE_1`) |
+| J50.2 | usa o mesmo código de novo, ou duas vezes ao mesmo tempo | só a primeira vale | **UNIT** — `tests/unit/codigo-de-recuperacao.test.ts` |
+| J50.3 | gera códigos novos sem confirmar o segundo fator na sessão | recusado, e os códigos atuais seguem valendo | **UNIT** (mesmo arquivo) |
+| J50.4 | a tabela dos códigos, pela sessão do usuário | sem leitura nem escrita | **DB** — `tests/invariants/codigo-de-recuperacao-so-no-servidor.test.ts` |
+
+Achado: até a v1.87.100 nenhum código era aceito, porque o cadastro gravava o hash num formato
+que o login não lia. O onboarding fresco já mostrava os dez códigos na tela, mas nenhum caso
+usava um deles.

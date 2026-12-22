@@ -29,9 +29,10 @@ vi.mock("next/navigation", () => ({
   },
 }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => {}), isServiceRoleConfigured: () => true }));
+vi.mock("@/lib/branding/saida", () => ({ marcaDaSaida: async () => ({ nome: "X" }) }));
 vi.mock("@/lib/auth/server", () => ({ mfaEmDivida: async () => e.emDivida }));
 vi.mock("@/lib/auth/rate-limit", () => ({
-  AUTH_LIMITS: { recovery_code: { ip: 20, id: 10, windowSec: 3600 } },
+  AUTH_LIMITS: { recovery_code: { ip: 20, id: 10, windowSec: 600 } },
   authRateLimited: async () => e.limitado,
 }));
 vi.mock("@/lib/supabase/server", () => ({
@@ -100,6 +101,8 @@ function tabela() {
   return q;
 }
 
+import { confirmMfaEnroll } from "@/app/actions/auth/confirmMfaEnroll";
+import { enrollMfa } from "@/app/actions/auth/enrollMfa";
 import { useRecoveryCode as usarCodigo } from "@/app/actions/auth/useRecoveryCode";
 import { regenerateRecoveryCodes } from "@/app/actions/settings/regenerateRecoveryCodes";
 import { hashRecoveryCode } from "@/lib/auth/recovery-codes";
@@ -140,6 +143,23 @@ describe("código de recuperação", () => {
     await expect(usarCodigo({ email: "dono@x.test", code: codigo! })).rejects.toThrow("NEXT_REDIRECT");
     expect(await usarCodigo({ email: "dono@x.test", code: codigo! })).toEqual({ ok: false, error: "invalid_or_used" });
     expect(await usarCodigo({ email: "dono@x.test", code: "ZZZZ9999" })).toEqual({ ok: false, error: "invalid_or_used" });
+  });
+
+  it("duas tentativas ao mesmo tempo com o mesmo código: só uma passa", async () => {
+    const [codigo] = await gerar();
+    const r = await Promise.allSettled([
+      usarCodigo({ email: "dono@x.test", code: codigo! }),
+      usarCodigo({ email: "dono@x.test", code: codigo! }),
+    ]);
+    expect(r.filter((x) => x.status === "rejected")).toHaveLength(1);
+    expect(r.find((x) => x.status === "fulfilled")).toMatchObject({ value: { ok: false, error: "invalid_or_used" } });
+  });
+
+  it("quem já tem fator não confirmado na sessão não cadastra outro nem recebe códigos", async () => {
+    e.emDivida = true;
+    expect(await enrollMfa()).toEqual({ ok: false, error: "enroll_failed" });
+    expect(await confirmMfaEnroll("123456", "f2")).toEqual({ ok: false, error: "challenge_failed" });
+    expect(e.linhas).toHaveLength(0);
   });
 
   it("se o fator não puder ser apagado, avisa e devolve o código à pessoa", async () => {

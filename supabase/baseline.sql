@@ -65218,5 +65218,13 @@ notify pgrst, 'reload schema';
 revoke insert, update, delete, truncate on public.user_recovery_codes from authenticated;
 
 -- ---- código de recuperação: a tabela é só do servidor (migration 9064) ----
--- Complementa a 9060. Nenhuma tela lê esta tabela pela sessão do usuário.
+-- Complementa a 9060. Nenhuma tela lê esta tabela pela sessão do usuário. Os códigos
+-- emitidos antes desta versão não eram aceitos no login: saem uma vez só. O privilégio
+-- que ainda existe marca a primeira aplicação; reaplicar não toca nos códigos novos.
+do $$
+begin
+  if has_table_privilege('authenticated', 'public.user_recovery_codes', 'SELECT') then
+    delete from public.user_recovery_codes;
+  end if;
+end $$;
 revoke all on table public.user_recovery_codes from anon, authenticated;

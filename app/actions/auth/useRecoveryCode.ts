@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { safeNext } from "@/lib/auth/safe-next";
 import { z } from "zod";
 
-import { ipDoCliente } from "@/lib/http/ip-do-cliente";
+import { ipDoCliente, ipDoClienteParaInet } from "@/lib/http/ip-do-cliente";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { audit, isServiceRoleConfigured } from "@/lib/audit";
 import { hashRecoveryCode } from "@/lib/auth/recovery-codes";
@@ -16,6 +16,9 @@ export type UseRecoveryCodeResult =
   | { ok: false; error: "invalid_or_used" }
   | { ok: false; error: "rate_limited" }
   | { ok: false; error: "service_unavailable" };
+
+/** 10 mil contas: teto de segurança da varredura, não limite do produto. */
+const MAX_PAGES = 50;
 
 const inputSchema = z.object({
   email: z.string().email(),
@@ -65,16 +68,14 @@ export async function useRecoveryCode(
     return { ok: false, error: "rate_limited" };
   }
 
-  // 1) Resolve user by email via admin API. Generic error if missing.
-  const { data: list, error: listErr } = await admin.auth.admin.listUsers({
-    page: 1,
-    perPage: 200,
-  });
-  if (listErr) {
-    await delay(200);
-    return { ok: false, error: "invalid_or_used" };
+  // 1) Resolve user by email via admin API. Generic error if missing. `listUsers` não
+  // filtra por e-mail, então percorre as páginas até achar.
+  let targetUser: { id: string } | null = null;
+  for (let page = 1; page <= MAX_PAGES && !targetUser; page++) {
+    const { data: list, error: listErr } = await admin.auth.admin.listUsers({ page, perPage: 200 });
+    if (listErr || list.users.length === 0) break;
+    targetUser = list.users.find((u) => u.email?.toLowerCase() === email) ?? null;
   }
-  const targetUser = list.users.find((u) => u.email?.toLowerCase() === email);
   if (!targetUser) {
     await delay(200);
     return { ok: false, error: "invalid_or_used" };
@@ -100,7 +101,7 @@ export async function useRecoveryCode(
   // tempo com o mesmo código leem a linha livre, e só uma pode queimá-la.
   const { data: queimado, error: updErr } = await admin
     .from("user_recovery_codes")
-    .update({ used_at: new Date().toISOString(), used_ip: ip })
+    .update({ used_at: new Date().toISOString(), used_ip: ipDoClienteParaInet(hdrs) })
     .eq("id", row.id)
     .is("used_at", null)
     .select("id");

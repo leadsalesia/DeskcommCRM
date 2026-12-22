@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import pg from "pg";
 
@@ -68,6 +71,35 @@ describe("9064 — o código de recuperação é só do servidor", () => {
       c.query(`insert into public.user_recovery_codes (user_id, code_hash) values ($1, $2::bytea) returning length(code_hash) as n`, [ADMIN, HASH]),
     );
     expect(r.rows[0].n).toBe(32);
+  });
+});
+
+describe("9064 — a limpeza dos códigos antigos acontece uma vez só", () => {
+  const MIGRATION = readFileSync(
+    join(process.cwd(), "supabase/migrations/20261222093000_9064_codigo_de_recuperacao_so_no_servidor.sql"),
+    "utf8",
+  );
+  const contar = async (c: pg.PoolClient) =>
+    Number((await c.query(`select count(*) as n from public.user_recovery_codes where user_id = $1`, [ADMIN])).rows[0].n);
+  const gravar = (c: pg.PoolClient) =>
+    c.query(`insert into public.user_recovery_codes (user_id, code_hash) values ($1, $2::bytea)`, [ADMIN, HASH]);
+
+  it("apaga na primeira aplicação e preserva os códigos novos ao reaplicar", async () => {
+    const c = await pool.connect();
+    try {
+      await c.query("begin");
+      // O estado de quem ainda não recebeu a 9064: a sessão lê a tabela.
+      await c.query(`grant select on public.user_recovery_codes to authenticated`);
+      await gravar(c);
+      await c.query(MIGRATION);
+      expect(await contar(c)).toBe(0);
+      await gravar(c);
+      await c.query(MIGRATION);
+      expect(await contar(c)).toBe(1);
+    } finally {
+      await c.query("rollback");
+      c.release();
+    }
   });
 });
 

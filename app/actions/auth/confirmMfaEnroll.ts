@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { ipDoCliente } from "@/lib/http/ip-do-cliente";
+import { mfaEmDivida } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { audit, isServiceRoleConfigured } from "@/lib/audit";
@@ -39,6 +40,9 @@ export async function confirmMfaEnroll(
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+
+  // Quem já tem segundo fator o confirma nesta sessão antes de cadastrar outro.
+  if (await mfaEmDivida()) return { ok: false, error: "challenge_failed" };
 
   if (!/^\d{6}$/.test(code)) {
     return { ok: false, error: "invalid_code" };
