@@ -6,7 +6,7 @@
 -- Chave legítima da agência nasce só pela service role (criarChaveDaAgencia), onde auth.uid() é nulo.
 -- Token comum (dsk_), criado por admin logado, não tem escopo agencia:* e segue igual.
 create or replace function public.fn_api_tokens_guarda_da_agencia()
- returns trigger language plpgsql security definer set search_path to 'public'
+ returns trigger language plpgsql security definer set search_path = public
 as $function$
 declare
   v_novo_agencia text[];
