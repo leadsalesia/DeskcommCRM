@@ -3,7 +3,7 @@
  *
  * Mora em `organizations.settings.conversa_parada` (`{ ligado, dias }`) e nasce
  * DESLIGADA: ausente ou inválida, nada fecha sozinho, como antes. Quem escolhe
- * QUAIS conversas podem fechar é o banco (`fn_conversas_paradas`, migration 9061);
+ * QUAIS conversas podem fechar é o banco (`fn_conversas_paradas`, migration 9063);
  * quem roda é o cron `fechar-conversas-paradas`.
  *
  * Arquivo puro (sem banco): a tela, a rota de gravação e o cron leem daqui.

@@ -5,7 +5,7 @@
  * Mora em `organizations.settings.conversa_parada` (`{ ligado, dias }`) e nasce
  * DESLIGADA. O GET diz também quantas conversas fechariam HOJE com o prazo
  * gravado (ou com `?dias=`): quem liga precisa ver o tamanho antes, e não depois.
- * Regra em `fn_conversas_paradas` (migration 9061).
+ * Regra em `fn_conversas_paradas` (migration 9063).
  *
  * Mesma forma de `settings/funil-por-etapa`: merge NÃO destrutivo do jsonb, e a
  * leitura que falhou PARA a gravação.
@@ -20,6 +20,7 @@ import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
+import { lerTextosAutomaticos } from "@/lib/messaging/textos-automaticos";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -39,8 +40,19 @@ async function lerSettings(orgId: string) {
 
 /** Quantas fechariam agora. `null` = não deu para contar, e nunca zero inventado. */
 async function quantasFechariam(orgId: string, dias: number): Promise<number | null> {
-  const { data, error } = await createAdminClient().rpc("fn_conversas_paradas", { p_org: orgId, p_dias: dias });
-  return error ? null : ((data ?? []) as unknown[]).length;
+  try {
+    const admin = createAdminClient();
+    const automaticos = [...(await lerTextosAutomaticos(admin, orgId, new Date()))];
+    // Quem conta é o banco: contar as linhas devolvidas pararia no teto do
+    // PostgREST. Sem `head`, de propósito — ele manda os argumentos na URL, e a
+    // lista é texto de mensagem.
+    const { count, error } = await admin
+      .rpc("fn_conversas_paradas", { p_org: orgId, p_dias: dias, p_automaticos: automaticos }, { count: "exact" })
+      .limit(1);
+    return error ? null : count;
+  } catch {
+    return null;
+  }
 }
 
 export async function GET(req: NextRequest): Promise<Response> {

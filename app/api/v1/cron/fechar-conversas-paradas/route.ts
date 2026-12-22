@@ -4,7 +4,7 @@
  * Configurações › Atendimento (`settings.conversa_parada`).
  *
  * NÃO tem regra própria: quais podem fechar, e o fechamento pelo mesmo caminho do
- * botão Fechar, moram no banco (`fn_fechar_conversas_paradas`, migration 9061).
+ * botão Fechar, moram no banco (`fn_fechar_conversas_paradas`, migration 9063).
  * Nada é enviado ao cliente e nada é apagado; a conversa reabre quando ele
  * escreve. Organização sem a chave: nada acontece.
  *
@@ -13,26 +13,25 @@
  * abertas. O que sobrar entra na rodada seguinte.
  *
  * Auth: mesmo contrato dos demais crons (Bearer INTERNAL_CRON_SECRET|
- * INTERNAL_SECRET, fail-closed). Audita uma linha POR CONVERSA fechada — é por ela
- * que se sabe o que a rotina fechou, e que se reabre se for preciso. Rodada vazia
- * não audita (`tests/unit/cron-audita-so-quando-ha-efeito.test.ts`).
+ * INTERNAL_SECRET, fail-closed). A auditoria é UMA LINHA POR CONVERSA, gravada pela
+ * própria função do banco na mesma transação do fechamento
+ * (`conversation.closed_by_inactivity`): é por ela que se acha, e se reabre, o que
+ * a rotina fechou. Rodada vazia não grava nada.
  */
 import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
 
 import { ok, fail } from "@/lib/api/wrappers";
 import { configConversaParada } from "@/lib/atendimento/conversa-parada";
-import { audit } from "@/lib/audit";
 import { autorizaCron } from "@/lib/auth/cron-auth";
 import { logger } from "@/lib/logger";
+import { lerTextosAutomaticos } from "@/lib/messaging/textos-automaticos";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
 /** Teto por organização em cada rodada. */
 const POR_RODADA = 100;
-/** Linhas de auditoria gravadas ao mesmo tempo. */
-const AUDITORIAS_JUNTAS = 10;
 
 async function handle(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
@@ -57,39 +56,28 @@ async function handle(req: NextRequest): Promise<Response> {
     const config = configConversaParada(org.settings);
     if (!config.ligado) continue;
     organizacoes++;
-    const r = await admin.rpc("fn_fechar_conversas_paradas", {
-      p_org: org.id,
-      p_dias: config.dias,
-      p_limite: POR_RODADA,
-    });
-    if (r.error) {
+    try {
+      // A saudação automática do celular não é resposta. Se a lista não puder ser
+      // lida, a organização fica para a próxima hora: fechar sem ela esconderia
+      // cliente sem resposta.
+      const automaticos = [...(await lerTextosAutomaticos(admin, org.id, new Date()))];
+      const r = await admin.rpc("fn_fechar_conversas_paradas", {
+        p_org: org.id,
+        p_dias: config.dias,
+        p_automaticos: automaticos,
+        p_limite: POR_RODADA,
+        p_request_id: requestId,
+      });
+      if (r.error) throw new Error(r.error.message);
+      fechadas += ((r.data ?? []) as unknown[]).length;
+    } catch (err) {
       // Uma organização que falha não pode impedir as outras.
       falhas++;
       logger.error("[fechar-conversas-paradas] fechamento falhou", {
         organization_id: org.id,
-        error: r.error.message,
+        error: err instanceof Error ? err.message : String(err),
         requestId,
       });
-      continue;
-    }
-    const ids = ((r.data ?? []) as Array<{ conversation_id: string }>).map((l) => l.conversation_id);
-    if (ids.length > 0) {
-      fechadas += ids.length;
-      for (let i = 0; i < ids.length; i += AUDITORIAS_JUNTAS) {
-        await Promise.all(
-          ids.slice(i, i + AUDITORIAS_JUNTAS).map((id) =>
-            audit({
-              action: "conversation.closed_by_inactivity",
-              organizationId: org.id,
-              resourceType: "conversation",
-              resourceId: id,
-              bypassedRls: true,
-              metadata: { dias: config.dias },
-              requestId,
-            }),
-          ),
-        );
-      }
     }
   }
 

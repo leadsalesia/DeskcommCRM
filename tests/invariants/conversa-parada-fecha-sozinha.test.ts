@@ -2,17 +2,20 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import pg from "pg";
 
 /**
- * Migration 9061 (PC-097) — a conversa parada fecha sozinha, contra o Postgres do
+ * Migration 9063 (PC-097) — a conversa parada fecha sozinha, contra o Postgres do
  * baseline.
  *
  * Fechar a conversa errada é pior do que não fechar nenhuma. Por isso o peso aqui
  * está no que NÃO pode fechar, um caso por motivo:
- *  - ⭐ o cliente falou por último (está sem resposta);
+ *  - ⭐ o cliente falou por último (está sem resposta), inclusive quando só a
+ *    saudação automática do celular "respondeu";
  *  - ⭐ a conversa passou para a equipe e quem falou por último foi a IA;
  *  - ⭐ follow-up vivo, inclusive pausado — fechar cancelaria a régua;
- *  - caso humano, compromisso, mensagem, retorno e lembrete por vencer; grupo;
+ *  - caso humano, tarefa, compromisso, mensagem, retorno e lembrete por vencer,
+ *    aviso do Jev sem tratar; grupo;
  *  - ⭐ mensagem que entrou agora e o resumo da conversa ainda não viu.
- * E que, fechada, ela reabre quando o cliente escreve.
+ * E que, fechada, ela reabre quando o cliente escreve — também com a mensagem que
+ * ele escreveu antes e o canal só entregou depois.
  */
 const container = process.env.TEST_DB_CONTAINER;
 if (!container) {
@@ -21,20 +24,24 @@ if (!container) {
 const PORT = Number(process.env.TEST_DB_PORT ?? 54329);
 const pool = new pg.Pool({ connectionString: `postgresql://postgres:postgres@127.0.0.1:${PORT}/postgres`, max: 4 });
 
-const ORG = "90610000-0000-4000-8000-00000000000a";
-const OUTRA = "90610000-0000-4000-8000-00000000000b";
-const PESSOA = "90610000-1111-4000-8000-000000000001";
+const ORG = "90630000-0000-4000-8000-00000000000a";
+const OUTRA = "90630000-0000-4000-8000-00000000000b";
+const PESSOA = "90630000-1111-4000-8000-000000000001";
 const sessao: Record<string, string> = {};
 let seq = 0;
 
 interface Conversa { id: string; contato: string; org: string }
 
-async function mensagem(c: Conversa, direcao: "inbound" | "outbound", diasAtras: number, o: { via?: string; status?: string; tipo?: string } = {}) {
+/** O texto da ausência automática, como `lerTextosAutomaticos` o devolve (normalizado). */
+const AUSENCIA = "Olá!  Estamos fora do horário.";
+const AUTOMATICOS = ["[unsupported message]", "olá! estamos fora do horário."];
+
+async function mensagem(c: Conversa, direcao: "inbound" | "outbound", diasAtras: number, o: { via?: string; status?: string; tipo?: string; texto?: string } = {}) {
   const quando = `now() - interval '${diasAtras} days'`;
   await pool.query(
     `insert into messages (organization_id, conversation_id, channel_session_id, contact_id, type, direction, body, sent_via, status, sent_at, created_at)
-     values ($1,$2,$3,$4,$5,$6,'oi',$7,$8,${quando},${quando})`,
-    [c.org, c.id, sessao[c.org], c.contato, o.tipo ?? "text", direcao, o.via ?? (direcao === "outbound" ? "ai" : "external_device"), o.status ?? (direcao === "outbound" ? "sent" : "received")],
+     values ($1,$2,$3,$4,$5,$6,$9,$7,$8,${quando},${quando})`,
+    [c.org, c.id, sessao[c.org], c.contato, o.tipo ?? "text", direcao, o.via ?? (direcao === "outbound" ? "ai" : "external_device"), o.status ?? (direcao === "outbound" ? "sent" : "received"), o.texto ?? "oi"],
   );
 }
 
@@ -44,11 +51,11 @@ async function parada(dias: number, o: { via?: string; org?: string; grupo?: boo
   const org = o.org ?? ORG;
   const contato = (await pool.query<{ id: string }>(
     `insert into contacts (organization_id, display_name, phone_number) values ($1,$2,$3) returning id`,
-    [org, `Cliente 9061-${seq}`, `+55119061${String(seq).padStart(5, "0")}`])).rows[0]!.id;
+    [org, `Cliente 9063-${seq}`, `+55119063${String(seq).padStart(5, "0")}`])).rows[0]!.id;
   const id = (await pool.query<{ id: string }>(
     `insert into conversations (organization_id, contact_id, channel_session_id, status, is_group, group_chat_id)
      values ($1,$2,$3,'open',$4,$5) returning id`,
-    [org, contato, sessao[org], o.grupo ?? false, o.grupo ? `g-9061-${seq}@g.us` : null])).rows[0]!.id;
+    [org, contato, sessao[org], o.grupo ?? false, o.grupo ? `g-9063-${seq}@g.us` : null])).rows[0]!.id;
   const c = { id, contato, org };
   await mensagem(c, "inbound", dias + 1);
   await mensagem(c, "outbound", dias, { via: o.via });
@@ -66,19 +73,19 @@ async function resumo(c: Conversa, dias: number) {
 const status = async (c: Conversa) =>
   (await pool.query<{ status: string }>(`select status from conversations where id = $1`, [c.id])).rows[0]!.status;
 const podeFechar = async (c: Conversa, dias = 20) =>
-  (await pool.query(`select 1 from fn_conversas_paradas($1, $2, $3)`, [c.org, dias, c.id])).rowCount === 1;
+  (await pool.query(`select 1 from fn_conversas_paradas($1, $2, $4, $3)`, [c.org, dias, c.id, AUTOMATICOS])).rowCount === 1;
 const fechar = async (org = ORG, dias = 20, limite = 100) =>
-  (await pool.query<{ conversation_id: string }>(`select conversation_id from fn_fechar_conversas_paradas($1,$2,$3)`, [org, dias, limite]))
+  (await pool.query<{ conversation_id: string }>(`select conversation_id from fn_fechar_conversas_paradas($1,$2,$4,$3,'rodada-9063')`, [org, dias, limite, AUTOMATICOS]))
     .rows.map((r) => r.conversation_id);
 
 beforeAll(async () => {
-  for (const [id, slug] of [[ORG, "org-9061-a"], [OUTRA, "org-9061-b"]] as const) {
+  for (const [id, slug] of [[ORG, "org-9063-a"], [OUTRA, "org-9063-b"]] as const) {
     await pool.query(`insert into organizations (id, slug, legal_name, display_name) values ($1,$2::text,$2::text,$2::text)`, [id, slug]);
     sessao[id] = (await pool.query<{ id: string }>(
       `insert into channel_sessions (organization_id, provider, waha_session_name, status, webhook_secret_encrypted)
        values ($1,'waha',$2,'WORKING','\\x00'::bytea) returning id`, [id, `sessao-${slug}`])).rows[0]!.id;
   }
-  await pool.query(`insert into auth.users (id, email) values ($1, 'p9061@invariant.test') on conflict do nothing`, [PESSOA]);
+  await pool.query(`insert into auth.users (id, email) values ($1, 'p9063@invariant.test') on conflict do nothing`, [PESSOA]);
   await pool.query(`insert into user_organizations (user_id, organization_id, role, accepted_at) values ($1,$2,'agent',now())`, [PESSOA, ORG]);
 });
 
@@ -86,7 +93,7 @@ afterAll(async () => {
   await pool.end();
 });
 
-describe("9061 — o que fecha", () => {
+describe("9063 — o que fecha", () => {
   it("20 dias sem mensagem e a última palavra foi nossa: fecha; com 19 dias, não", async () => {
     const velha = await parada(21);
     const nova = await parada(19);
@@ -111,6 +118,33 @@ describe("9061 — o que fecha", () => {
     expect(rows[0]).toEqual({ n: 3 });
   });
 
+  it("⭐ a mensagem que o cliente escreveu ANTES do fechamento e o canal só entregou depois também reabre", async () => {
+    const c = await parada(40);
+    await fechar();
+    expect(await status(c)).toBe("closed");
+    // Escrita há 2 horas (hora do WhatsApp), gravada agora: o canal estava fora do ar.
+    await pool.query(
+      `insert into messages (organization_id, conversation_id, channel_session_id, contact_id, type, direction, body, status, sent_at)
+       values ($1,$2,$3,$4,'text','inbound','alguém aí?','received', now() - interval '2 hours')`, [ORG, c.id, sessao[ORG], c.contato]);
+    await pool.query(`select fn_mark_conversation_message($1,'inbound','alguém aí?', now() - interval '2 hours')`, [c.id]);
+    const { rows } = await pool.query(
+      `select status, unread_count_for_assignee > 0 as nao_lida, last_inbound_at > now() - interval '3 hours' as andou from conversations where id = $1`, [c.id]);
+    expect(rows[0]).toEqual({ status: "open", nao_lida: true, andou: true });
+  });
+
+  it("⭐ deixa uma linha de auditoria com o estado e o responsável de antes, na mesma transação", async () => {
+    const c = await parada(33, { via: "user" });
+    await pool.query(`update conversations set assigned_to_user_id = $2, assigned_at = now(), status = 'claimed' where id = $1`, [c.id, PESSOA]);
+    await resumo(c, 33);
+    await fechar();
+    const { rows } = await pool.query(
+      `select organization_id, action, request_id, metadata from api_audit_log where resource_id = $1`, [c.id]);
+    expect(rows).toEqual([{
+      organization_id: ORG, action: "conversation.closed_by_inactivity", request_id: "rodada-9063",
+      metadata: { dias: 20, status_de_antes: "claimed", responsavel_de_antes: PESSOA },
+    }]);
+  });
+
   it("a conversa que uma PESSOA atendeu e o cliente não respondeu também fecha, e guarda quem atendeu", async () => {
     for (const via of ["user", "external_device"]) {
       const c = await parada(30, { via });
@@ -131,7 +165,7 @@ describe("9061 — o que fecha", () => {
   });
 });
 
-describe("9061 — o que NÃO fecha", () => {
+describe("9063 — o que NÃO fecha", () => {
   /** Monta, exige que o cenário fecharia sem o motivo, aplica o motivo e exige que não feche. */
   async function naoFecha(motivo: (c: Conversa) => Promise<unknown>, o: Parameters<typeof parada>[1] = {}) {
     const c = await parada(30, o);
@@ -149,13 +183,18 @@ describe("9061 — o que NÃO fecha", () => {
       await mensagem(c, "inbound", 29);
       await mensagem(c, "outbound", 28, { status: "failed" });
     }));
+  it("⭐ só a ausência automática do celular 'respondeu' o cliente", () =>
+    naoFecha(async (c) => {
+      await mensagem(c, "inbound", 29);
+      await mensagem(c, "outbound", 29, { via: "external_device", texto: AUSENCIA });
+    }));
   it("⭐ passou para a equipe e quem falou por último foi a IA", () =>
     naoFecha((c) => pool.query(`update conversations set last_handoff_at = now() - interval '30 days', bot_silenced_until = 'infinity' where id = $1`, [c.id])));
 
   it.each(["active", "waiting_reply", "paused_handoff", "paused_manual"])("⭐ follow-up %s", (estado) =>
     naoFecha(async (c) => {
       const versao = (await pool.query<{ id: string }>(`insert into followup_flow_versions (organization_id, graph) values ($1,'{"nodes":[],"edges":[]}') returning id`, [ORG])).rows[0]!.id;
-      const fluxo = (await pool.query<{ id: string }>(`insert into followup_flow_pointers (organization_id, name, status, active_version_id) values ($1,$2,'active',$3) returning id`, [ORG, `regua-9061-${estado}`, versao])).rows[0]!.id;
+      const fluxo = (await pool.query<{ id: string }>(`insert into followup_flow_pointers (organization_id, name, status, active_version_id) values ($1,$2,'active',$3) returning id`, [ORG, `regua-9063-${estado}`, versao])).rows[0]!.id;
       await pool.query(
         `insert into followup_enrollments (organization_id, pointer_id, version_id, contact_id, conversation_id, current_node_id, status, next_eval_at)
          values ($1,$2,$3,$4,$5,'inicio',$6, now() + interval '15 days')`, [ORG, fluxo, versao, c.contato, c.id, estado]);
@@ -163,6 +202,22 @@ describe("9061 — o que NÃO fecha", () => {
 
   it("caso humano aberto", () =>
     naoFecha((c) => pool.query(`insert into agent_cases (organization_id, conversation_id, status, title, summary, blocker) values ($1,$2,'awaiting_human','Caso','Resumo','Humano')`, [ORG, c.id])));
+  it("caso humano esperando o cliente", () =>
+    naoFecha((c) => pool.query(`insert into agent_cases (organization_id, conversation_id, status, title, summary, blocker) values ($1,$2,'awaiting_lead','Caso','Resumo','Humano')`, [ORG, c.id])));
+  it("tarefa em aberto do contato, ou do negócio dele", async () => {
+    await naoFecha((c) => pool.query(`insert into crm_tasks (organization_id, contact_id, title, status) values ($1,$2,'Ligar de volta','pending')`, [ORG, c.contato]));
+    await naoFecha(async (c) => {
+      const lead = (await pool.query<{ id: string }>(
+        `insert into crm_leads (organization_id, pipeline_id, stage_id, contact_id, title, source)
+         select $1, p.id, s.id, $2, 'Negócio 9063', 'manual' from crm_pipelines p join crm_stages s on s.pipeline_id = p.id
+          where p.organization_id = $1 and not s.is_won and not s.is_lost order by p.is_default desc, s.position limit 1 returning id`, [ORG, c.contato])).rows[0]!.id;
+      await pool.query(`insert into crm_tasks (organization_id, lead_id, title, status) values ($1,$2,'Mandar proposta','in_progress')`, [ORG, lead]);
+    });
+  });
+  it.each(["jev_pedido_de_humano", "jev_parar_de_receber"])("aviso %s que ninguém tratou", (kind) =>
+    naoFecha((c) => pool.query(`insert into agent_inbox_items (organization_id, kind, severity, title, body, ref_kind, ref_id, status) values ($1,$3,'warn','Aviso','Aviso','conversation',$2,'open')`, [ORG, c.id, kind])));
+  it("reunião de poucos dias atrás, ainda sem desfecho", () =>
+    naoFecha((c) => pool.query(`insert into calendar_appointments (organization_id, contact_id, title, starts_at, ends_at, status) values ($1,$2,'Consulta', now() - interval '1 day', now() - interval '23 hours','confirmed')`, [ORG, c.contato])));
   it("compromisso futuro", () =>
     naoFecha((c) => pool.query(`insert into calendar_appointments (organization_id, contact_id, title, starts_at, ends_at, status) values ($1,$2,'Consulta', now() + interval '3 days', now() + interval '3 days 1 hour','confirmed')`, [ORG, c.contato])));
   it("mensagem agendada", () =>
@@ -187,7 +242,7 @@ describe("9061 — o que NÃO fecha", () => {
     naoFecha((c) => mensagem(c, "inbound", 1, { tipo: "reaction" })));
 });
 
-describe("9061 — uma organização por vez, e só o servidor", () => {
+describe("9063 — uma organização por vez, e só o servidor", () => {
   it("fechar numa não encosta na outra", async () => {
     const daOutra = await parada(60, { org: OUTRA });
     await fechar(ORG);
@@ -202,10 +257,17 @@ describe("9061 — uma organização por vez, e só o servidor", () => {
     expect(await status(c)).toBe("open");
   });
 
+  it("sem a lista das automáticas não fecha ninguém", async () => {
+    const c = await parada(30);
+    const { rowCount } = await pool.query(`select * from fn_fechar_conversas_paradas($1, 20, null)`, [ORG]);
+    expect(rowCount).toBe(0);
+    expect(await status(c)).toBe("open");
+  });
+
   it.each(["anon", "authenticated"])("%s não executa nenhuma das duas", async (papel) => {
     const c = await pool.connect();
     try {
-      for (const sql of [`select * from fn_conversas_paradas('${ORG}', 20)`, `select * from fn_fechar_conversas_paradas('${ORG}', 20, 1)`]) {
+      for (const sql of [`select * from fn_conversas_paradas('${ORG}', 20, '{}')`, `select * from fn_fechar_conversas_paradas('${ORG}', 20, '{}', 1)`]) {
         await c.query("begin");
         await c.query(`set local role ${papel}`);
         await expect(c.query(sql)).rejects.toThrow(/permission denied/);

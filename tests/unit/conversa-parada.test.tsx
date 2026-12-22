@@ -6,9 +6,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * PC-097 — a chave "fechar sozinha a conversa parada" e a rotina que a cumpre.
  * QUAIS conversas podem fechar é do banco
  * (`tests/invariants/conversa-parada-fecha-sozinha.test.ts`); aqui se mede que a
- * rotina só toca quem ligou, com o prazo de cada um, e deixa rastro por conversa.
+ * rotina só toca quem ligou, com o prazo de cada um, e nunca fecha sem saber quais
+ * textos do celular são automáticos.
  */
-const { estado, audit, get, patch } = vi.hoisted(() => ({
+const { estado, automaticos, get, patch } = vi.hoisted(() => ({
   estado: {
     orgs: [] as Array<{ id: string; settings: unknown }>,
     erroDeOrgs: null as { message: string } | null,
@@ -16,12 +17,12 @@ const { estado, audit, get, patch } = vi.hoisted(() => ({
     rpcs: [] as Array<{ fn: string; args: Record<string, unknown> }>,
     responde: (_args: Record<string, unknown>): { data: unknown; error: { message: string } | null } => ({ data: [], error: null }),
   },
-  audit: vi.fn(async () => undefined),
+  automaticos: vi.fn(async (_db: unknown, _org: string) => new Set(["olá! estamos fora."])),
   get: vi.fn(),
   patch: vi.fn(),
 }));
 
-vi.mock("@/lib/audit", () => ({ audit }));
+vi.mock("@/lib/messaging/textos-automaticos", () => ({ lerTextosAutomaticos: automaticos }));
 vi.mock("@/lib/logger", () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
 vi.mock("@/lib/auth/cron-auth", () => ({ autorizaCron: (r: Request) => r.headers.get("authorization") === "Bearer certo" }));
 vi.mock("@/lib/supabase/admin", () => ({
@@ -53,7 +54,7 @@ const rodar = (senha = "certo") =>
 
 beforeEach(() => {
   Object.assign(estado, { orgs: [], erroDeOrgs: null, filtro: [], rpcs: [], responde: () => ({ data: [], error: null }) });
-  audit.mockClear();
+  automaticos.mockClear();
   get.mockReset();
   patch.mockReset().mockResolvedValue({ data: {} });
 });
@@ -78,13 +79,12 @@ describe("a rotina", () => {
     expect(estado.filtro).toEqual([]);
   });
 
-  it("ninguém ligou: não fecha nada e não audita", async () => {
+  it("ninguém ligou: não fecha nada", async () => {
     expect((await (await rodar()).json()).data).toEqual({ organizacoes: 0, fechadas: 0, falhas: 0 });
     expect(estado.rpcs).toEqual([]);
-    expect(audit).not.toHaveBeenCalled();
   });
 
-  it("⭐ só quem ligou, com o prazo de cada um, e uma linha de auditoria por conversa", async () => {
+  it("⭐ só quem ligou, com o prazo de cada um e a lista das automáticas", async () => {
     estado.orgs = [
       { id: "org-20", settings: { conversa_parada: { ligado: true, dias: 20 } } },
       { id: "org-60", settings: { conversa_parada: { ligado: true, dias: 60 } } },
@@ -93,19 +93,18 @@ describe("a rotina", () => {
     ];
     estado.responde = (a) => ({ data: a.p_org === "org-20" ? [{ conversation_id: "c1" }, { conversation_id: "c2" }] : [], error: null });
     expect((await (await rodar()).json()).data).toEqual({ organizacoes: 2, fechadas: 2, falhas: 0 });
+    const args = { p_automaticos: ["olá! estamos fora."], p_limite: 100, p_request_id: expect.any(String) };
     expect(estado.rpcs).toEqual([
-      { fn: "fn_fechar_conversas_paradas", args: { p_org: "org-20", p_dias: 20, p_limite: 100 } },
-      { fn: "fn_fechar_conversas_paradas", args: { p_org: "org-60", p_dias: 60, p_limite: 100 } },
+      { fn: "fn_fechar_conversas_paradas", args: { p_org: "org-20", p_dias: 20, ...args } },
+      { fn: "fn_fechar_conversas_paradas", args: { p_org: "org-60", p_dias: 60, ...args } },
     ]);
-    expect(audit).toHaveBeenCalledTimes(2);
-    expect(audit).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: "conversation.closed_by_inactivity",
-        organizationId: "org-20",
-        resourceId: "c2",
-        metadata: { dias: 20 },
-      }),
-    );
+  });
+
+  it("⭐ sem conseguir ler as automáticas, não fecha: fica para a próxima hora", async () => {
+    estado.orgs = [{ id: "a", settings: { conversa_parada: { ligado: true, dias: 20 } } }];
+    automaticos.mockRejectedValueOnce(new Error("banco fora"));
+    expect((await (await rodar()).json()).data).toEqual({ organizacoes: 1, fechadas: 0, falhas: 1 });
+    expect(estado.rpcs).toEqual([]);
   });
 
   it("uma organização que falha não impede a seguinte", async () => {

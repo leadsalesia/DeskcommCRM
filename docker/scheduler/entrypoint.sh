@@ -66,7 +66,7 @@ CRONS="
 # por minuto; a caixa antiga entra aos poucos e retoma se o processo cair.
 * * * * *|60|api/v1/cron/importacao-de-historico
 */5 * * * *|60|api/v1/cron/handoff-devolucao
-# A CONVERSA PARADA (migration 9061). De hora em hora: o prazo e de dias, e uma
+# A CONVERSA PARADA (migration 9063). De hora em hora: o prazo e de dias, e uma
 # hora a mais nao muda nada. Barata para quem nao ligou: uma leitura das
 # organizacoes. Sem aspas nem crase aqui: isto esta DENTRO da string.
 17 * * * *|120|api/v1/cron/fechar-conversas-paradas
