@@ -2486,6 +2486,13 @@
   ]
  },
  {
+  "caminho": "/api/v1/settings/conversa-parada",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
   "caminho": "/api/v1/settings/fila-e-irritacao",
   "metodos": [
    "GET",
