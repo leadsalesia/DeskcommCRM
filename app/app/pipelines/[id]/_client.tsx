@@ -152,11 +152,12 @@ export function PipelinePageClient({
   // PC-096: a ação em lote vale para TODOS os marcados, e um marcado sai da vista
   // quando chegam cards mais novos. Sem dizer quantos, "Excluir" pegaria cards que
   // a pessoa não está vendo.
-  const marcadosForaDaVista = useMemo(() => {
-    if (!data?.recorte || selectedIds.length === 0) return 0;
-    const aVista = idsAVista(data.leads, limites);
-    return selectedIds.filter((id) => !aVista.has(id)).length;
-  }, [data, selectedIds, limites]);
+  //
+  // A conta é sobre `filteredLeads`, o que a coluna MOSTRA: com busca ligada, o
+  // card achado está à vista mesmo sendo antigo, e o marcado que a busca escondeu
+  // não está.
+  const aVista = data?.recorte && selectedIds.length > 0 ? idsAVista(filteredLeads, limites) : null;
+  const marcadosForaDaVista = aVista ? selectedIds.filter((id) => !aVista.has(id)).length : 0;
   const nomeAtual = data?.pipeline.name ?? initialName;
   // A aba "Funil" (nas telas de Agenda, Ligações e Recuperação) volta para o
   // ÚLTIMO quadro aberto neste navegador — é este efeito que o registra.
