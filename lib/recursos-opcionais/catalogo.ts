@@ -37,6 +37,7 @@ import { lerConfigDoJev } from "@/lib/ai/decisao/config";
 import { capacidadesLigadas, type CapacidadeDaOrganizacao } from "@/lib/organizacao/capacidades";
 import { conversaFicaComQuemAtendeu } from "@/lib/schemas/routing";
 import { configAssinatura } from "@/lib/messaging/assinatura";
+import { configConversaParada } from "@/lib/atendimento/conversa-parada";
 import { configFunilPorEtapa } from "@/lib/kanban/funil-por-etapa";
 import { configClienteQueVolta } from "@/lib/leads/cliente-que-volta-config";
 import { configAjustePelaConversa } from "@/lib/ai/ajustes-pela-conversa/config";
@@ -425,6 +426,16 @@ const DA_EMPRESA: RecursoOpcional[] = [
     quemDecide: "manager",
     href: "/app/settings/atendimento",
     ler: peloSettings((s) => configFunilPorEtapa(s).ligado),
+  },
+  {
+    id: "conversa_parada",
+    nome: "Fechar sozinha a conversa parada",
+    oQueFaz: "Depois de alguns dias sem nenhuma mensagem (20 de fábrica), a conversa fecha sozinha e reabre quando o cliente escreve. Quem espera resposta ou tem algo marcado não fecha.",
+    nivel: "organizacao",
+    padrao: "desligado",
+    quemDecide: "manager",
+    href: "/app/settings/atendimento",
+    ler: peloSettings((s) => configConversaParada(s).ligado),
   },
   {
     id: "ajuste_pela_conversa",

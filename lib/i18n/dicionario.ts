@@ -18505,6 +18505,17 @@ export const DICIONARIO: Traducoes = {
   "faltam": { es: "faltan" },
   "Buscando no funil inteiro…": { es: "Buscando en todo el embudo…" },
   "Buscando todos os cards do funil…": { es: "Buscando todas las tarjetas del embudo…" },
+  // PC-097: a conversa parada fecha sozinha.
+  "Fechamento da conversa parada salvo.": { es: "Cierre de la conversación inactiva guardado." },
+  "Fechar sozinha a conversa parada": { es: "Cerrar sola la conversación inactiva" },
+  "Ligada, a conversa que passa este prazo sem nenhuma mensagem fecha sozinha, como no botão Fechar. Ela continua na aba Fechadas com o histórico inteiro e reabre quando o cliente escreve. Não fecha: cliente que falou por último e está sem resposta, conversa que espera a equipe, follow-up em andamento, compromisso, mensagem ou retorno marcado, e grupo. O card do funil não muda de etapa.": { es: "Activada, la conversación que pasa este plazo sin ningún mensaje se cierra sola, como con el botón Cerrar. Sigue en la pestaña Cerradas con todo el historial y se reabre cuando el cliente escribe. No se cierra: cliente que habló por último y está sin respuesta, conversación que espera al equipo, seguimiento en curso, cita, mensaje o retorno programado, y grupo. La tarjeta del embudo no cambia de etapa." },
+  "Dias sem mensagem": { es: "Días sin mensajes" },
+  "Ver quantas fechariam hoje": { es: "Ver cuántas se cerrarían hoy" },
+  "Não consegui contar agora.": { es: "No pude contar ahora." },
+  "1 conversa fecharia hoje.": { es: "1 conversación se cerraría hoy." },
+  "{n} conversas fechariam hoje.": { es: "{n} conversaciones se cerrarían hoy." },
+  "Salvar fechamento da conversa parada": { es: "Guardar cierre de la conversación inactiva" },
+  "Depois de alguns dias sem nenhuma mensagem (20 de fábrica), a conversa fecha sozinha e reabre quando o cliente escreve. Quem espera resposta ou tem algo marcado não fecha.": { es: "Después de algunos días sin ningún mensaje (20 de fábrica), la conversación se cierra sola y se reabre cuando el cliente escribe. Quien espera respuesta o tiene algo programado no se cierra." },
 };
 
 /**

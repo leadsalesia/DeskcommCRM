@@ -28,7 +28,9 @@ import { AssinaturaForm } from "./_assinatura-form";
 import { NotaDeVozForm } from "./_nota-de-voz-form";
 import { AudioDaEquipeForm } from "./_audio-da-equipe-form";
 import { ClienteQueVoltaForm } from "./_cliente-que-volta-form";
+import { ConversaParadaForm } from "./_conversa-parada-form";
 import { FunilPorEtapaForm } from "./_funil-por-etapa-form";
+import { configConversaParada } from "@/lib/atendimento/conversa-parada";
 import { configFunilPorEtapa } from "@/lib/kanban/funil-por-etapa";
 import { configClienteQueVolta } from "@/lib/leads/cliente-que-volta-config";
 import { AjustePelaConversaForm } from "./_ajuste-pela-conversa-form";
@@ -137,6 +139,7 @@ export default async function AtendimentoSettingsPage() {
       <AudioDaEquipeForm inicial={naoTranscreverAudioDaEquipe(settings)} />
       <ClienteQueVoltaForm inicial={configClienteQueVolta(settings)} />
       <FunilPorEtapaForm inicial={configFunilPorEtapa(settings).ligado} />
+      <ConversaParadaForm inicial={configConversaParada(settings)} />
       {/* PC-069: só o administrador da instalação liga; para os demais a chave nem aparece. */}
       {ehAdminDaInstalacao(user) ? <AjustePelaConversaForm inicial={configAjustePelaConversa(settings)} /> : null}
       {/* PC-073: idem — os padrões de resposta no modelo menor. */}

@@ -126,6 +126,10 @@ export const AUDIT_ACTIONS = [
   "conversation.transferred",
   "conversation.released",
   "conversation.closed",
+  // PC-097: fechada pela rotina, depois de N dias sem mensagem. Separada de
+  // `conversation.closed` porque ninguém clicou: é por ela que se acha (e se
+  // reabre, se for preciso) o que a rotina fechou.
+  "conversation.closed_by_inactivity",
   // O arquivamento é terminal como o fechamento, e o evento é separado de
   // propósito: quem audita precisa distinguir "encerrou o atendimento" de
   // "mandou para o arquivo". Ver o corpo da issue #923.
@@ -1292,6 +1296,8 @@ export const AUDIT_ACTIONS = [
   "settings.cliente_que_volta_atualizado",
   // PC-096: liga ou desliga "o funil abre com 15 cards por etapa".
   "settings.funil_por_etapa_atualizado",
+  // PC-097: liga, desliga ou muda o prazo do fechamento da conversa parada.
+  "settings.conversa_parada_atualizado",
   // PC-069: a chave "ajustar a IA pela conversa" (Configurações › Atendimento,
   // só o administrador da instalação). Metadata com ligado e admin_do_escritorio.
   "settings.ajuste_pela_conversa_atualizado",
