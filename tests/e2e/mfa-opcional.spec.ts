@@ -17,6 +17,8 @@ import { randomUUID } from "node:crypto";
 import { test, expect, type Page } from "./helpers/test";
 import { createClient } from "@supabase/supabase-js";
 
+import { generateTotp } from "./utils/totp";
+
 const svc = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!,
@@ -155,5 +157,42 @@ test.describe("a verificação em duas etapas é escolha, não imposição", () 
     await entrar(page);
     await page.waitForURL(/\/app\//, { timeout: 30_000 });
     await expect(page.locator("body")).not.toContainText(BLOQUEADOR);
+  });
+
+  test("quem perdeu o celular entra com um código de recuperação", async ({ page }) => {
+    await entrar(page);
+    await page.waitForURL(/\/app\//, { timeout: 30_000 });
+    await page.goto("/app/settings/security");
+    await page.getByRole("button", { name: /^ativar$/i }).click();
+    await page.getByRole("button", { name: /iniciar configuração/i }).click();
+    await page.getByText(/não consegue escanear/i).click();
+    const segredo = (await page.locator("code").innerText()).trim();
+
+    // A janela do TOTP vira a cada 30s: perto da virada, espera a próxima.
+    const falta = 30_000 - (Date.now() % 30_000);
+    if (falta < 4_000) await page.waitForTimeout(falta + 300);
+    await page.locator('input[aria-label="Dígito 1"]').click();
+    await page.keyboard.type(generateTotp(segredo), { delay: 40 });
+    await expect(page.locator("#mfa-title")).toHaveText(/códigos de recuperação/i, { timeout: 15_000 });
+    const codigo = (await page.locator("div.font-mono").first().innerText()).match(/[A-Z2-9]{8}/)?.[0];
+    expect(codigo).toBeTruthy();
+
+    // Celular perdido: só a senha e o papel com os códigos.
+    await page.context().clearCookies();
+    await entrar(page);
+    await page.waitForURL(/\/login\/mfa/, { timeout: 30_000 });
+    await page.goto("/login/recovery");
+    await page.locator("#email").fill(email);
+    await page.locator("#recovery-code").fill(codigo!);
+    await page.getByRole("button", { name: /recuperar acesso/i }).click();
+    await page.waitForURL(/\/login\?recovery_used=1/, { timeout: 30_000 });
+
+    // O fator saiu: a senha sozinha volta a abrir o sistema.
+    await entrar(page);
+    await page.waitForURL(/\/app\//, { timeout: 30_000 });
+
+    const { data: linhas } = await svc.from("user_recovery_codes").select("used_at").eq("user_id", userId);
+    expect(linhas).toHaveLength(10);
+    expect(linhas!.filter((l) => l.used_at !== null)).toHaveLength(1);
   });
 });

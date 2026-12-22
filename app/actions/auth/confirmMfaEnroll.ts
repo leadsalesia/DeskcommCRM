@@ -67,8 +67,8 @@ export async function confirmMfaEnroll(
     code_hash: hashRecoveryCode(c),
   }));
 
-  // Recovery codes are written ONLY by the server (service role): migration 9060
-  // (achado A2) makes `user_recovery_codes` read-only to the session, so a
+  // Recovery codes are written ONLY by the server (service role): migrations
+  // 9060 and 9064 remove the session's access to `user_recovery_codes`, so a
   // user-scoped insert is denied by design. If the service role is missing we do
   // NOT return codes we failed to persist — that would lock the user out later.
   if (!isServiceRoleConfigured()) {
