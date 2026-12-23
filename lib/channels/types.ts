@@ -441,6 +441,22 @@ export interface ChannelAdapter {
   checkHealth?(input: ChannelTenantScope & { sessionRef: string }): Promise<ChannelHealth>;
 
   /**
+   * A mensagem que o canal ACEITOU saiu de verdade? (PC-101)
+   *
+   * Existe porque há plataforma que responde "aceitei", dá um id e só depois
+   * processa — e não avisa ninguém quando o processamento falha. Sem perguntar,
+   * a linha fica `sent` para sempre e a tela diz "enviado" de uma mensagem que
+   * o cliente nunca recebeu.
+   *
+   * OPCIONAL como os demais: canal que conta a falha pelo webhook não
+   * implementa, e quem chama (`conferir-entrega.ts`) testa a presença do método.
+   * NUNCA lança: não saber é um desfecho (`nao_sei`), não um erro.
+   */
+  consultarEntrega?(
+    input: ChannelTenantScope & { sessionRef: string; externalId: string },
+  ): Promise<EntregaConsultada>;
+
+  /**
    * O lado do CANAL de uma passagem para a equipe.
    *
    * Existe porque há canal em que a conversa mora DENTRO de outra plataforma de
@@ -562,6 +578,22 @@ export interface AcoesDoAtendimento {
   anotar(texto: string): Promise<void>;
   /** Executa a ação liberada `chave`. LANÇA se a chave não existir ou o transporte recusar. */
   executar(chave: string): Promise<void>;
+}
+
+/**
+ * O que a plataforma respondeu sobre UMA mensagem que ela já tinha aceitado.
+ *
+ * `falhou` só com sinal claro dela. Tudo o que não dá para afirmar (estado que
+ * o adapter não conhece, plataforma fora do ar, recusa da própria consulta) é
+ * `nao_sei`: dizer "falhou" de uma mensagem que chegou faria a equipe mandar de
+ * novo, e envio em dobro é pior que não-envio.
+ */
+export interface EntregaConsultada {
+  desfecho: "falhou" | "entregue" | "nao_sei";
+  /** O motivo da falha, já sem dígito longo nem endereço. */
+  motivo: string | null;
+  /** O estado cru, para o log aprender o vocabulário. Nunca texto do cliente. */
+  estado: string | null;
 }
 
 export interface ChannelHealth {

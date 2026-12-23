@@ -31,6 +31,7 @@ import { MAX_MEDIA_BYTES, MediaTooLargeError, type FetchedMedia } from "@/lib/me
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import { chamarApi } from "../atendimento-externo/api";
+import { lerEntrega } from "../atendimento-externo/entrega";
 import {
   ATENDIMENTO_EXTERNO_LABEL,
   resolverCredenciais,
@@ -41,6 +42,7 @@ import type {
   ChannelAdapter,
   ChannelHealth,
   ChannelTenantScope,
+  EntregaConsultada,
   OutboundEnvelope,
   RecipientInput,
 } from "../types";
@@ -159,6 +161,27 @@ export const chatguruAdapter: ChannelAdapter = {
     await envelope.beforeSend?.();
     const r = await chamarApi(creds, acao, parametros);
     return { externalId: r.messageId };
+  },
+
+  /**
+   * PC-101. A API aceita a mensagem, devolve um id e processa depois; a falha
+   * fica só na tela da plataforma. `message_status` é a pergunta. Nunca lança.
+   */
+  async consultarEntrega(input): Promise<EntregaConsultada> {
+    try {
+      const creds = await resolverCredenciais(createAdminClient(), {
+        organizationId: input.organizationId,
+        phoneId: input.sessionRef,
+      });
+      if (!creds) return { desfecho: "nao_sei", motivo: null, estado: "sem_credencial" };
+      const r = await chamarApi(creds, "message_status", { message_id: input.externalId });
+      return lerEntrega(r.corpo);
+    } catch (err) {
+      // A recusa da CONSULTA não é a falha da mensagem: pode ser chave, rede ou
+      // id que a plataforma ainda não conhece.
+      const codigo = (err instanceof Error ? err.message : "erro").split(":")[0] ?? "erro";
+      return { desfecho: "nao_sei", motivo: null, estado: `consulta_${codigo}`.slice(0, 60) };
+    }
   },
 
   /**
