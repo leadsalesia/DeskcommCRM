@@ -25,6 +25,8 @@
  * tem como saber) e quem desiste é o `send`, que LANÇA `chatguru_not_configured`
  * — o handler traduz o prefixo para `queued`, em vez de fingir um envio.
  */
+import { createHash } from "node:crypto";
+
 import { assertDestinoResolvidoSeguro } from "@/lib/automation/outbound-ip";
 import { assertSafeOutboundUrl } from "@/lib/automation/outbound-url";
 import { MAX_MEDIA_BYTES, MediaTooLargeError, type FetchedMedia } from "@/lib/messaging/media/types";
@@ -70,20 +72,23 @@ export function urlComNomeDoArquivo(url: string): string {
 }
 
 /**
- * PC-100. O áudio passa por uma etapa que só ele tem na plataforma (ela
- * normaliza o som), e nessa etapa o arquivo é salvo com o nome que vem DEPOIS DA
- * ÚLTIMA BARRA da URL — com `?token=…` e tudo. O token da URL assinada tem
- * centenas de letras, o nome passa do limite do sistema de arquivos (255) e
- * TODO áudio falhava com "File name too long" (22/12), depois de a API já ter
- * respondido que aceitou: aqui a mensagem ficava "enviada".
+ * PC-100. A plataforma tem uma etapa que normaliza o som, e nela o arquivo é
+ * salvo com o nome que vem DEPOIS DA ÚLTIMA BARRA da URL, com `?token=…` e tudo
+ * (deduzido do erro dela: `File name too long: '…/audio-<carimbo>-<arquivo>.ogg?token=…'`;
+ * vídeo e imagem saem com a mesma URL sem esse erro). O token da URL assinada
+ * tem centenas de letras, o nome passa do limite do sistema de arquivos (255) e
+ * TODO áudio falhava, depois de a API já ter respondido que aceitou.
  *
  * O conserto põe uma barra e um nome curto no FIM da URL, num parâmetro que o
- * Storage ignora: `…?token=…&download=…&arquivo=/audio.ogg`. Depois da última
- * barra fica só `audio.ogg`. O texto é somado à mão de propósito: remontar com
- * `searchParams` escreveria `%2F`, e a barra é o que resolve.
+ * Storage ignora: `…?token=…&download=…&arquivo=/audio-1a2b3c4d5e.ogg`. O texto é
+ * somado à mão de propósito: remontar com `searchParams` escreveria `%2F`, e a
+ * barra é o que resolve.
  *
- * Só o áudio: vídeo e imagem chegam ao lead com a URL de hoje. Só URL assinada
- * do Storage e com extensão; qualquer outra vai como veio. Nunca lança.
+ * O pedaço variável do nome é um resumo da própria URL: se alguma etapa de lá
+ * guardar o arquivo só pelo nome, dois clientes não podem dividir o mesmo.
+ *
+ * Só o áudio, só URL assinada do Storage e com extensão; qualquer outra vai como
+ * veio (um link de terceiro com nome longo continua sujeito ao erro). Nunca lança.
  */
 export function urlDoAudioComNomeCurto(url: string): string {
   const comNome = urlComNomeDoArquivo(url);
@@ -92,7 +97,8 @@ export function urlDoAudioComNomeCurto(url: string): string {
     if (!u.pathname.includes("/storage/v1/object/sign/") || !u.search || u.hash) return comNome;
     const extensao = /\.([a-z0-9]{2,5})$/i.exec(u.pathname)?.[1];
     if (!extensao) return comNome;
-    return `${comNome}&arquivo=/audio.${extensao.toLowerCase()}`;
+    const unico = createHash("sha256").update(comNome).digest("hex").slice(0, 10);
+    return `${comNome}&arquivo=/audio-${unico}.${extensao.toLowerCase()}`;
   } catch {
     return comNome;
   }
