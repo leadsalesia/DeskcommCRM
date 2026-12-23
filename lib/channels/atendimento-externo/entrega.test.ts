@@ -30,6 +30,15 @@ describe("lerEntrega (PC-101)", () => {
     expect(lerEntrega({ message_status: "read" }).desfecho).toBe("entregue");
   });
 
+  it("a resposta que a documentação da plataforma mostra não muda nada na tela", () => {
+    expect(lerEntrega({ message_status: "sent", result: "success", code: 200 })).toEqual({
+      desfecho: "nao_sei",
+      motivo: null,
+      estado: "sent",
+    });
+    expect(lerEntrega({ message_status: "scheduled", result: "success", code: 200 }).desfecho).toBe("nao_sei");
+  });
+
   it("o que não reconhece é 'não sei', nunca falha: o desfecho DA CONSULTA não é o da mensagem", () => {
     for (const corpo of [
       {},

@@ -36,7 +36,7 @@ const LIMITE = 40;
 
 export const CODIGO_DA_FALHA = "falha_na_plataforma";
 /** Estados de quem ainda está a caminho: conhecidos, não precisam de rastro. */
-const A_CAMINHO = /^(sent|enviad[ao]|pending|pendente|queued?|waiting|aguardando|processing|processando)$/i;
+const A_CAMINHO = /^(sent|enviad[ao]|scheduled|agendad[ao]|pending|pendente|queued?|waiting|aguardando|processing|processando)$/i;
 const MOTIVO_PADRAO = "A plataforma aceitou a mensagem e não conseguiu entregar.";
 
 interface Linha {

@@ -1,8 +1,9 @@
 /**
  * Lê a resposta de `message_status` da plataforma de atendimento (PC-101).
  *
- * Puro. O vocabulário dela é aberto e não está todo documentado, então a régua é
- * assimétrica de propósito: `falhou` exige palavra de falha no ESTADO ou um
+ * Puro. A documentação dela (lida em 23/12/2026) mostra a forma da resposta,
+ * `{ message_status: "sent", result: "success", code: 200 }`, e NÃO lista os outros
+ * estados nem o de falha. Então a régua é assimétrica de propósito: `falhou` exige palavra de falha no ESTADO ou um
  * campo de erro preenchido; o que não se reconhece é `nao_sei` e volta cru para
  * o log. Errar para `nao_sei` deixa a tela como estava; errar para `falhou`
  * faria a equipe repetir uma mensagem que o cliente recebeu.
