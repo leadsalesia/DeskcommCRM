@@ -69,6 +69,35 @@ export function urlComNomeDoArquivo(url: string): string {
   }
 }
 
+/**
+ * PC-100. O áudio passa por uma etapa que só ele tem na plataforma (ela
+ * normaliza o som), e nessa etapa o arquivo é salvo com o nome que vem DEPOIS DA
+ * ÚLTIMA BARRA da URL — com `?token=…` e tudo. O token da URL assinada tem
+ * centenas de letras, o nome passa do limite do sistema de arquivos (255) e
+ * TODO áudio falhava com "File name too long" (22/12), depois de a API já ter
+ * respondido que aceitou: aqui a mensagem ficava "enviada".
+ *
+ * O conserto põe uma barra e um nome curto no FIM da URL, num parâmetro que o
+ * Storage ignora: `…?token=…&download=…&arquivo=/audio.ogg`. Depois da última
+ * barra fica só `audio.ogg`. O texto é somado à mão de propósito: remontar com
+ * `searchParams` escreveria `%2F`, e a barra é o que resolve.
+ *
+ * Só o áudio: vídeo e imagem chegam ao lead com a URL de hoje. Só URL assinada
+ * do Storage e com extensão; qualquer outra vai como veio. Nunca lança.
+ */
+export function urlDoAudioComNomeCurto(url: string): string {
+  const comNome = urlComNomeDoArquivo(url);
+  try {
+    const u = new URL(comNome);
+    if (!u.pathname.includes("/storage/v1/object/sign/") || !u.search || u.hash) return comNome;
+    const extensao = /\.([a-z0-9]{2,5})$/i.exec(u.pathname)?.[1];
+    if (!extensao) return comNome;
+    return `${comNome}&arquivo=/audio.${extensao.toLowerCase()}`;
+  } catch {
+    return comNome;
+  }
+}
+
 /** Anotação e resumo têm teto: a plataforma corta, e um texto enorme não ajuda ninguém. */
 const TETO_DA_NOTA = 2_000;
 
@@ -146,7 +175,11 @@ export const chatguruAdapter: ChannelAdapter = {
       acao = "message_file_send";
       parametros = {
         chat_number: chatNumber,
-        file_url: urlComNomeDoArquivo(envelope.media.url),
+        // PC-100: o áudio precisa do nome curto depois da última barra.
+        file_url:
+          envelope.kind === "audio"
+            ? urlDoAudioComNomeCurto(envelope.media.url)
+            : urlComNomeDoArquivo(envelope.media.url),
         caption: (envelope.media.caption ?? envelope.body ?? "").slice(0, 1_000),
       };
     } else if (envelope.kind === "text") {
