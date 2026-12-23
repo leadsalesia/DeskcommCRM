@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CredenciaisDoAtendimentoExterno } from "../atendimento-externo/credenciais";
-import { chatguruAdapter, urlComNomeDoArquivo } from "./chatguru";
+import { chatguruAdapter, urlComNomeDoArquivo, urlDoAudioComNomeCurto } from "./chatguru";
 
 const { resolver } = vi.hoisted(() => ({
   resolver: vi.fn<(...args: unknown[]) => Promise<CredenciaisDoAtendimentoExterno | null>>(),
@@ -109,6 +109,67 @@ describe("adapter do canal dentro da plataforma (PC-047)", () => {
     expect(urlComNomeDoArquivo(ja)).toBe(ja);
     expect(urlComNomeDoArquivo("https://x.supabase.co/storage/v1/object/sign/b/semextensao?token=t")).toBe(
       "https://x.supabase.co/storage/v1/object/sign/b/semextensao?token=t",
+    );
+  });
+
+  it("PC-100: depois da última barra, a URL do áudio tem só um nome curto (a plataforma salva o arquivo com esse nome)", async () => {
+    resolver.mockResolvedValue(creds());
+    // Tamanhos parecidos com os reais: nome com resumo de 64 letras e token de ~500.
+    const token = `${"a".repeat(120)}.${"b".repeat(330)}.${"c".repeat(86)}`;
+    const assinada = `https://x.supabase.co/storage/v1/object/sign/whatsapp-media/org/conv/audio-pronto/${"d".repeat(64)}-1700000000000.ogg?token=${token}`;
+    const nomeNaPlataforma = (url: string) => `audio-20260101000000000000-${url.split("/").pop()}`;
+    // O defeito: com a URL de antes o nome não cabe no sistema de arquivos.
+    expect(nomeNaPlataforma(urlComNomeDoArquivo(assinada)).length).toBeGreaterThan(255);
+
+    await chatguruAdapter.send({
+      organizationId: ORG,
+      sessionRef: "fone_teste",
+      to: "5500900000001",
+      kind: "audio",
+      media: { url: assinada, mime: "audio/ogg;codecs=opus" },
+    });
+    expect(chamadas[0]?.get("action")).toBe("message_file_send");
+    const enviada = chamadas[0]?.get("file_url") ?? "";
+    expect(enviada.split("/").pop()).toMatch(/^audio-[0-9a-f]{10}\.ogg$/);
+    expect(nomeNaPlataforma(enviada).length).toBeLessThan(255);
+    // O Storage continua recebendo o mesmo arquivo e o mesmo token.
+    expect(new URL(enviada).pathname).toBe(new URL(assinada).pathname);
+    expect(new URL(enviada).searchParams.get("token")).toBe(token);
+  });
+
+  it("PC-100: dois áudios nunca dividem o mesmo nome; o mesmo áudio dá sempre o mesmo", () => {
+    const url = (conversa: string) =>
+      `https://x.supabase.co/storage/v1/object/sign/whatsapp-media/org/${conversa}/audio-pronto/fala.ogg?token=t`;
+    const nome = (u: string) => urlDoAudioComNomeCurto(u).split("/").pop();
+    expect(nome(url("conversa-a"))).not.toBe(nome(url("conversa-b")));
+    expect(nome(url("conversa-a"))).toBe(nome(url("conversa-a")));
+  });
+
+  it("PC-100: vídeo e imagem seguem com a URL do PC-065, sem o nome curto", async () => {
+    resolver.mockResolvedValue(creds());
+    const assinada = "https://x.supabase.co/storage/v1/object/sign/agenda-media/org/video-1.mp4?token=abc.def";
+    await chatguruAdapter.send({
+      organizationId: ORG,
+      sessionRef: "fone_teste",
+      to: "5500900000001",
+      kind: "video",
+      media: { url: assinada, mime: "video/mp4" },
+    });
+    expect(chamadas[0]?.get("file_url")).toBe(urlComNomeDoArquivo(assinada));
+  });
+
+  it("PC-100: áudio que não é URL assinada do Storage, ou sem extensão, vai como veio; nunca lança", () => {
+    for (const url of [
+      "https://storage.exemplo.com/a.ogg?sig=1",
+      "https://x.supabase.co/storage/v1/object/sign/b/semextensao?token=t",
+      // Com fragmento, o que se somasse ao fim nem chegaria ao servidor.
+      "https://x.supabase.co/storage/v1/object/sign/b/a.ogg?token=t&download=a.ogg#x",
+      "não é url",
+    ]) {
+      expect(urlDoAudioComNomeCurto(url)).toBe(url);
+    }
+    expect(urlDoAudioComNomeCurto("https://x.supabase.co/storage/v1/object/sign/b/a.OGG?token=t&download=a.OGG")).toMatch(
+      /\?token=t&download=a\.OGG&arquivo=\/audio-[0-9a-f]{10}\.ogg$/,
     );
   });
 
