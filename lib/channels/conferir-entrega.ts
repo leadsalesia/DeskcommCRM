@@ -33,6 +33,12 @@ export const JANELA_DE_MS = 45 * 1000;
 export const JANELA_ATE_MS = 6 * 60 * 1000;
 /** Teto de perguntas por rodada: cada uma é uma chamada de rede. */
 const LIMITE = 40;
+/**
+ * Passado isto, a rodada para e avisa o que já achou: a plataforma lenta não pode
+ * empilhar rodadas (o agendador chama a cada minuto). Quem ficou de fora é
+ * perguntado na rodada seguinte, enquanto estiver na janela.
+ */
+export const PRAZO_DA_RODADA_MS = 40 * 1000;
 
 export const CODIGO_DA_FALHA = "falha_na_plataforma";
 /** Estados de quem ainda está a caminho: conhecidos, não precisam de rastro. */
@@ -102,10 +108,14 @@ export async function conferirEntregas(
   const linhas = (data ?? []) as unknown as Linha[];
   const falhasPorOrg = new Map<string, string[]>();
   const estadosNovos: Record<string, number> = {};
+  const fim = Date.now() + PRAZO_DA_RODADA_MS;
+  let perguntadas = 0;
 
   for (const m of linhas) {
     const sessao = sessoes.get(m.channel_session_id);
     if (!sessao?.adapter.consultarEntrega) continue;
+    if (Date.now() > fim) break;
+    perguntadas += 1;
     const r = await sessao.adapter.consultarEntrega({
       organizationId: m.organization_id,
       sessionRef: sessao.sessionRef,
@@ -193,5 +203,5 @@ export async function conferirEntregas(
   if (Object.keys(estadosNovos).length > 0) {
     logger.info("[conferir-entrega] estados sem desfecho", { estados: estadosNovos, requestId });
   }
-  return { perguntadas: linhas.length, falhas, organizacoes: falhasPorOrg.size };
+  return { perguntadas, falhas, organizacoes: falhasPorOrg.size };
 }

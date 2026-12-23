@@ -14,12 +14,21 @@ import { semDigitosLongos } from "./api";
 /** Campos que dizem o estado DA MENSAGEM. `result` e `code` são da consulta, não dela. */
 const CAMPO_DE_ESTADO = /^(message_?)?(status|state|situacao)$/i;
 const CAMPO_DE_ERRO = /^(message_?|status_?)?(error|erro)(_?(message|description|msg|descricao))?$/i;
-const PALAVRA_DE_FALHA = /\b(error|erro|failed|failure|fail|falha|falhou|undelivered|rejected)\b/i;
-const PALAVRA_DE_ENTREGA = /\b(delivered|entregue|read|lida|lido)\b/i;
+/** O estado COMEÇA pela falha ("error", "failed: ..."). "Sem erro" não começa. */
+const ESTADO_DE_FALHA = /^(error|erro|failed|failure|fail|falha|falhou|undelivered|rejected)\b/i;
+/** O estado É a entrega, inteiro: "not delivered" e "não entregue" contêm a palavra e dizem o contrário. */
+const ESTADO_DE_ENTREGA = /^(delivered|entregue|read|lida|lido)$/i;
+/** Vazio escrito por extenso: um campo de erro com isto não acusa erro nenhum. */
+const VAZIO_POR_EXTENSO = /^(none|null|nil|undefined|false|0|n\/?a|-+|ok|success|sucesso|no[ _]errors?|sem[ _]erros?|nenhum(a)?)\.?$/i;
 
-/** Tira endereço (a URL assinada leva token) e número longo; corta. */
+/** Tira endereço (a URL assinada leva token), e-mail e número longo; corta. */
 function motivoLimpo(texto: string): string {
-  return semDigitosLongos(texto.replace(/https?:\/\/\S+/gi, "…").replace(/\?token=\S*/gi, ""))
+  return semDigitosLongos(
+    texto
+      .replace(/https?:\/\/\S+/gi, "…")
+      .replace(/\?token=\S*/gi, "")
+      .replace(/[^\s@]+@[^\s@]+/g, "…"),
+  )
     .replace(/'?\/tmp\/\S+/g, "")
     .replace(/[\s:'-]+$/, "")
     .slice(0, 200);
@@ -43,16 +52,20 @@ function campos(corpo: Record<string, unknown>): Array<[string, unknown]> {
 export function lerEntrega(corpo: Record<string, unknown>): EntregaConsultada {
   const pares = campos(corpo);
   const estado = pares.map(([k, v]) => (CAMPO_DE_ESTADO.test(k) ? textoDe(v) : null)).find((t) => t !== null) ?? null;
-  const erro = pares.map(([k, v]) => (CAMPO_DE_ERRO.test(k) ? textoDe(v) : null)).find((t) => t !== null) ?? null;
+  const erro =
+    pares
+      .map(([k, v]) => (CAMPO_DE_ERRO.test(k) ? textoDe(v) : null))
+      .find((t) => t !== null && !VAZIO_POR_EXTENSO.test(t)) ?? null;
   const estadoCru = estado === null ? null : motivoLimpo(estado).slice(0, 60);
 
+  // A entrega dita com todas as letras vence qualquer campo ao lado.
+  if (estado !== null && ESTADO_DE_ENTREGA.test(estado)) {
+    return { desfecho: "entregue", motivo: null, estado: estadoCru };
+  }
   if (erro !== null) return { desfecho: "falhou", motivo: motivoLimpo(erro), estado: estadoCru };
-  if (estado !== null && PALAVRA_DE_FALHA.test(estado)) {
+  if (estado !== null && ESTADO_DE_FALHA.test(estado)) {
     const descricao = textoDe(corpo.description) ?? textoDe(corpo.message_status_description) ?? estado;
     return { desfecho: "falhou", motivo: motivoLimpo(descricao), estado: estadoCru };
-  }
-  if (estado !== null && PALAVRA_DE_ENTREGA.test(estado)) {
-    return { desfecho: "entregue", motivo: null, estado: estadoCru };
   }
   return { desfecho: "nao_sei", motivo: null, estado: estadoCru };
 }

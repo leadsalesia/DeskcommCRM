@@ -12,7 +12,7 @@ vi.mock("./index", () => ({
   getAdapter: (p: string) => (p === "chatguru" ? { consultarEntrega: consultar } : {}),
 }));
 
-import { CODIGO_DA_FALHA, conferirEntregas, JANELA_ATE_MS, JANELA_DE_MS } from "./conferir-entrega";
+import { CODIGO_DA_FALHA, conferirEntregas, JANELA_ATE_MS, JANELA_DE_MS, PRAZO_DA_RODADA_MS } from "./conferir-entrega";
 
 const ORG = "22222222-2222-4222-8222-222222222222";
 const AGORA = new Date("2026-12-23T15:00:00.000Z");
@@ -121,6 +121,21 @@ describe("conferirEntregas", () => {
     const { client, chamadas } = dubleDoClient({ mensagens: [mensagem("m1")], claimPerdido: true });
     expect((await conferirEntregas(client, AGORA, "r")).falhas).toBe(0);
     expect(chamadas.some((c) => c.tabela === "rpc:emit_event" || c.tabela === "agent_inbox_items")).toBe(false);
+  });
+
+  it("plataforma lenta: a rodada para no prazo e ainda avisa o que já achou", async () => {
+    vi.useFakeTimers({ now: AGORA, toFake: ["Date"] });
+    try {
+      consultar.mockImplementation(async () => {
+        vi.setSystemTime(Date.now() + PRAZO_DA_RODADA_MS + 1);
+        return { desfecho: "falhou", motivo: "x", estado: "error" };
+      });
+      const { client, chamadas } = dubleDoClient({ mensagens: [mensagem("m1"), mensagem("m2")] });
+      expect(await conferirEntregas(client, AGORA, "r")).toEqual({ perguntadas: 1, falhas: 1, organizacoes: 1 });
+      expect(chamadas.filter((c) => c.tabela === "agent_inbox_items")).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("busca só saída aceita, sem entrega, dentro da janela e das conexões que respondem", async () => {
