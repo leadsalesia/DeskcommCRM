@@ -116,4 +116,16 @@ describe("agenda dos grupos (9059)", () => {
       pool.query(`update agenda_grupos_config set janela_inicio = 20, janela_fim = 9 where organization_id = $1`, [ORG]),
     ).rejects.toThrow(/agenda_grupos_config_janela/);
   });
+
+  it("marcar todos nasce falso e nunca nulo (9065)", async () => {
+    const { rows } = await pool.query<{ marcar_todos: boolean }>(
+      `insert into agenda_grupos_postagens (organization_id, group_chat_id, tipo, texto, enviar_em)
+       values ($1, $2, 'texto', 'Sem pedir marcação', now() + interval '1 day') returning marcar_todos`,
+      [ORG, GRUPO],
+    );
+    expect(rows[0]!.marcar_todos).toBe(false);
+    await expect(
+      pool.query(`update agenda_grupos_postagens set marcar_todos = null where organization_id = $1`, [ORG]),
+    ).rejects.toThrow(/null value in column "marcar_todos"/);
+  });
 });

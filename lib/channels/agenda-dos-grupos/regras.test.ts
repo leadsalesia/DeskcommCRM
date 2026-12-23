@@ -53,6 +53,27 @@ describe("pedido", () => {
     expect(pedidoSchema.safeParse({ ...base, grupos: [], tipo: "texto", texto: "a" }).success).toBe(false);
     expect(pedidoSchema.safeParse({ ...base, grupos: [], todos_da_abordagem: true, tipo: "texto", texto: "a" }).success).toBe(true);
   });
+
+  it("marcar todos: só quando pedido, e recusado em áudio e enquete com a frase (PC-102)", () => {
+    const texto = { ...base, tipo: "texto", texto: "Oi, grupo" };
+    expect(pedidoSchema.parse(texto).marcar_todos).toBe(false);
+    expect(pedidoSchema.parse({ ...texto, marcar_todos: true }).marcar_todos).toBe(true);
+    // Só o booleano vale: "sim" ou 1 não marcam o grupo por engano.
+    expect(pedidoSchema.safeParse({ ...texto, marcar_todos: "sim" }).success).toBe(false);
+
+    const midia = { ...base, midia_path: "org/agenda-grupos/a", marcar_todos: true };
+    for (const [tipo, mime] of [["imagem", "image/jpeg"], ["video", "video/mp4"], ["documento", "application/pdf"]]) {
+      expect(pedidoSchema.safeParse({ ...midia, tipo, midia_mime: mime }).success).toBe(true);
+    }
+    for (const recusado of [
+      { ...midia, tipo: "audio", midia_mime: "audio/ogg" },
+      { ...base, tipo: "enquete", enquete_codigo: "primeiro-passo", marcar_todos: true },
+    ]) {
+      const r = pedidoSchema.safeParse(recusado);
+      expect(r.success).toBe(false);
+      expect(r.error?.issues[0]?.message).toMatch(/Áudio e enquete não marcam/);
+    }
+  });
 });
 
 describe("horários do pedido", () => {

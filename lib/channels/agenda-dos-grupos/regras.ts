@@ -27,6 +27,9 @@ export type TipoDePostagem = (typeof TIPOS)[number];
 /** Os tipos que levam arquivo. */
 export const TIPOS_DE_MIDIA: readonly TipoDePostagem[] = ["audio", "imagem", "video", "documento"];
 export const ehMidia = (t: string): boolean => (TIPOS_DE_MIDIA as readonly string[]).includes(t);
+/** Os tipos que sabem marcar o grupo inteiro (PC-102): a nota de voz e a enquete do WhatsApp não levam menção. */
+export const TIPOS_QUE_MARCAM_TODOS: readonly TipoDePostagem[] = ["texto", "imagem", "video", "documento"];
+export const podeMarcarTodos = (t: string): boolean => (TIPOS_QUE_MARCAM_TODOS as readonly string[]).includes(t);
 
 /** O teto do arquivo (o WhatsApp aceita até 16 MB de mídia e 100 MB de documento; o servidor segura em 64 MB). */
 export const TAMANHO_MAX_MIDIA = 64 * 1024 * 1024;
@@ -123,6 +126,8 @@ export const pedidoSchema = z
     midia_mime: z.string().trim().regex(MIME).optional(),
     nome_arquivo: z.string().trim().min(1).max(200).optional(),
     legenda: z.string().trim().min(1).max(1024).optional(),
+    /** Marca todo mundo do grupo NESTA postagem (PC-102). Só quando pedido: sem o campo, ninguém é marcado. */
+    marcar_todos: z.boolean().default(false),
     /** O primeiro (ou único) horário, ISO-8601. */
     enviar_em: z.string().datetime({ offset: true }),
     /** Repetição semanal: nos dias marcados, na hora marcada (fuso da organização), até `ate` ou 60 dias. */
@@ -145,6 +150,9 @@ export const pedidoSchema = z
   )
   .refine((p) => !p.legenda || ["imagem", "video", "documento"].includes(p.tipo), {
     message: "Legenda só em imagem, vídeo ou documento.",
+  })
+  .refine((p) => !p.marcar_todos || podeMarcarTodos(p.tipo), {
+    message: "Áudio e enquete não marcam ninguém no WhatsApp. Programe um texto, imagem, vídeo ou documento com a marcação.",
   })
   .refine((p) => p.todos_da_abordagem || p.grupos.length > 0, { message: "Escolha ao menos um grupo." });
 export type PedidoDeAgenda = z.infer<typeof pedidoSchema>;

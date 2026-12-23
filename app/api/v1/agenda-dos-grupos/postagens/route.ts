@@ -11,6 +11,9 @@
  * Só sai em grupo LIGADO no número de QR escolhido (Conexões › Grupos), dentro
  * da janela e do ritmo da organização, até 60 dias à frente. A chave da agenda
  * precisa estar ligada.
+ *
+ * `marcar_todos: true` (PC-102) marca todo mundo do grupo naquela postagem; sem
+ * o campo, ninguém é marcado. Vale para texto, imagem, vídeo e documento.
  */
 import { randomUUID } from "node:crypto";
 
@@ -46,7 +49,7 @@ export const runtime = "nodejs";
 
 const RECURSO = "agenda_grupos_postagens";
 const COLUNAS =
-  "id, channel_session_id, group_chat_id, tipo, texto, enquete_codigo, midia_mime, nome_arquivo, legenda, enviar_em, status, serie_id, erro, enviada_em, created_at";
+  "id, channel_session_id, group_chat_id, tipo, texto, enquete_codigo, midia_mime, nome_arquivo, legenda, marcar_todos, enviar_em, status, serie_id, erro, enviada_em, created_at";
 
 const filtroSchema = z.object({
   status: z.enum(STATUS).optional(),
@@ -211,6 +214,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       midia_mime: ehMidia(p.tipo) ? p.midia_mime : null,
       nome_arquivo: ehMidia(p.tipo) ? (p.nome_arquivo ?? null) : null,
       legenda: ehMidia(p.tipo) ? (p.legenda ?? null) : null,
+      marcar_todos: p.marcar_todos,
       enviar_em: h.toISOString(),
       serie_id: serie,
       criado_por: authz.user.id,
@@ -227,7 +231,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     resourceType: RECURSO,
     resourceId: primeiraId,
     requestId,
-    metadata: { tipo: p.tipo, postagens: linhas.length, grupos: grupos.length, serie_id: serie },
+    metadata: {
+      tipo: p.tipo,
+      postagens: linhas.length,
+      grupos: grupos.length,
+      serie_id: serie,
+      ...(p.marcar_todos ? { marcar_todos: true } : {}),
+    },
   });
   return ok({ serie_id: serie, postagens: criadas ?? [] }, { requestId });
 }

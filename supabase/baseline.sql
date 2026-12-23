@@ -65230,3 +65230,13 @@ begin
   end if;
 end $$;
 revoke all on table public.user_recovery_codes from anon, authenticated;
+
+-- ---- marcar todos na postagem do grupo (migration 9065) ----
+-- ─── Marcar todos na postagem do grupo (tabela da 9059) ─────────────────────
+--
+-- A escolha é da POSTAGEM, nunca da organização: falso é o de hoje (ninguém é
+-- marcado), e só vira verdadeiro quando quem programa pede.
+alter table public.agenda_grupos_postagens
+  add column if not exists marcar_todos boolean not null default false;
+
+notify pgrst, 'reload schema';

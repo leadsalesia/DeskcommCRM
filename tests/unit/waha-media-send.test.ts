@@ -28,6 +28,14 @@ describe("wahaSendPlanFor", () => {
     expect(plan.endpoint).toBe("sendFile");
     expect((plan.payload.file as { filename: string }).filename).toBe("doc.pdf");
   });
+  it("marcar todos: imagem, vídeo e documento levam `mentions`; voz nunca; sem pedir, ninguém (PC-102)", () => {
+    for (const kind of ["image", "video", "document"]) {
+      expect(wahaSendPlanFor(kind, { ...media, marcarTodos: true }).payload.mentions).toEqual(["all"]);
+      expect(wahaSendPlanFor(kind, media).payload).not.toHaveProperty("mentions");
+      expect(wahaSendPlanFor(kind, { ...media, marcarTodos: false }).payload).not.toHaveProperty("mentions");
+    }
+    expect(wahaSendPlanFor("audio", { ...media, marcarTodos: true }).payload).not.toHaveProperty("mentions");
+  });
 });
 
 describe("isMediaPathOwnedBy", () => {

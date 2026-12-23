@@ -13,7 +13,8 @@
  *   3. REIVINDICA (`agendada → enviando`, compare-and-set) antes de qualquer
  *      chamada: duas rodadas sobrepostas nunca mandam a mesma postagem duas vezes.
  *   4. Sai pelo número de QR da postagem: texto como texto; enquete com a
- *      pergunta e as opções do cadastro, uma resposta só.
+ *      pergunta e as opções do cadastro, uma resposta só. A postagem programada
+ *      com `marcar_todos` marca o grupo inteiro (PC-102); as outras, ninguém.
  *
  * Cada envio e cada falha é auditado na organização, só com a forma (tipo), nunca
  * o conteúdo. Rodada sem efeito não audita nada.
@@ -31,7 +32,7 @@ import { lerEnquetes, type EnqueteCadastrada } from "../atendimento-externo/enqu
 import { canalDesativado } from "../desativado";
 import { fusoValido } from "@/lib/tempo/fusos";
 import { assinarParaEnvio, caminhoDaOrganizacao } from "./midia";
-import { dentroDaJanelaDaAgenda, FUSO_PADRAO, ENVIANDO_PRESO_MIN, lerConfig, numeroPostaNaAgenda, semDigitosLongos } from "./regras";
+import { dentroDaJanelaDaAgenda, FUSO_PADRAO, ENVIANDO_PRESO_MIN, lerConfig, numeroPostaNaAgenda, podeMarcarTodos, semDigitosLongos } from "./regras";
 
 const TABELA = "agenda_grupos_postagens";
 /** Postagens ENVIADAS por rodada (o cron roda a cada minuto, com 45 s). */
@@ -45,7 +46,13 @@ export const ATRASO_MAXIMO_MIN = 120;
 
 /** O pedaço do cliente do WhatsApp por QR que a agenda usa. */
 export interface ClienteDosGrupos {
-  sendMessage(session: string, chatId: string, text: string): Promise<unknown>;
+  sendMessage(
+    session: string,
+    chatId: string,
+    text: string,
+    replyTo?: string | null,
+    opcoes?: { marcarTodos?: boolean },
+  ): Promise<unknown>;
   sendPoll(session: string, chatId: string, pergunta: string, opcoes: readonly string[]): Promise<unknown>;
   sendMedia(session: string, chatId: string, plan: { endpoint: string; payload: Record<string, unknown> }): Promise<unknown>;
 }
@@ -79,6 +86,7 @@ interface Vencida {
   midia_mime?: string | null;
   nome_arquivo?: string | null;
   legenda?: string | null;
+  marcar_todos?: boolean | null;
   enviar_em: string;
 }
 
@@ -182,7 +190,7 @@ export async function rodadaDaAgenda(admin: SupabaseClient, deps: DepsDaAgenda =
   const { data: vencidas, error } = await admin
     .from(TABELA)
     .select(
-      "id, organization_id, channel_session_id, group_chat_id, tipo, texto, enquete_codigo, midia_path, midia_mime, nome_arquivo, legenda, enviar_em",
+      "id, organization_id, channel_session_id, group_chat_id, tipo, texto, enquete_codigo, midia_path, midia_mime, nome_arquivo, legenda, marcar_todos, enviar_em",
     )
     .eq("status", "agendada")
     .lte("enviar_em", agora.toISOString())
@@ -285,9 +293,13 @@ export async function rodadaDaAgenda(admin: SupabaseClient, deps: DepsDaAgenda =
       if (!grupoLigado) throw new Error("O grupo foi desligado neste número.");
 
       let resposta: unknown = null;
+      // PC-102: marcar o grupo inteiro só na postagem que pediu, e só no tipo que sabe marcar.
+      const marcarTodos = linha.marcar_todos === true && podeMarcarTodos(linha.tipo);
       if (linha.tipo === "texto") {
         if (!linha.texto) throw new Error("Postagem sem texto.");
-        resposta = await cliente.sendMessage(s.waha_session_name, linha.group_chat_id, linha.texto);
+        resposta = marcarTodos
+          ? await cliente.sendMessage(s.waha_session_name, linha.group_chat_id, linha.texto, null, { marcarTodos })
+          : await cliente.sendMessage(s.waha_session_name, linha.group_chat_id, linha.texto);
       } else if (linha.tipo === "enquete") {
         if (!enquetesDe.has(org)) enquetesDe.set(org, await lerEnquetes(admin, org));
         const enquete = enquetesDe.get(org)!.find((e) => e.codigo === linha.enquete_codigo && e.ativa);
@@ -306,6 +318,7 @@ export async function rodadaDaAgenda(admin: SupabaseClient, deps: DepsDaAgenda =
           mime: linha.midia_mime,
           filename: linha.nome_arquivo ?? undefined,
           caption: linha.tipo === "audio" ? undefined : (linha.legenda ?? undefined),
+          marcarTodos,
         });
         resposta = await cliente.sendMedia(s.waha_session_name, linha.group_chat_id, plano);
       } else {
@@ -319,7 +332,7 @@ export async function rodadaDaAgenda(admin: SupabaseClient, deps: DepsDaAgenda =
         organizationId: org,
         resourceType: TABELA,
         resourceId: linha.id,
-        metadata: { tipo: linha.tipo },
+        metadata: { tipo: linha.tipo, ...(marcarTodos ? { marcar_todos: true } : {}) },
       });
     } catch (err) {
       const motivo = err instanceof Error ? err.message : String(err);
