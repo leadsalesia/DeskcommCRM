@@ -11,6 +11,8 @@ import { describeWahaServer, type WahaServerCapabilities } from "@/lib/channels/
 import { logger } from "@/lib/logger";
 import { classificarFalhaDeAlcance, explicarFalhaDeAlcance } from "@/lib/net/alcance";
 
+import { MENCAO_DE_TODOS } from "./media-send";
+
 /**
  * AS CONVERSAS QUE O CRM NÃO ATENDE, E POR ISSO NÃO PRECISA RECEBER.
  *
@@ -810,7 +812,9 @@ export class WahaClient {
     chatId: string,
     text: string,
     replyTo?: string | null,
+    opcoes: { marcarTodos?: boolean } = {},
   ): Promise<unknown> {
+    const mencoes = mencoesDoEnvio(chatId, text, opcoes.marcarTodos === true);
     const res = await this.fetchComTeto(`${this.baseUrl}/api/sendText`, {
       method: "POST",
       headers: {
@@ -821,14 +825,17 @@ export class WahaClient {
       // "nada", e a API não tem por que ser gentil com isso.
       // Em grupo, `@5531999990000` no texto vira menção de verdade (notifica a pessoa)
       // só se o número também for em `mentions`. Fora de grupo, nada muda.
+      // `marcarTodos` (PC-102) marca o grupo inteiro sem escrever nada no texto.
       body: JSON.stringify({
         session,
         chatId,
         text,
         ...(replyTo ? { reply_to: replyTo } : {}),
-        ...(mencoesDoTexto(chatId, text).length ? { mentions: mencoesDoTexto(chatId, text) } : {}),
+        ...(mencoes.length ? { mentions: mencoes } : {}),
       }),
-    });
+      // Marcando todos, o servidor busca os participantes ANTES de enviar: com o teto
+      // curto, a postagem viraria `falhou` aqui e sairia no grupo mesmo assim.
+    }, opcoes.marcarTodos ? TETO_DE_MIDIA_MS : undefined);
     if (!res.ok) throw new Error(`waha_${res.status}`);
     return res.json();
   }
@@ -1057,4 +1064,16 @@ export function mencoesDoTexto(chatId: string, text: string): string[] {
   const ids = new Set<string>();
   for (const m of text.matchAll(/(?:^|\s)@(\d{10,15})\b/g)) ids.add(`${m[1]}@c.us`);
   return [...ids];
+}
+
+/**
+ * As menções de um envio: o grupo inteiro quando pedido (PC-102), senão as do texto.
+ *
+ * `["all"]` é a palavra que o WAHA troca pelos participantes do grupo, menos o
+ * próprio número. Ela existe em texto, imagem, vídeo e documento; fora de grupo o
+ * servidor recusa com 422, então aqui ela nunca sai numa conversa individual.
+ */
+export function mencoesDoEnvio(chatId: string, text: string, marcarTodos: boolean): string[] {
+  if (marcarTodos && chatId.endsWith("@g.us")) return [...MENCAO_DE_TODOS];
+  return mencoesDoTexto(chatId, text);
 }

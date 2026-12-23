@@ -106,6 +106,70 @@ describe("mídia na agenda", () => {
   });
 });
 
+describe("marcar todos (PC-102)", () => {
+  const rodar = async (linha: Record<string, unknown>) => {
+    const b = cenario({ agenda_grupos_postagens: [linha] });
+    const c = cliente();
+    const audit = vi.fn();
+    const r = await rodadaDaAgenda(b.admin, { esperar: async () => {}, agora: () => AGORA, cliente: c, audit, assinar: async () => "https://x" });
+    expect(r.enviadas).toBe(1);
+    return { c, audit };
+  };
+
+  it("texto que pediu sai marcando o grupo, com o texto intacto, e o registro diz que marcou", async () => {
+    const { c, audit } = await rodar(postagem({ marcar_todos: true }));
+    expect(c.sendMessage).toHaveBeenCalledWith("sessao-1", GRUPO, "Bom dia, grupo 🦋", null, { marcarTodos: true });
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ metadata: { tipo: "texto", marcar_todos: true } }));
+  });
+
+  it("sem pedir (falso, nulo ou ausente): sai como sempre, sem marcar ninguém", async () => {
+    for (const extra of [{}, { marcar_todos: false }, { marcar_todos: null }]) {
+      const { c, audit } = await rodar(postagem(extra));
+      expect(c.sendMessage).toHaveBeenCalledWith("sessao-1", GRUPO, "Bom dia, grupo 🦋");
+      expect(audit).toHaveBeenCalledWith(expect.objectContaining({ metadata: { tipo: "texto" } }));
+    }
+  });
+
+  it("imagem, vídeo e documento levam a marcação; áudio e enquete não, mesmo com a coluna ligada no banco", async () => {
+    const midia = { texto: null, midia_path: `${ORG}/agenda-grupos/a`, marcar_todos: true };
+    for (const [tipo, mime] of [["imagem", "image/jpeg"], ["video", "video/mp4"], ["documento", "application/pdf"]]) {
+      const { c } = await rodar(postagem({ ...midia, tipo, midia_mime: mime }));
+      expect(c.sendMedia).toHaveBeenCalledWith(
+        "sessao-1",
+        GRUPO,
+        expect.objectContaining({ payload: expect.objectContaining({ mentions: ["all"] }) }),
+      );
+    }
+    const audio = await rodar(postagem({ ...midia, tipo: "audio", midia_mime: "audio/ogg" }));
+    expect(audio.c.sendMedia).toHaveBeenCalledWith(
+      "sessao-1",
+      GRUPO,
+      expect.objectContaining({ payload: expect.not.objectContaining({ mentions: expect.anything() }) }),
+    );
+    const poll = await rodar(postagem({ tipo: "enquete", texto: null, enquete_codigo: "primeiro-passo", marcar_todos: true }));
+    expect(poll.c.sendPoll.mock.calls[0]).toHaveLength(4);
+  });
+
+  it("a rodada LÊ a coluna do banco (o banco falso devolve a linha inteira e esconderia a falta)", async () => {
+    const b = cenario();
+    const lidas: string[] = [];
+    const real = b.admin as unknown as { from: (t: string) => { select: (c?: string) => unknown } };
+    const admin = {
+      from: (t: string) => {
+        const q = real.from(t);
+        const select = q.select;
+        q.select = (c?: string) => {
+          if (t === "agenda_grupos_postagens" && c) lidas.push(c);
+          return select(c);
+        };
+        return q;
+      },
+    } as never;
+    await rodadaDaAgenda(admin, { esperar: async () => {}, agora: () => AGORA, cliente: cliente(), audit: vi.fn() });
+    expect(lidas.some((c) => c.includes("group_chat_id") && c.split(/,\s*/).includes("marcar_todos"))).toBe(true);
+  });
+});
+
 describe("opções da enquete no grupo", () => {
   it("só a primeira grafia de cada opção (com e sem emoji contam como a mesma)", () => {
     expect(opcoesParaOGrupo(enquete)).toEqual(["🙋‍♀️ Me chama, quero entender meu caso", "⏳ Vou esperar mais um pouco"]);

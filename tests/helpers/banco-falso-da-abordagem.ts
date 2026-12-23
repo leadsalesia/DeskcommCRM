@@ -18,7 +18,7 @@ export function bancoFalso(inicial: Record<string, Linha[]>) {
     const filtros: Filtro[] = [];
     let ordem: { col: string; asc: boolean } | null = null;
     let teto: number | null = null;
-    let operacao: { tipo: "select" } | { tipo: "update"; valores: Linha } | { tipo: "upsert"; linhas: Linha[]; conflito: string[]; ignorar: boolean } = {
+    let operacao: { tipo: "select" } | { tipo: "insert"; linhas: Linha[] } | { tipo: "update"; valores: Linha } | { tipo: "upsert"; linhas: Linha[]; conflito: string[]; ignorar: boolean } = {
       tipo: "select",
     };
     const q = {
@@ -34,6 +34,9 @@ export function bancoFalso(inicial: Record<string, Linha[]>) {
       gte: (c: string, v: string) => (filtros.push((l) => l[c] != null && String(l[c]) >= v), q),
       order: (col: string, o?: { ascending?: boolean }) => ((ordem = { col, asc: o?.ascending !== false }), q),
       limit: (n: number) => ((teto = n), q),
+      insert: (linhas: Linha[] | Linha) => (
+        (operacao = { tipo: "insert", linhas: Array.isArray(linhas) ? linhas : [linhas] }), q
+      ),
       update: (valores: Linha) => ((operacao = { tipo: "update", valores }), q),
       upsert: (linhas: Linha[] | Linha, o?: { onConflict?: string; ignoreDuplicates?: boolean }) => (
         (operacao = {
@@ -46,6 +49,11 @@ export function bancoFalso(inicial: Record<string, Linha[]>) {
       ),
       executar(): { data: Linha[]; error: null } {
         const rows = tabela(t);
+        if (operacao.tipo === "insert") {
+          const novas = operacao.linhas.map((l) => ({ id: `id-${++seq}`, ...l }));
+          rows.push(...novas);
+          return { data: novas.map((r) => ({ ...r })), error: null };
+        }
         if (operacao.tipo === "upsert") {
           const op = operacao;
           const afetadas: Linha[] = [];
