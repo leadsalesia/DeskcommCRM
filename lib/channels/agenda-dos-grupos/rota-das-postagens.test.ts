@@ -6,7 +6,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { bancoFalso } from "@/tests/helpers/banco-falso-da-abordagem";
 
-import { POST } from "@/app/api/v1/agenda-dos-grupos/postagens/route";
+import { GET, POST } from "@/app/api/v1/agenda-dos-grupos/postagens/route";
 
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: vi.fn(async () => null) }));
@@ -66,6 +66,27 @@ describe("POST /api/v1/agenda-dos-grupos/postagens · marcar todos", () => {
     expect(audit).toHaveBeenCalledWith(
       expect.objectContaining({ action: "grupo.agenda_programada", metadata: expect.objectContaining({ marcar_todos: true }) }),
     );
+  });
+
+  it("a lista e a resposta pedem a coluna ao banco, e só gerente ou acima chega aqui", async () => {
+    const lidas: string[] = [];
+    const real = banco.admin as unknown as { from: (t: string) => { select: (c?: string) => unknown } };
+    vi.mocked(createAdminClient).mockReturnValue({
+      from: (t: string) => {
+        const q = real.from(t);
+        const select = q.select;
+        q.select = (c?: string) => {
+          if (t === "agenda_grupos_postagens" && c?.includes("serie_id")) lidas.push(c);
+          return select(c);
+        };
+        return q;
+      },
+    } as never);
+    expect((await programar({ marcar_todos: true })).status).toBe(200);
+    expect((await GET(new NextRequest("http://crm.teste/api/v1/agenda-dos-grupos/postagens"))).status).toBe(200);
+    expect(lidas).toHaveLength(2);
+    for (const c of lidas) expect(c.split(/,\s*/)).toContain("marcar_todos");
+    expect(vi.mocked(requireRole).mock.calls.map(([papel]) => papel)).toEqual(["manager", "manager"]);
   });
 
   it("sem o campo, a linha é gravada sem marcar ninguém", async () => {

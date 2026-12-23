@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { mencoesDoEnvio, mencoesDoTexto, WahaClient } from "./client";
+import { mencoesDoEnvio, mencoesDoTexto, TETO_DE_MIDIA_MS, TETO_PADRAO_MS, WahaClient } from "./client";
 
 const GRUPO = "120363000000000001@g.us";
 
@@ -31,10 +31,14 @@ describe("menções no envio", () => {
         return new Response("{}", { status: 201 });
       }),
     );
+    const teto = vi.spyOn(AbortSignal, "timeout");
     const c = new WahaClient("http://waha.teste", "chave");
     await c.sendMessage("s", GRUPO, "Bom dia, grupo");
     await c.sendMessage("s", GRUPO, "Bom dia, grupo", null, { marcarTodos: true });
     expect(corpos[0]).toEqual({ session: "s", chatId: GRUPO, text: "Bom dia, grupo" });
     expect(corpos[1]).toEqual({ session: "s", chatId: GRUPO, text: "Bom dia, grupo", mentions: ["all"] });
+    // Marcando todos, o servidor busca os participantes antes: o teto é o maior.
+    expect(teto.mock.calls.map(([ms]) => ms)).toEqual([TETO_PADRAO_MS, TETO_DE_MIDIA_MS]);
+    teto.mockRestore();
   });
 });

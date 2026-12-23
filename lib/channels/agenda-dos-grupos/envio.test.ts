@@ -130,14 +130,16 @@ describe("marcar todos (PC-102)", () => {
     }
   });
 
-  it("imagem leva a marcação; áudio e enquete não, mesmo com a coluna ligada no banco", async () => {
+  it("imagem, vídeo e documento levam a marcação; áudio e enquete não, mesmo com a coluna ligada no banco", async () => {
     const midia = { texto: null, midia_path: `${ORG}/agenda-grupos/a`, marcar_todos: true };
-    const imagem = await rodar(postagem({ ...midia, tipo: "imagem", midia_mime: "image/jpeg" }));
-    expect(imagem.c.sendMedia).toHaveBeenCalledWith(
-      "sessao-1",
-      GRUPO,
-      expect.objectContaining({ payload: expect.objectContaining({ mentions: ["all"] }) }),
-    );
+    for (const [tipo, mime] of [["imagem", "image/jpeg"], ["video", "video/mp4"], ["documento", "application/pdf"]]) {
+      const { c } = await rodar(postagem({ ...midia, tipo, midia_mime: mime }));
+      expect(c.sendMedia).toHaveBeenCalledWith(
+        "sessao-1",
+        GRUPO,
+        expect.objectContaining({ payload: expect.objectContaining({ mentions: ["all"] }) }),
+      );
+    }
     const audio = await rodar(postagem({ ...midia, tipo: "audio", midia_mime: "audio/ogg" }));
     expect(audio.c.sendMedia).toHaveBeenCalledWith(
       "sessao-1",

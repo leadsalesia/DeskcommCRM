@@ -126,7 +126,7 @@ export const pedidoSchema = z
     midia_mime: z.string().trim().regex(MIME).optional(),
     nome_arquivo: z.string().trim().min(1).max(200).optional(),
     legenda: z.string().trim().min(1).max(1024).optional(),
-    /** Marca todo mundo do grupo NESTA postagem (PC-102). Só quando pedido: sem o campo, ninguém é marcado. */
+    /** Marca todo mundo do grupo NESTA postagem (PC-102). Só quando pedido, e nunca numa repetição: sem o campo, ninguém é marcado. */
     marcar_todos: z.boolean().default(false),
     /** O primeiro (ou único) horário, ISO-8601. */
     enviar_em: z.string().datetime({ offset: true }),
@@ -153,6 +153,9 @@ export const pedidoSchema = z
   })
   .refine((p) => !p.marcar_todos || podeMarcarTodos(p.tipo), {
     message: "Áudio e enquete não marcam ninguém no WhatsApp. Programe um texto, imagem, vídeo ou documento com a marcação.",
+  })
+  .refine((p) => !p.marcar_todos || !p.repetir, {
+    message: "Marcar todos vale para uma postagem de cada vez, não para a repetição. Programe sem repetir.",
   })
   .refine((p) => p.todos_da_abordagem || p.grupos.length > 0, { message: "Escolha ao menos um grupo." });
 export type PedidoDeAgenda = z.infer<typeof pedidoSchema>;

@@ -833,7 +833,9 @@ export class WahaClient {
         ...(replyTo ? { reply_to: replyTo } : {}),
         ...(mencoes.length ? { mentions: mencoes } : {}),
       }),
-    });
+      // Marcando todos, o servidor busca os participantes ANTES de enviar: com o teto
+      // curto, a postagem viraria `falhou` aqui e sairia no grupo mesmo assim.
+    }, opcoes.marcarTodos ? TETO_DE_MIDIA_MS : undefined);
     if (!res.ok) throw new Error(`waha_${res.status}`);
     return res.json();
   }

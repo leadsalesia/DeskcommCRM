@@ -54,6 +54,14 @@ describe("pedido", () => {
     expect(pedidoSchema.safeParse({ ...base, grupos: [], todos_da_abordagem: true, tipo: "texto", texto: "a" }).success).toBe(true);
   });
 
+  it("marcar todos não entra na repetição: ninguém marca o grupo toda semana sem pedir de novo (PC-102)", () => {
+    const serie = { ...base, tipo: "texto", texto: "Oi", repetir: { dias: [1], hora: "19:00" } };
+    expect(pedidoSchema.safeParse(serie).success).toBe(true);
+    const r = pedidoSchema.safeParse({ ...serie, marcar_todos: true });
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0]?.message).toMatch(/não para a repetição/);
+  });
+
   it("marcar todos: só quando pedido, e recusado em áudio e enquete com a frase (PC-102)", () => {
     const texto = { ...base, tipo: "texto", texto: "Oi, grupo" };
     expect(pedidoSchema.parse(texto).marcar_todos).toBe(false);

@@ -13,7 +13,8 @@
  * precisa estar ligada.
  *
  * `marcar_todos: true` (PC-102) marca todo mundo do grupo naquela postagem; sem
- * o campo, ninguém é marcado. Vale para texto, imagem, vídeo e documento.
+ * o campo, ninguém é marcado. Vale para texto, imagem, vídeo e documento,
+ * uma postagem de cada vez (com `repetir` é recusado).
  */
 import { randomUUID } from "node:crypto";
 
