@@ -156,6 +156,8 @@ export const AUDIT_ACTIONS = [
   // Uma rodada do cron `recover-stuck-messages` que de fato marcou mensagem
   // como falha (rodada vazia não vira linha — varredura não é mutação).
   "message.recover_stuck_run",
+  // PC-101: a rodada que achou mensagem aceita pelo canal e não entregue.
+  "message.delivery_check_run",
   // Chat interno da equipe (migration 9002): cada mensagem enviada. O texto
   // NÃO vai para a trilha — só que houve mensagem e em que tipo de sala.
   "team_chat.message_sent",

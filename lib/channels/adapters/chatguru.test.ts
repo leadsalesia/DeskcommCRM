@@ -112,6 +112,19 @@ describe("adapter do canal dentro da plataforma (PC-047)", () => {
     );
   });
 
+  it("PC-101: pergunta o estado da mensagem pelo id; a recusa da consulta não vira falha da mensagem", async () => {
+    resolver.mockResolvedValue(creds());
+    const consulta = { organizationId: ORG, sessionRef: "fone_teste", externalId: "m-1" };
+    await chatguruAdapter.consultarEntrega!(consulta);
+    expect(chamadas[0]?.get("action")).toBe("message_status");
+    expect(chamadas[0]?.get("message_id")).toBe("m-1");
+
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ result: "error", code: 400, description: "Message not found" })));
+    expect(await chatguruAdapter.consultarEntrega!(consulta)).toMatchObject({ desfecho: "nao_sei", estado: "consulta_chatguru_400" });
+    resolver.mockResolvedValue(null);
+    expect((await chatguruAdapter.consultarEntrega!(consulta)).desfecho).toBe("nao_sei");
+  });
+
   it("PC-100: depois da última barra, a URL do áudio tem só um nome curto (a plataforma salva o arquivo com esse nome)", async () => {
     resolver.mockResolvedValue(creds());
     // Tamanhos parecidos com os reais: nome com resumo de 64 letras e token de ~500.
