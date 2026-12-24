@@ -825,7 +825,8 @@ export class WahaClient {
       // "nada", e a API não tem por que ser gentil com isso.
       // Em grupo, `@5531999990000` no texto vira menção de verdade (notifica a pessoa)
       // só se o número também for em `mentions`. Fora de grupo, nada muda.
-      // `marcarTodos` (PC-102) marca o grupo inteiro sem escrever nada no texto.
+      // `marcarTodos` (PC-102) marca o grupo inteiro; quem escreve o "@all" que o
+      // WhatsApp destaca é quem chama (PC-103), porque aqui o texto vai como veio.
       body: JSON.stringify({
         session,
         chatId,

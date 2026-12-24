@@ -161,7 +161,24 @@ services:
     # recebidas até a reconexão (`Stream Errored (ack)`, WAHA #2346).
     image: ${WAHA_IMAGE:-devlikeapro/waha:latest-2026.11.1}
     restart: unless-stopped
+    # O "@all" de verdade nos grupos (PC-103, docker/waha/marcar-todos.cjs): o
+    # arquivo entra ANTES do WAHA pelo `--require` do Node, sem mudar a imagem.
+    #
+    # A prova vem primeiro de propósito: `--require` de arquivo ausente ou
+    # quebrado MATA o Node na partida, e aqui isso seria todo WhatsApp por QR
+    # fora do ar. Se o `node -r ... -e 0` falhar, o WAHA sobe como a imagem veio.
+    # Desligar sem release: WAHA_MARCAR_TODOS=off no .env e `up -d waha`.
+    command:
+      - /bin/sh
+      - -c
+      - |
+        extra=/opt/crm/marcar-todos.cjs
+        if [ "$${WAHA_MARCAR_TODOS:-on}" != "off" ] && node -r "$$extra" -e 0 >/dev/null 2>&1; then
+          export NODE_OPTIONS="$${NODE_OPTIONS:-} --require $$extra"
+        fi
+        exec /entrypoint.sh
     environment:
+      WAHA_MARCAR_TODOS: "${WAHA_MARCAR_TODOS:-on}"
       # Prefixo sha512: faz o WAHA HASHEAR o X-Api-Key recebido e comparar com este
       # hash. Sem o prefixo ele compara literal → o app (que manda o plaintext) toma 401.
       WAHA_API_KEY: "sha512:${WAHA_API_KEY_SHA512}"
@@ -226,6 +243,7 @@ services:
     volumes:
       - waha-data:/app/.sessions          # sessões pareadas (QR) — perder = re-parear
       - waha-media:/app/.media
+      - ./docker/waha:/opt/crm:ro         # a pasta, e não o arquivo: o git troca o arquivo a cada versão
     logging: *default-logging
     networks: [internal]
 
