@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  comArrobaAll,
   CONFIG_PADRAO,
   estouroDoRitmo,
   horariosDoPedido,
@@ -60,6 +61,14 @@ describe("pedido", () => {
     const r = pedidoSchema.safeParse({ ...serie, marcar_todos: true });
     expect(r.success).toBe(false);
     expect(r.error?.issues[0]?.message).toMatch(/não para a repetição/);
+  });
+
+  it("o @all entra no fim do texto uma vez só, e sozinho quando não há texto (PC-103)", () => {
+    expect(comArrobaAll("Bom dia")).toBe("Bom dia\n\n@all");
+    expect(comArrobaAll("@all bom dia")).toBe("@all bom dia");
+    expect(comArrobaAll("bom dia, @all!")).toBe("bom dia, @all!");
+    expect(comArrobaAll("oi @allan")).toBe("oi @allan\n\n@all");
+    for (const vazio of [null, undefined, ""]) expect(comArrobaAll(vazio)).toBe("@all");
   });
 
   it("marcar todos: só quando pedido, e recusado em áudio e enquete com a frase (PC-102)", () => {

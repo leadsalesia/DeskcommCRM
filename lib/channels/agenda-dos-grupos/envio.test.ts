@@ -116,9 +116,9 @@ describe("marcar todos (PC-102)", () => {
     return { c, audit };
   };
 
-  it("texto que pediu sai marcando o grupo, com o texto intacto, e o registro diz que marcou", async () => {
+  it("texto que pediu sai marcando o grupo, com o @all escrito no fim, e o registro diz que marcou", async () => {
     const { c, audit } = await rodar(postagem({ marcar_todos: true }));
-    expect(c.sendMessage).toHaveBeenCalledWith("sessao-1", GRUPO, "Bom dia, grupo 🦋", null, { marcarTodos: true });
+    expect(c.sendMessage).toHaveBeenCalledWith("sessao-1", GRUPO, "Bom dia, grupo 🦋\n\n@all", null, { marcarTodos: true });
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ metadata: { tipo: "texto", marcar_todos: true } }));
   });
 
@@ -148,6 +148,20 @@ describe("marcar todos (PC-102)", () => {
     );
     const poll = await rodar(postagem({ tipo: "enquete", texto: null, enquete_codigo: "primeiro-passo", marcar_todos: true }));
     expect(poll.c.sendPoll.mock.calls[0]).toHaveLength(4);
+  });
+
+  it("mídia: sem legenda sai só o @all, com legenda ele entra no fim, e sem pedir a legenda fica como está (PC-103)", async () => {
+    const midia = { texto: null, tipo: "imagem", midia_mime: "image/jpeg", midia_path: `${ORG}/agenda-grupos/a` };
+    const legendaDe = async (extra: Record<string, unknown>) => {
+      const { c } = await rodar(postagem({ ...midia, ...extra }));
+      const [, , plano] = c.sendMedia.mock.calls[0] as unknown as [string, string, { payload: { caption?: string } }];
+      return plano.payload.caption;
+    };
+    expect(await legendaDe({ marcar_todos: true })).toBe("@all");
+    expect(await legendaDe({ marcar_todos: true, legenda: "Feliz Natal" })).toBe("Feliz Natal\n\n@all");
+    expect(await legendaDe({ marcar_todos: true, legenda: "@all Feliz Natal" })).toBe("@all Feliz Natal");
+    expect(await legendaDe({ legenda: "Feliz Natal" })).toBe("Feliz Natal");
+    expect(await legendaDe({})).toBeUndefined();
   });
 
   it("a rodada LÊ a coluna do banco (o banco falso devolve a linha inteira e esconderia a falta)", async () => {

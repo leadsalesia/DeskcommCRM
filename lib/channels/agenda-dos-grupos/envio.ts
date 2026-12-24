@@ -14,7 +14,8 @@
  *      chamada: duas rodadas sobrepostas nunca mandam a mesma postagem duas vezes.
  *   4. Sai pelo número de QR da postagem: texto como texto; enquete com a
  *      pergunta e as opções do cadastro, uma resposta só. A postagem programada
- *      com `marcar_todos` marca o grupo inteiro (PC-102); as outras, ninguém.
+ *      com `marcar_todos` marca o grupo inteiro (PC-102) e leva o "@all" escrito
+ *      (PC-103); as outras, ninguém.
  *
  * Cada envio e cada falha é auditado na organização, só com a forma (tipo), nunca
  * o conteúdo. Rodada sem efeito não audita nada.
@@ -32,7 +33,7 @@ import { lerEnquetes, type EnqueteCadastrada } from "../atendimento-externo/enqu
 import { canalDesativado } from "../desativado";
 import { fusoValido } from "@/lib/tempo/fusos";
 import { assinarParaEnvio, caminhoDaOrganizacao } from "./midia";
-import { dentroDaJanelaDaAgenda, FUSO_PADRAO, ENVIANDO_PRESO_MIN, lerConfig, numeroPostaNaAgenda, podeMarcarTodos, semDigitosLongos } from "./regras";
+import { comArrobaAll, dentroDaJanelaDaAgenda, FUSO_PADRAO, ENVIANDO_PRESO_MIN, lerConfig, numeroPostaNaAgenda, podeMarcarTodos, semDigitosLongos } from "./regras";
 
 const TABELA = "agenda_grupos_postagens";
 /** Postagens ENVIADAS por rodada (o cron roda a cada minuto, com 45 s). */
@@ -298,7 +299,7 @@ export async function rodadaDaAgenda(admin: SupabaseClient, deps: DepsDaAgenda =
       if (linha.tipo === "texto") {
         if (!linha.texto) throw new Error("Postagem sem texto.");
         resposta = marcarTodos
-          ? await cliente.sendMessage(s.waha_session_name, linha.group_chat_id, linha.texto, null, { marcarTodos })
+          ? await cliente.sendMessage(s.waha_session_name, linha.group_chat_id, comArrobaAll(linha.texto), null, { marcarTodos })
           : await cliente.sendMessage(s.waha_session_name, linha.group_chat_id, linha.texto);
       } else if (linha.tipo === "enquete") {
         if (!enquetesDe.has(org)) enquetesDe.set(org, await lerEnquetes(admin, org));
@@ -317,7 +318,7 @@ export async function rodadaDaAgenda(admin: SupabaseClient, deps: DepsDaAgenda =
           url,
           mime: linha.midia_mime,
           filename: linha.nome_arquivo ?? undefined,
-          caption: linha.tipo === "audio" ? undefined : (linha.legenda ?? undefined),
+          caption: linha.tipo === "audio" ? undefined : marcarTodos ? comArrobaAll(linha.legenda) : (linha.legenda ?? undefined),
           marcarTodos,
         });
         resposta = await cliente.sendMedia(s.waha_session_name, linha.group_chat_id, plano);

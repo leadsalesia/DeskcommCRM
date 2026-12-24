@@ -30,6 +30,19 @@ export const ehMidia = (t: string): boolean => (TIPOS_DE_MIDIA as readonly strin
 /** Os tipos que sabem marcar o grupo inteiro (PC-102): a nota de voz e a enquete do WhatsApp não levam menção. */
 export const TIPOS_QUE_MARCAM_TODOS: readonly TipoDePostagem[] = ["texto", "imagem", "video", "documento"];
 export const podeMarcarTodos = (t: string): boolean => (TIPOS_QUE_MARCAM_TODOS as readonly string[]).includes(t);
+/**
+ * O texto (ou a legenda) da postagem que marca todos, com o "@all" à vista (PC-103).
+ *
+ * O WhatsApp só destaca e avisa como marcação quando o "@all" minúsculo está
+ * escrito na mensagem; sem ele a marcação sai escondida e ninguém percebe. Quem
+ * já escreveu não ganha outro. O sinal que acompanha a palavra é ligado por
+ * `docker/waha/marcar-todos.cjs`, que usa a MESMA régua: mude as duas juntas.
+ */
+export function comArrobaAll(texto: string | null | undefined): string {
+  const t = texto ?? "";
+  if (/@all\b/.test(t)) return t;
+  return t ? `${t}\n\n@all` : "@all";
+}
 
 /** O teto do arquivo (o WhatsApp aceita até 16 MB de mídia e 100 MB de documento; o servidor segura em 64 MB). */
 export const TAMANHO_MAX_MIDIA = 64 * 1024 * 1024;
