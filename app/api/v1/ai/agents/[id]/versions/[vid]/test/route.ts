@@ -103,7 +103,11 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
   const t = (texto: string) => traduzir(texto, authz.idioma ?? "pt-BR");
   const { organizationId, actor } = authz;
 
-  // PC-104: antes do teto e do corpo — o teste negado não gasta cota nem modelo.
+  const teto = await tetoDeEscritaDoToken(authz, "ai_agents_test", requestId);
+  if (teto) return teto;
+
+  // PC-104: depois do teto, porque a recusa grava auditoria e uma chave em laço
+  // não pode escrever sem freio; antes do corpo e do modelo.
   const recusa = await recusaDeGastoForaDoAtendimento({
     organizationId,
     adminDaInstalacao: authz.adminDaInstalacao === true,
@@ -114,8 +118,6 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
   });
   if (recusa) return recusa;
 
-  const teto = await tetoDeEscritaDoToken(authz, "ai_agents_test", requestId);
-  if (teto) return teto;
   const authUserId = actor.type === "user" ? actor.id : null;
 
   let raw: unknown;

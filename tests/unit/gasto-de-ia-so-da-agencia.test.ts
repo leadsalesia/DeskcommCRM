@@ -402,7 +402,30 @@ describe("a guarda", () => {
     const chamada = handler.indexOf(gasto);
     expect(guarda).toBeGreaterThan(-1);
     expect(chamada).toBeGreaterThan(guarda);
+    expect(handler.slice(guarda, chamada)).toMatch(/if \(recusa\) return recusa;/);
   });
+
+  it.each([
+    ["app/api/v1/system/instalacao/route.ts", "await provarSaldo("],
+    ["app/actions/onboarding/montarQuadro.ts", "await sugerirFunil("],
+    ["app/api/v1/dados/qualidade/atualizar/route.ts", "await rodadaManualDoLeitor("],
+  ])("%s consulta a chave antes de gastar", (arquivo, gasto) => {
+    const fonte = readFileSync(arquivo, "utf8");
+    const chave = fonte.indexOf("await gastoSoDaAgenciaLigado(");
+    expect(chave).toBeGreaterThan(-1);
+    expect(fonte.indexOf(gasto)).toBeGreaterThan(chave);
+  });
+
+  // A recusa grava auditoria: chave de API em laço tem de bater no teto antes.
+  it.each(["app/api/v1/ai/agents/[id]/versions/[vid]/test/route.ts", "app/api/v1/ai/routers/[id]/test/route.ts"])(
+    "%s: o teto de escrita vem antes da recusa auditada",
+    (arquivo) => {
+      const fonte = readFileSync(arquivo, "utf8");
+      expect(fonte.indexOf("await recusaDeGastoForaDoAtendimento({")).toBeGreaterThan(
+        fonte.indexOf("await tetoDeEscritaDoToken("),
+      );
+    },
+  );
 
   // Ponto de IA novo nasce sem classificação e reprova aqui: quem o cria diz se
   // ele atende o cliente ou se é gasto por clique, que precisa da guarda.

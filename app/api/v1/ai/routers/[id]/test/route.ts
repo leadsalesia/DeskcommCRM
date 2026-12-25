@@ -75,6 +75,11 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   const t = (texto: string) => traduzir(texto, authz.idioma ?? "pt-BR");
   const { organizationId } = authz;
 
+  const teto = await tetoDeEscritaDoToken(authz, "ai_routers_test", requestId);
+  if (teto) return teto;
+
+  // PC-104: depois do teto, porque a recusa grava auditoria e uma chave em laço
+  // não pode escrever sem freio; antes do corpo e do modelo.
   const recusa = await recusaDeGastoForaDoAtendimento({
     organizationId,
     adminDaInstalacao: authz.adminDaInstalacao === true,
@@ -85,8 +90,6 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   });
   if (recusa) return recusa;
 
-  const teto = await tetoDeEscritaDoToken(authz, "ai_routers_test", requestId);
-  if (teto) return teto;
 
   let rawBody: unknown;
   try {

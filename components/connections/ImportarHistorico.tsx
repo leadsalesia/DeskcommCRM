@@ -70,12 +70,17 @@ export function ImportarHistorico({ channelId }: { channelId: string }) {
   const comecar = async () => {
     setEnviando(true);
     try {
-      await apiClient.post(`/api/v1/channel-sessions/${channelId}/importar-historico`, {
+      const res = await apiClient.post<{ data?: { triagem_ligada?: boolean } }>(`/api/v1/channel-sessions/${channelId}/importar-historico`, {
         pipeline_id: pipelineId,
         stage_id: stageId,
         triagem,
       });
-      toast.success(t("Importação começou. Ela anda em segundo plano — pode sair desta tela."));
+      // Pediu a separação e o servidor não a ligou (PC-104): dizer, em vez de calar.
+      if (triagem && res?.data?.triagem_ligada === false) {
+        toast.info(t("Importação começou, sem a separação por IA: nesta empresa ela é feita por quem administra a instalação."));
+      } else {
+        toast.success(t("Importação começou. Ela anda em segundo plano — pode sair desta tela."));
+      }
       await qc.invalidateQueries({ queryKey: ["importar-historico", channelId] });
     } catch (e) {
       toast.error(e instanceof Error ? t(e.message) : t("Não foi possível começar a importação."));

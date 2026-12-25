@@ -147,7 +147,7 @@ export async function dadosDoPasso(orgId: string, negocio: string): Promise<Dado
       sugestao: {
         origem: "pacote",
         pacote: escolherPacotePorTexto(`${negocio} ${oQueFaz}`),
-        porque: "Este é um modelo pronto para o seu tipo de negócio.",
+        porque: "a sugestão por IA está reservada a quem administra a instalação",
       },
     };
   }
