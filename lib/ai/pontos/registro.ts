@@ -289,6 +289,20 @@ export const PONTOS_DE_IA: readonly PontoDeIa[] = [
     registraEm: "llm_calls",
   },
   {
+    // PC-107 (fork): fala com a EQUIPE, nunca com o cliente. Só propõe; quem
+    // executa é a confirmação da pessoa.
+    id: "assistente_interno",
+    rotulo: "Assistente do CRM",
+    oQueFaz:
+      "Tira dúvidas da equipe sobre o CRM e prepara mudanças do dia a dia (automação, card, tarefa, agenda, postagem no grupo) para a pessoa confirmar.",
+    papel: "atender",
+    exige: { tools: true },
+    emissor: "lib/assistente/turno.ts",
+    sintomaDeFalha:
+      "O assistente do CRM diz que não conseguiu responder, e a equipe precisa achar a tela ou fazer a mudança na mão.",
+    registraEm: "llm_calls",
+  },
+  {
     id: "proposal_fill_from_conversation",
     rotulo: "Preencher proposta com a conversa",
     oQueFaz:

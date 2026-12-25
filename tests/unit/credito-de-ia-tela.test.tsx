@@ -93,7 +93,7 @@ describe("Crédito de IA extra na tela da empresa", () => {
     );
     expect(screen.getByTestId("tokens-excedente").textContent).toMatch(/5\.000\.000/);
     const texto = screen.getByTestId("credito-de-ia").textContent ?? "";
-    expect(texto).toContain("Nada é cobrado sozinho");
+    expect(texto).toContain("nada é cobrado automaticamente");
     expect(texto).not.toContain("vão para a equipe");
   });
 

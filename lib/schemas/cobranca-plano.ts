@@ -25,6 +25,8 @@ const campos = {
   franquia_tokens: z.number().int().min(1_000).max(Number.MAX_SAFE_INTEGER).nullable(),
   /** Migration 9067: falso, a IA segue atendendo quando a franquia em tokens acaba. */
   ia_para_no_limite: z.boolean(),
+  /** Migration 9068: quanto da franquia em tokens fica reservado aos pedidos do assistente interno. */
+  assistente_pct: z.number().int().min(0).max(50),
   padrao_no_cadastro: z.boolean(),
   oferecido_ao_cliente: z.boolean(),
   /** PC-051: a empresa neste plano pode comprar crédito de IA. */
@@ -41,6 +43,7 @@ export const novoPlanoSchema = z.strictObject({
   teto_ia_usd_cents: campos.teto_ia_usd_cents.optional(),
   franquia_tokens: campos.franquia_tokens.optional(),
   ia_para_no_limite: campos.ia_para_no_limite.optional(),
+  assistente_pct: campos.assistente_pct.optional(),
   padrao_no_cadastro: campos.padrao_no_cadastro.optional(),
   oferecido_ao_cliente: campos.oferecido_ao_cliente.optional(),
   oferece_credito_ia: campos.oferece_credito_ia.optional(),
@@ -52,7 +55,7 @@ export const edicaoDoPlanoSchema = z
   .refine((v) => Object.keys(v).length > 0, "Nada para mudar.");
 
 export const COLUNAS_DO_PLANO =
-  "id, nome, preco_cents, moeda, intervalo, trial_dias, max_assentos, max_canais, teto_ia_usd_cents, franquia_tokens, ia_para_no_limite, padrao_no_cadastro, oferecido_ao_cliente, oferece_credito_ia, arquivado_em, created_at, updated_at";
+  "id, nome, preco_cents, moeda, intervalo, trial_dias, max_assentos, max_canais, teto_ia_usd_cents, franquia_tokens, ia_para_no_limite, assistente_pct, padrao_no_cadastro, oferecido_ao_cliente, oferece_credito_ia, arquivado_em, created_at, updated_at";
 
 /**
  * PC-051: pacote de crédito de IA da instalação (`cobranca_pacotes_credito_ia`).

@@ -70,6 +70,7 @@ import {
   RETENCAO_TELEMETRIA_DE_IA_DIAS_PISO,
   RETENCAO_AVISO_DE_CASO_DIAS_PADRAO,
   RETENCAO_AVISO_DE_CASO_DIAS_PISO,
+  RETENCAO_CONVERSA_DO_ASSISTENTE_DIAS_PADRAO,
   RETENCAO_CONVERSA_DO_CASO_DIAS_PADRAO,
   RETENCAO_CONVERSA_DO_CASO_DIAS_PISO,
   RETENCAO_ESPELHO_AGENDA_DIAS_PADRAO,
@@ -194,6 +195,10 @@ export interface ResultadoDaRetencao {
   lotes_checkpoints: number;
   checkpoints_tem_resto: boolean;
   retencao_checkpoints_dias: number;
+  /** A conversa vencida da equipe com o assistente interno (9068). O prazo é fixo. */
+  conversa_do_assistente_apagada: number;
+  lotes_conversa_do_assistente: number;
+  conversa_do_assistente_tem_resto: boolean;
   retencao_fila_dias: number;
   retencao_auditoria_dias: number;
   retencao_espelho_dias: number;
@@ -234,7 +239,8 @@ export interface PodaDb {
       | "fn_expurgar_telemetria_de_ia_vencida"
       | "fn_expurgar_ritmo_de_envio_vencido"
       | "fn_expurgar_copias_enviadas_vencidas"
-      | "fn_expurgar_checkpoints_superados",
+      | "fn_expurgar_checkpoints_superados"
+      | "fn_expurgar_conversa_do_assistente",
     args: { p_retencao_dias: number; p_limite: number },
   ): Promise<{ data: number | null; error: { message: string } | null }>;
   /**
@@ -301,7 +307,8 @@ async function drenar(
     | "fn_expurgar_telemetria_de_ia_vencida"
     | "fn_expurgar_ritmo_de_envio_vencido"
     | "fn_expurgar_copias_enviadas_vencidas"
-    | "fn_expurgar_checkpoints_superados",
+    | "fn_expurgar_checkpoints_superados"
+    | "fn_expurgar_conversa_do_assistente",
   dias: number,
 ): Promise<{ apagadas: number; lotes: number; temResto: boolean }> {
   let apagadas = 0;
@@ -632,6 +639,9 @@ export async function podarHistorico(
   const ritmoDrenado = await executarDreno(falhas, "fn_expurgar_ritmo_de_envio_vencido", () => drenar(db, "fn_expurgar_ritmo_de_envio_vencido", ritmoDeEnvio.dias), zerado);
   const copiasDrenadas = await executarDreno(falhas, "fn_expurgar_copias_enviadas_vencidas", () => drenar(db, "fn_expurgar_copias_enviadas_vencidas", copiasEnviadas.dias), zerado);
   const checkpointsDrenados = await executarDreno(falhas, "fn_expurgar_checkpoints_superados", () => drenar(db, "fn_expurgar_checkpoints_superados", checkpoints.dias), zerado);
+  // Décima sétima (9068): a conversa com o assistente interno. Sem knob de
+  // ambiente: o prazo sustenta a conta da fatia de tokens do ciclo.
+  const assistenteDrenado = await executarDreno(falhas, "fn_expurgar_conversa_do_assistente", () => drenar(db, "fn_expurgar_conversa_do_assistente", RETENCAO_CONVERSA_DO_ASSISTENTE_DIAS_PADRAO), zerado);
 
   return {
     jobs_apagados: jobs.apagadas,
@@ -685,6 +695,9 @@ export async function podarHistorico(
     lotes_checkpoints: checkpointsDrenados.lotes,
     checkpoints_tem_resto: checkpointsDrenados.temResto,
     retencao_checkpoints_dias: checkpoints.dias,
+    conversa_do_assistente_apagada: assistenteDrenado.apagadas,
+    lotes_conversa_do_assistente: assistenteDrenado.lotes,
+    conversa_do_assistente_tem_resto: assistenteDrenado.temResto,
     retencao_fila_dias: fila.dias,
     retencao_auditoria_dias: auditoria.dias,
     retencao_espelho_dias: espelho.dias,
@@ -774,7 +787,9 @@ export function houveEfeito(resultado: ResultadoDaRetencao): boolean {
     resultado.telemetria_de_ia_apagada > 0 ||
     resultado.ritmo_de_envio_apagado > 0 ||
     resultado.copias_enviadas_apagadas > 0 ||
-    resultado.checkpoints_apagados > 0
+    resultado.checkpoints_apagados > 0 ||
+    // A da 9068, pela mesma razão.
+    resultado.conversa_do_assistente_apagada > 0
   );
 }
 

@@ -68,6 +68,9 @@ const PREFERIDAS = [
   "/app/inbox",
   "/app/kanban",
   "/app/agenda",
+  // PC-107: quem está no celular é quem mais pede ajuda. Só existe com a chave
+  // da empresa ligada; sem ela, a vaga continua do Desempenho.
+  "/app/assistente",
   "/app/metrics",
   "/app/contacts",
   "/app/ai/cases",

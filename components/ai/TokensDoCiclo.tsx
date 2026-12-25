@@ -29,7 +29,7 @@ export function TokensDoCicloCard({ ciclo, idioma, fuso }: { ciclo: TokensDoCicl
         <p className="text-sm text-muted-foreground">
           {t("Ciclo desde")} {desde}. {ciclo.para_no_limite
             ? t("Quando os tokens do ciclo acabam, as conversas vão para a equipe até a recarga.")
-            : t("A IA continua atendendo quando os tokens do ciclo acabam. Nada é cobrado sozinho pelo que passar da franquia.")}
+            : t("A IA continua atendendo quando os tokens do ciclo acabam. O que passar da franquia só é cobrado quando você compra tokens. Nada é cobrado automaticamente.")}
         </p>
       </div>
       <div

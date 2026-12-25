@@ -826,6 +826,25 @@
   ]
  },
  {
+  "caminho": "/api/v1/assistente/mensagens",
+  "metodos": [
+   "GET",
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/assistente/pedidos/[id]/confirmar",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/assistente/pedidos/[id]/desfazer",
+  "metodos": [
+   "POST"
+  ]
+ },
+ {
   "caminho": "/api/v1/attendants/availability",
   "metodos": [
    "GET"
@@ -2448,6 +2467,13 @@
   "metodos": [
    "GET",
    "POST"
+  ]
+ },
+ {
+  "caminho": "/api/v1/settings/assistente-interno",
+  "metodos": [
+   "GET",
+   "PATCH"
   ]
  },
  {

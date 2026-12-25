@@ -1,5 +1,6 @@
 "use client";
 import { AlertsBell } from "./AlertsBell";
+import { AssistenteNoTopo } from "./AssistenteNoTopo";
 import { ChatBell } from "./ChatBell";
 import { AvisoDePropostaEmDestaque } from "./AvisoDePropostaEmDestaque";
 import { MobileSidebar } from "./MobileSidebar";
@@ -18,6 +19,7 @@ export function TopBar() {
         <SearchTrigger />
       </div>
       <div className="flex shrink-0 items-center gap-2">
+        <AssistenteNoTopo />
         <ChatBell />
         <AlertsBell />
         <AvisoDePropostaEmDestaque />

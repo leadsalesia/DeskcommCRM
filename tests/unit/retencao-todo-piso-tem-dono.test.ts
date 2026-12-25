@@ -74,6 +74,8 @@ const DONO_NO_SQL: Record<string, string> = {
   RITMO_DE_ENVIO: "fn_expurgar_ritmo_de_envio_vencido",
   COPIAS_ENVIADAS: "fn_expurgar_copias_enviadas_vencidas",
   CHECKPOINTS: "fn_expurgar_checkpoints_superados",
+  // migration 9068 (fork) — a conversa da equipe com o assistente interno.
+  CONVERSA_DO_ASSISTENTE: "fn_expurgar_conversa_do_assistente",
 };
 
 /**

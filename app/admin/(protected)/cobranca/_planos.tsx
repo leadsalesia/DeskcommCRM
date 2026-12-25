@@ -29,6 +29,8 @@ export interface PlanoDaTela {
   franquia_tokens: number | null;
   /** Migration 9067: falso, a IA segue atendendo quando a franquia em tokens acaba. */
   ia_para_no_limite: boolean;
+  /** Migration 9068: a parte da franquia reservada aos pedidos do assistente do CRM. */
+  assistente_pct: number;
   padrao_no_cadastro: boolean;
   /** false = só o dono atribui (plano negociado): a empresa não o vê nem o escolhe. */
   oferecido_ao_cliente: boolean;
@@ -47,9 +49,10 @@ interface Campos {
   teto_ia: string;
   franquia_milhoes: string;
   ia_para: boolean;
+  assistente_pct: string;
 }
 
-const VAZIO: Campos = { nome: "", preco: "", intervalo: "mes", trial_dias: "14", max_assentos: "", max_canais: "", teto_ia: "", franquia_milhoes: "", ia_para: false };
+const VAZIO: Campos = { nome: "", preco: "", intervalo: "mes", trial_dias: "14", max_assentos: "", max_canais: "", teto_ia: "", franquia_milhoes: "", ia_para: false, assistente_pct: "10" };
 const AVISO_DE_CAMPOS =
   "Confira os campos do plano: preço a partir de R$ 5,00, teste grátis de 0 a 90 dias e limites a partir de 1.";
 
@@ -71,8 +74,8 @@ function corpoDoPlano(c: Campos) {
     max_canais: inteiroOuNulo(c.max_canais),
     teto_ia_usd_cents: c.teto_ia.trim() === "" ? null : centavos(c.teto_ia),
     franquia_tokens: tokensDeMilhoes(c.franquia_milhoes),
-    // Só diz algo no plano em tokens; sem franquia, o campo nem vai.
-    ...(c.franquia_milhoes.trim() === "" ? {} : { ia_para_no_limite: c.ia_para }),
+    // Só dizem algo no plano em tokens; sem franquia, os campos nem vão.
+    ...(c.franquia_milhoes.trim() === "" ? {} : { ia_para_no_limite: c.ia_para, assistente_pct: Number(c.assistente_pct || "0") }),
   };
 }
 
@@ -87,6 +90,7 @@ function camposDe(p: PlanoDaTela): Campos {
     teto_ia: p.teto_ia_usd_cents === null ? "" : decimal(p.teto_ia_usd_cents),
     franquia_milhoes: p.franquia_tokens === null ? "" : milhoes(Number(p.franquia_tokens)),
     ia_para: p.franquia_tokens !== null && p.ia_para_no_limite,
+    assistente_pct: String(p.assistente_pct),
   };
 }
 
@@ -207,6 +211,15 @@ export function PlanosDaInstalacao({ planos }: { planos: readonly PlanoDaTela[] 
               <option value="segue">{t("A IA continua, e o que passar aparece para você cobrar")}</option>
               <option value="para">{t("A IA para até a recarga")}</option>
             </select>
+          </div>
+        )}
+        {campos.franquia_milhoes.trim() !== "" && (
+          <div className="space-y-1">
+            <Label htmlFor="plano-assistente">{t("Parte da franquia para o assistente do CRM (%)")}</Label>
+            <Input id="plano-assistente" inputMode="numeric" {...campo("assistente_pct")} />
+            <p className="text-xs text-muted-foreground">
+              {t("Quanto a equipe pode gastar pedindo mudanças ao assistente, de 0 a 50. Tirar dúvida não conta nesta parte. Quando ela acaba, a IA que atende os clientes continua.")}
+            </p>
           </div>
         )}
         <p className="text-xs text-muted-foreground">{t("Deixe um limite vazio para não limitar.")}</p>

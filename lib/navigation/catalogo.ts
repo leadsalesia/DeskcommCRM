@@ -177,6 +177,19 @@ export const NAV_CATALOG = [
     contador: "fila",
   },
   {
+    // PC-107: o assistente do CRM. `sidebar` porque é a única porta do celular
+    // (o ícone do topo não cabe abaixo de 640px); com a chave da empresa
+    // desligada, que é o padrão, ele some do menu inteiro.
+    href: "/app/assistente",
+    label: "Assistente",
+    description: "Pergunte como usar o CRM ou peça um ajuste: automação, card, tarefa, agenda e mensagem no grupo.",
+    icon: "Lightbulb",
+    group: "atendimento",
+    minRole: "agent",
+    sidebar: true,
+    capacidade: "assistente_interno",
+  },
+  {
     // Chat interno da equipe (migration 9002). SEM `sidebar`: o menu está no
     // teto de 900px (`tests/e2e/navegacao.spec.ts`), e a porta de uso diário é
     // o ícone com contador no topo (`components/shell/ChatBell.tsx`), à vista

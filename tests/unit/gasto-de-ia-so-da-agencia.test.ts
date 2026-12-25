@@ -447,6 +447,8 @@ describe("a guarda", () => {
     // Também rodam no atendimento ou no cron; o caminho por clique tem a guarda.
     const NOS_DOIS = ["embedding_consultar", "leitor_da_conversa", "intent_router"];
     const SO_DE_QUEM_ADMINISTRA_A_INSTALACAO = ["juiz_da_bateria", "voz_audio_pronto"];
+    // PC-107: tem franquia própria por empresa; o dono liga e escolhe o tamanho.
+    const COM_LIMITE_PROPRIO = ["assistente_interno"];
     const ATENDIMENTO_OU_ROTINA = [
       "agent_turn",
       "agent_turn_padrao",
@@ -482,6 +484,7 @@ describe("a guarda", () => {
       ...SEM_CHAMADOR,
       ...NOS_DOIS,
       ...SO_DE_QUEM_ADMINISTRA_A_INSTALACAO,
+      ...COM_LIMITE_PROPRIO,
       ...ATENDIMENTO_OU_ROTINA,
     ].sort();
     expect(classificados).toEqual(PONTOS_DE_IA.map((p) => p.id).sort());
