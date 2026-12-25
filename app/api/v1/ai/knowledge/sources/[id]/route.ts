@@ -11,6 +11,9 @@ import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api/wrappers";
+import { podeGastarForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/permissao";
+import { recusaDeGastoForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/servidor";
+import { traduzir } from "@/lib/i18n/dicionario";
 import { requireRole } from "@/lib/auth/require-role";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -110,7 +113,16 @@ export async function PATCH(
 
   const ctx = await resolveContext(requestId);
   if (ctx.error) return ctx.error;
-  const { activeOrg } = ctx as Exclude<typeof ctx, { error: Response }>;
+  const { activeOrg, authUser } = ctx as Exclude<typeof ctx, { error: Response }>;
+  // Gravar o material o prepara de novo (embedding): é gasto, não só edição.
+  const recusa = await recusaDeGastoForaDoAtendimento({
+    organizationId: activeOrg.orgId,
+    adminDaInstalacao: podeGastarForaDoAtendimento(authUser),
+    actorUserId: authUser.id,
+    requestId,
+    t: (texto) => traduzir(texto, authUser.idioma),
+  });
+  if (recusa) return recusa;
 
   // Parse + validate body.
   let rawBody: unknown;

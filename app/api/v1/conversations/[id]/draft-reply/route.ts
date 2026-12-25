@@ -10,7 +10,7 @@ import { motivoDaFalha } from "@/lib/agent-engine/agent/sugestao-de-resposta";
 import { logger } from "@/lib/logger";
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
-import { ehAdminDaInstalacao } from "@/lib/ai/ajustes-pela-conversa/permissao";
+import { podeGastarForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/permissao";
 import { recusaDeGastoForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/servidor";
 import { traduzir } from "@/lib/i18n/dicionario";
 export const dynamic = "force-dynamic";
@@ -51,7 +51,8 @@ export async function POST(_req: NextRequest, ctx: Ctx) {
   if ("response" in c) return c.response;
   const recusa = await recusaDeGastoForaDoAtendimento({
     organizationId: c.auth.org.orgId,
-    adminDaInstalacao: ehAdminDaInstalacao(c.auth.user),
+    adminDaInstalacao: podeGastarForaDoAtendimento(c.auth.user),
+    actorUserId: c.auth.user.id,
     requestId,
     t: c.t,
   });

@@ -13,6 +13,8 @@ import { randomUUID } from "node:crypto";
 
 import { audit } from "@/lib/audit";
 import { fail, ok } from "@/lib/api/wrappers";
+import { podeGastarForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/permissao";
+import { gastoSoDaAgenciaLigado } from "@/lib/ai/gasto-fora-do-atendimento/servidor";
 import { requireRole } from "@/lib/auth/require-role";
 import { ErroDoRetrato, gerarRetratoDaOrg } from "@/lib/dados/gerar-retrato";
 import { criarLeitor } from "@/lib/dados/leitor/ler-lead";
@@ -69,7 +71,13 @@ export async function POST(): Promise<Response> {
 
   // PM-027 §3: o Leitor da conversa (se ligado) lê antes do retrato. Passada
   // curta: o que não couber o cron continua. Nunca lança.
-  const leitura = await rodadaManualDoLeitor(admin, orgId, { agora, ler: criarLeitor(admin), requestId });
+  //
+  // PC-104: com o gasto reservado ao administrador da instalação, o clique do
+  // escritório refaz só o retrato, que é conta de banco e não custa nada.
+  const semLeitor = !podeGastarForaDoAtendimento(authz.user) && (await gastoSoDaAgenciaLigado(orgId));
+  const leitura = semLeitor
+    ? null
+    : await rodadaManualDoLeitor(admin, orgId, { agora, ler: criarLeitor(admin), requestId });
 
   let resultado;
   try {

@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { fail } from "@/lib/api/wrappers";
+import { audit } from "@/lib/audit";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -42,17 +43,29 @@ export async function gastoSoDaAgenciaLigado(orgId: string): Promise<boolean> {
  * A guarda das rotas que gastam IA sem cliente do outro lado. Chame DEPOIS da
  * autenticação e ANTES de qualquer chamada ao modelo.
  *
- * `adminDaInstalacao` sai de `ehAdminDaInstalacao(user)` na sessão; quem entra
- * por chave de API nunca é administrador da instalação.
+ * `adminDaInstalacao` sai de `podeGastarForaDoAtendimento(user)` na sessão; quem
+ * entra por chave de API nunca é administrador da instalação.
  */
 export async function recusaDeGastoForaDoAtendimento(p: {
   organizationId: string;
   adminDaInstalacao: boolean;
+  /** Quem pediu, para a auditoria: a pessoa ou a chave de API. */
+  actorUserId?: string | null;
+  actorApiTokenId?: string | null;
   requestId: string;
   t: (texto: string) => string;
 }): Promise<Response | null> {
   if (p.adminDaInstalacao) return null;
   if (!(await gastoSoDaAgenciaLigado(p.organizationId))) return null;
+  void audit({
+    action: "authz.denied",
+    actorUserId: p.actorUserId ?? null,
+    actorApiTokenId: p.actorApiTokenId ?? null,
+    organizationId: p.organizationId,
+    resourceType: "ia_fora_do_atendimento",
+    requestId: p.requestId,
+    metadata: { reason: "gasto_de_ia_so_da_agencia" },
+  });
   return fail(
     "forbidden",
     p.t(

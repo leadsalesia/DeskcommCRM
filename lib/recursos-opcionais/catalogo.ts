@@ -41,6 +41,7 @@ import { configConversaParada } from "@/lib/atendimento/conversa-parada";
 import { configFunilPorEtapa } from "@/lib/kanban/funil-por-etapa";
 import { configClienteQueVolta } from "@/lib/leads/cliente-que-volta-config";
 import { configAjustePelaConversa } from "@/lib/ai/ajustes-pela-conversa/config";
+import { configGastoSoDaAgencia } from "@/lib/ai/gasto-fora-do-atendimento/config";
 import { configPadroesNoModeloMenor } from "@/lib/ai/padroes-de-resposta/config";
 import { configAudioPronto } from "@/lib/voz/config";
 
@@ -461,6 +462,17 @@ const DA_EMPRESA: RecursoOpcional[] = [
     quemDecide: "dono_do_servidor",
     href: "/app/settings/atendimento",
     ler: peloSettings((s) => configPadroesNoModeloMenor(s).ligado),
+  },
+  {
+    id: "gasto_de_ia_so_da_agencia",
+    nome: "Gasto de IA fora do atendimento",
+    oQueFaz: "Só o administrador da instalação testa a IA, prepara o acervo, pede sugestão de resposta ou usa a IA nas propostas desta empresa. A IA que atende os clientes não muda.",
+    nivel: "organizacao",
+    padrao: "desligado",
+    // Uma trava de gasto que o próprio travado desliga não trava nada.
+    quemDecide: "dono_do_servidor",
+    href: "/app/settings/atendimento",
+    ler: peloSettings((s) => configGastoSoDaAgencia(s).ligado),
   },
   {
     id: "audio_pronto",

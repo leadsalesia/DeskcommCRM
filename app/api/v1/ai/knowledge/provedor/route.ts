@@ -41,6 +41,8 @@ import {
 import { enfileirarTodosOsMateriais } from "@/lib/ai/knowledge/reprepara-tudo";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
+import { podeGastarForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/permissao";
+import { recusaDeGastoForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/servidor";
 import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { logger } from "@/lib/logger";
@@ -75,6 +77,16 @@ export async function PUT(req: NextRequest): Promise<Response> {
     });
   }
   const { provedor } = parsed.data;
+
+  // Trocar o provedor refaz a base inteira.
+  const recusa = await recusaDeGastoForaDoAtendimento({
+    organizationId: org.orgId,
+    adminDaInstalacao: podeGastarForaDoAtendimento(user),
+    actorUserId: user.id,
+    requestId,
+    t,
+  });
+  if (recusa) return recusa;
 
   let familia: Awaited<ReturnType<typeof familiaDaBase>>;
   try {

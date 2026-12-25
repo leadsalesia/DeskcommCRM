@@ -13,7 +13,7 @@ import { getSkillsPool } from "@/lib/ai/skills/db";
 import { PdfExtractError, extractPdfText } from "@/lib/ai/rag/extractors/pdf";
 import { extractMarkdownText } from "@/lib/ai/rag/extractors/markdown";
 import { resolverExtensao } from "@/lib/ai/rag/ingest/documento";
-import { ehAdminDaInstalacao } from "@/lib/ai/ajustes-pela-conversa/permissao";
+import { podeGastarForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/permissao";
 import { recusaDeGastoForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/servidor";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { gerarModeloDoTexto } from "@/lib/propostas/modelos/importar";
@@ -35,7 +35,8 @@ export async function POST(req: NextRequest): Promise<Response> {
   const t = (texto: string) => traduzir(texto, authz.user.idioma);
   const recusa = await recusaDeGastoForaDoAtendimento({
     organizationId: authz.org.orgId,
-    adminDaInstalacao: ehAdminDaInstalacao(authz.user),
+    adminDaInstalacao: podeGastarForaDoAtendimento(authz.user),
+    actorUserId: authz.user.id,
     requestId,
     t,
   });

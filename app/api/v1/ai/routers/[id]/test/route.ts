@@ -78,6 +78,8 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   const recusa = await recusaDeGastoForaDoAtendimento({
     organizationId,
     adminDaInstalacao: authz.adminDaInstalacao === true,
+    actorUserId: authz.via === "session" ? authz.actor.id : null,
+    actorApiTokenId: authz.apiTokenId ?? null,
     requestId,
     t,
   });

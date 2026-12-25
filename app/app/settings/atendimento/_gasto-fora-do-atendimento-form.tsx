@@ -38,7 +38,7 @@ export function GastoForaDoAtendimentoForm({ inicial }: { inicial: boolean }) {
           <h2 className="text-sm font-semibold">{t("Gasto de IA fora do atendimento")}</h2>
           <p className="text-xs text-muted-foreground">
             {t(
-              "Ligada, só o administrador da instalação testa agente e roteador, consulta o acervo, pede sugestão de resposta, conversa com um caso ou usa a IA nas propostas desta empresa. Vale para a equipe e para as chaves de API. A IA que atende os clientes não muda.",
+              "Ligada, só o administrador da instalação testa agente e roteador, prepara ou consulta o acervo, pede sugestão de resposta, conversa com um caso ou usa a IA nas propostas e na prospecção desta empresa. Vale para a equipe e para as chaves de API. A IA que atende os clientes não muda.",
             )}
           </p>
         </div>

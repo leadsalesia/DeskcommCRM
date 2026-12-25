@@ -27,6 +27,7 @@ const estado = vi.hoisted(() => ({
   settings: {} as Record<string, unknown> | null,
   erroNaLeitura: false,
   gravado: null as Record<string, unknown> | null,
+  inserido: null as Record<string, unknown> | null,
 }));
 
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
@@ -54,6 +55,17 @@ vi.mock("@/lib/ai/dispatcher/rate-limit", () => ({
 }));
 vi.mock("@/lib/agent-engine/db/request-pool", () => ({ getRequestPool: () => ({}) }));
 vi.mock("@/lib/agent-engine/agent/request-deps", () => ({ requestTurnDeps: () => ({}) }));
+vi.mock("@/lib/instalacao/modulos", async (original) => ({
+  ...(await original<object>()),
+  modulosLigados: vi.fn(async () => []),
+}));
+vi.mock("@/lib/organizacao/capacidades", async (original) => ({
+  ...(await original<object>()),
+  capacidadesDaOrganizacao: vi.fn(async () => []),
+}));
+vi.mock("@/lib/channels/importacao-de-historico", () => ({
+  conexaoParaImportar: vi.fn(async () => ({ existe: true, disponivel: true })),
+}));
 const modelo = vi.hoisted(() => ({ testar: vi.fn() }));
 vi.mock("@/lib/agent-engine/agent/sandbox", () => ({ testAgentVersion: modelo.testar }));
 
@@ -71,7 +83,7 @@ vi.mock("@/lib/supabase/admin", () => ({
       };
       const q = {
         select: () => q,
-        insert: () => q,
+        insert: (linhaNova: Record<string, unknown>) => ((estado.inserido = linhaNova), q),
         update: (p: Record<string, unknown>) => ((patch = p), q),
         eq: () => q,
         maybeSingle: linha,
@@ -92,7 +104,11 @@ const { gastoSoDaAgenciaLigado, recusaDeGastoForaDoAtendimento } = await import(
   "@/lib/ai/gasto-fora-do-atendimento/servidor"
 );
 const { configGastoSoDaAgencia } = await import("@/lib/ai/gasto-fora-do-atendimento/config");
+const { podeGastarForaDoAtendimento } = await import("@/lib/ai/gasto-fora-do-atendimento/permissao");
+const { PONTOS_DE_IA } = await import("@/lib/ai/pontos/registro");
 const { createMcpServer } = await import("@/lib/mcp/server");
+const { POST: conectorDeFora } = await import("@/app/api/mcp/route");
+const { POST: importarHistorico } = await import("@/app/api/v1/channel-sessions/[id]/importar-historico/route");
 
 function sessao(role: Role, dono: boolean, support?: AuthUser["support"]) {
   const user = {
@@ -112,6 +128,19 @@ function sessao(role: Role, dono: boolean, support?: AuthUser["support"]) {
       : { ok: false, response: fail("forbidden_role", `Requer role >= ${min}.`, 403, {}) },
   );
 }
+
+const acompanhamento = (modo: "full" | "support_readonly", status: "active" | "expired" = "active"): AuthUser["support"] => ({
+  id: "55555555-5555-4555-8555-555555555555",
+  organization_id: ORG,
+  actor_user_id: "22222222-2222-4222-8222-222222222222",
+  auth_session_id: "66666666-6666-4666-8666-666666666666",
+  previous_organization_id: null,
+  expires_at: "2099-01-01T00:00:00.000Z",
+  name: "Org",
+  locale: "pt-BR",
+  access_mode: modo,
+  status,
+});
 
 const pedirTeste = (chave = false) =>
   testarAgente(
@@ -137,6 +166,7 @@ beforeEach(() => {
   estado.settings = {};
   estado.erroNaLeitura = false;
   estado.gravado = null;
+  estado.inserido = null;
   modelo.testar.mockReset().mockResolvedValue({ candidates: [{ body: "olá" }], impediments: [], midia: [], proposals: [] });
   vi.mocked(audit).mockClear();
 });
@@ -198,6 +228,30 @@ describe("testar o agente", () => {
     expect(modelo.testar).toHaveBeenCalledOnce();
   });
 
+  it("ligada: em acompanhamento com acesso total ele também testa; somente leitura, não", async () => {
+    estado.settings = LIGADA;
+    sessao("admin", true, acompanhamento("full"));
+    expect((await pedirTeste()).status).toBe(200);
+    expect(modelo.testar).toHaveBeenCalledOnce();
+    sessao("admin", true, acompanhamento("support_readonly"));
+    expect((await pedirTeste()).status).toBe(403);
+    expect(modelo.testar).toHaveBeenCalledOnce();
+  });
+
+  it("a recusa fica na auditoria, com quem pediu", async () => {
+    estado.settings = LIGADA;
+    sessao("admin", false);
+    await pedirTeste();
+    expect(vi.mocked(audit)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "authz.denied",
+        organizationId: ORG,
+        actorUserId: "22222222-2222-4222-8222-222222222222",
+        metadata: { reason: "gasto_de_ia_so_da_agencia" },
+      }),
+    );
+  });
+
   it("desligada: tudo como antes, pela tela e por chave (controle)", async () => {
     sessao("admin", false);
     expect((await pedirTeste()).status).toBe(200);
@@ -240,6 +294,75 @@ describe("a conexão de fora (/api/mcp)", () => {
   });
 });
 
+describe("a conexão de fora, pela rota de verdade", () => {
+  const listar = async () => {
+    const res = await conectorDeFora(
+      new NextRequest("http://x/api/mcp", {
+        method: "POST",
+        headers: {
+          authorization: "Bearer dsk_x",
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+      }),
+    );
+    expect(res.status).toBe(200);
+    return res.text();
+  };
+
+  it("a rota lê a chave da empresa do token: ligada, a busca no acervo some, mesmo para quem se declara agente de IA", async () => {
+    expect(await listar()).toContain('"crm_search_knowledge"');
+    estado.settings = LIGADA;
+    const depois = await listar();
+    expect(depois).not.toContain('"crm_search_knowledge"');
+    expect(depois).toContain('"crm_list_conversations"');
+  });
+});
+
+describe("importar o histórico de um WhatsApp", () => {
+  const importar = () =>
+    importarHistorico(
+      new NextRequest(`http://x/api/v1/channel-sessions/${AGENTE}/importar-historico`, {
+        method: "POST",
+        body: JSON.stringify({ pipeline_id: AGENTE, stage_id: VERSAO, triagem: true }),
+      }),
+      { params: Promise.resolve({ id: AGENTE }) },
+    );
+
+  it("ligada: os contatos entram sem a separação por IA; quem administra a instalação pode pedi-la", async () => {
+    sessao("admin", false);
+    expect((await importar()).status).toBe(201);
+    expect(estado.inserido).toMatchObject({ triagem_ligada: true });
+
+    estado.settings = LIGADA;
+    expect((await importar()).status).toBe(201);
+    expect(estado.inserido).toMatchObject({ triagem_ligada: false });
+
+    sessao("admin", true);
+    expect((await importar()).status).toBe(201);
+    expect(estado.inserido).toMatchObject({ triagem_ligada: true });
+  });
+});
+
+describe("quem gasta", () => {
+  it("só o administrador da instalação com escrita, dentro ou fora de acompanhamento com acesso total", () => {
+    const dono = { is_platform_admin: true, platform_admin_scope: "full" };
+    expect(podeGastarForaDoAtendimento(dono)).toBe(true);
+    expect(podeGastarForaDoAtendimento({ ...dono, support: acompanhamento("full") })).toBe(true);
+    expect(podeGastarForaDoAtendimento({ ...dono, support: acompanhamento("support_readonly") })).toBe(false);
+    expect(podeGastarForaDoAtendimento({ ...dono, support: acompanhamento("full", "expired") })).toBe(false);
+    expect(podeGastarForaDoAtendimento({ is_platform_admin: true, platform_admin_scope: "support_readonly" })).toBe(false);
+    expect(podeGastarForaDoAtendimento({ is_platform_admin: false, platform_admin_scope: null })).toBe(false);
+  });
+
+  it("ligar e desligar a chave não acontece de dentro de um acompanhamento", async () => {
+    sessao("admin", true, acompanhamento("full"));
+    expect((await gravarChave({ ligado: true })).status).toBe(403);
+    expect(estado.gravado).toBeNull();
+  });
+});
+
 describe("a guarda", () => {
   it("administrador da instalação nem lê o banco; os demais dependem da chave", async () => {
     const p = { organizationId: ORG, requestId: "r", t: (s: string) => s };
@@ -263,13 +386,82 @@ describe("a guarda", () => {
     ["app/api/v1/proposals/[id]/preencher-com-conversa/route.ts", "await sugerirValoresDaConversa("],
     ["app/api/v1/settings/proposal-templates/importar/route.ts", "await gerarModeloDoTexto("],
     ["app/api/v1/prospecting/agents/chat/route.ts", "await chatAboutAgent("],
+    // Preparar o acervo (embedding): o gasto sai do evento que a rota emite.
+    ["app/api/v1/ai/knowledge/sources/route.ts", '"knowledge_source.'],
+    ["app/api/v1/ai/knowledge/sources/upload/route.ts", '"knowledge_source.'],
+    ["app/api/v1/ai/knowledge/sources/[id]/route.ts", '"knowledge_source.updated"'],
+    ["app/api/v1/ai/knowledge/sources/[id]/reindex/route.ts", '"knowledge_source.updated"'],
+    ["app/api/v1/ai/knowledge/reindex-all/route.ts", "await enfileirarTodosOsMateriais("],
+    ["app/api/v1/ai/knowledge/provedor/route.ts", "await enfileirarTodosOsMateriais("],
+    ["app/api/v1/conversations/[id]/usable-for-rag/route.ts", ".update("],
   ];
   it.each(ROTAS)("%s passa pela guarda antes de gastar", (arquivo, gasto) => {
-    const handler = readFileSync(arquivo, "utf8").split("export async function POST(")[1] ?? "";
+    const metodo = arquivo.endsWith("sources/[id]/route.ts") ? "PATCH" : arquivo.endsWith("provedor/route.ts") ? "PUT" : "POST";
+    const handler = readFileSync(arquivo, "utf8").split(`export async function ${metodo}(`)[1] ?? "";
     const guarda = handler.indexOf("await recusaDeGastoForaDoAtendimento({");
     const chamada = handler.indexOf(gasto);
     expect(guarda).toBeGreaterThan(-1);
     expect(chamada).toBeGreaterThan(guarda);
+  });
+
+  // Ponto de IA novo nasce sem classificação e reprova aqui: quem o cria diz se
+  // ele atende o cliente ou se é gasto por clique, que precisa da guarda.
+  it("todo ponto de IA está classificado", () => {
+    const POR_CLIQUE = [
+      "agent_preview",
+      "teste_de_agente",
+      "prospecting_agent_setup_chat",
+      "draft_suggestion",
+      "proposal_assistant",
+      "proposal_fill_from_conversation",
+      "proposal_template_import",
+      "case_chat",
+      "embedding_indexar",
+      "triagem_de_historico",
+    ];
+    // Ninguém chama hoje; quem puser num botão, põe a guarda junto.
+    const SEM_CHAMADOR = ["connection_test"];
+    // Também rodam no atendimento ou no cron; o caminho por clique tem a guarda.
+    const NOS_DOIS = ["embedding_consultar", "leitor_da_conversa", "intent_router"];
+    const SO_DE_QUEM_ADMINISTRA_A_INSTALACAO = ["juiz_da_bateria", "voz_audio_pronto"];
+    const ATENDIMENTO_OU_ROTINA = [
+      "agent_turn",
+      "agent_turn_padrao",
+      "operator_turn",
+      "automation_ai_message",
+      "bot_respond",
+      "leitura_do_padrao",
+      "stage_classifier",
+      "grupo_suporte",
+      "sentiment_classify",
+      "followup_classify",
+      "conferir_fim_da_conversa",
+      "followup_decide_timing",
+      "flow_validate",
+      "conversion_value_from_conversation",
+      "jailbreak_detect",
+      "promise_semantic",
+      "afirmacao_de_fato",
+      "conferencia_de_fonte",
+      "resumo_do_card",
+      "compaction",
+      "flush",
+      "checkpoint",
+      "transcricao_de_audio",
+      "visao_de_imagem",
+      "flywheel_judge",
+      "flywheel_distiller",
+      "agencia_agenda_dos_grupos",
+      "contagem_de_tokens",
+    ];
+    const classificados = [
+      ...POR_CLIQUE,
+      ...SEM_CHAMADOR,
+      ...NOS_DOIS,
+      ...SO_DE_QUEM_ADMINISTRA_A_INSTALACAO,
+      ...ATENDIMENTO_OU_ROTINA,
+    ].sort();
+    expect(classificados).toEqual(PONTOS_DE_IA.map((p) => p.id).sort());
   });
 
   it("o turno do agente não lê esta chave: o atendimento nunca para por ela", () => {

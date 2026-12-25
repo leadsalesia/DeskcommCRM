@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { type NextRequest } from "next/server";
 
 import { ok, fail } from "@/lib/api/wrappers";
+import { podeGastarForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/permissao";
+import { gastoSoDaAgenciaLigado } from "@/lib/ai/gasto-fora-do-atendimento/servidor";
 import { requireRole } from "@/lib/auth/require-role";
 import { env } from "@/lib/env";
 import { normalizarChaveDeOrcamento } from "@/lib/agent-engine/edge/llm/orcamento";
@@ -43,6 +45,19 @@ export async function GET(_req: NextRequest, ctx: Ctx): Promise<Response> {
     .eq("id", id)
     .maybeSingle();
   if (!proposta) return fail("not_found", t("Proposta não encontrada."), 404, { requestId });
+
+  // PC-104: o campo nasce desabilitado com o motivo, em vez de falhar no clique.
+  if (!podeGastarForaDoAtendimento(authz.user) && (await gastoSoDaAgenciaLigado(authz.org.orgId))) {
+    return ok(
+      {
+        disponivel: false,
+        motivo: t(
+          "Nesta empresa, testes e consultas de IA fora do atendimento são feitos por quem administra a instalação. O atendimento aos clientes segue normal.",
+        ),
+      },
+      { requestId },
+    );
+  }
 
   const resultado = await orcamentoDeIaDisponivel(
     admin,

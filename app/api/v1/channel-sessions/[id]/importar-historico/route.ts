@@ -19,6 +19,8 @@ import { z } from "zod";
 
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
+import { podeGastarForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/permissao";
+import { gastoSoDaAgenciaLigado } from "@/lib/ai/gasto-fora-do-atendimento/servidor";
 import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { conexaoParaImportar } from "@/lib/channels/importacao-de-historico";
@@ -99,6 +101,12 @@ export async function POST(req: NextRequest, { params }: Context): Promise<Respo
     .maybeSingle();
   if (!etapa) return fail("validation_failed", t("Essa etapa não é do funil escolhido."), 422, { requestId });
 
+  // PC-104: a triagem faz uma chamada de IA por conversa importada. Com o gasto
+  // reservado ao administrador da instalação, os contatos entram sem ela.
+  const triagem =
+    parsed.data.triagem &&
+    (podeGastarForaDoAtendimento(auth.user) || !(await gastoSoDaAgenciaLigado(auth.org.orgId)));
+
   const { data: criada, error } = await admin
     .from("importacoes_de_historico")
     .insert({
@@ -106,7 +114,7 @@ export async function POST(req: NextRequest, { params }: Context): Promise<Respo
       channel_session_id: id,
       pipeline_id: parsed.data.pipeline_id,
       stage_id: parsed.data.stage_id,
-      triagem_ligada: parsed.data.triagem,
+      triagem_ligada: triagem,
       iniciada_por: auth.user.id,
     })
     .select(COLUNAS)
@@ -127,7 +135,7 @@ export async function POST(req: NextRequest, { params }: Context): Promise<Respo
       channel_session_id: id,
       pipeline_id: parsed.data.pipeline_id,
       stage_id: parsed.data.stage_id,
-      triagem: parsed.data.triagem,
+      triagem,
     },
   });
   return ok(criada, { requestId, status: 201 });

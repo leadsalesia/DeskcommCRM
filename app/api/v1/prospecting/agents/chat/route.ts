@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { ehAdminDaInstalacao } from "@/lib/ai/ajustes-pela-conversa/permissao";
+import { podeGastarForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/permissao";
 import { recusaDeGastoForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/servidor";
 import { requireRole } from "@/lib/auth/require-role";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -24,7 +24,8 @@ export async function POST(req: Request) {
   if (!auth.ok) return auth.response;
   const recusa = await recusaDeGastoForaDoAtendimento({
     organizationId: auth.org.orgId,
-    adminDaInstalacao: ehAdminDaInstalacao(auth.user),
+    adminDaInstalacao: podeGastarForaDoAtendimento(auth.user),
+    actorUserId: auth.user.id,
     requestId,
     t: (texto) => traduzir(texto, auth.user.idioma),
   });

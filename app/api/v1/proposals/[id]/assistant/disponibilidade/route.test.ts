@@ -8,6 +8,11 @@ const mocks = vi.hoisted(() => ({
   createAdminClient: vi.fn(),
   audit: vi.fn(),
   orcamentoDeIaDisponivel: vi.fn(),
+  gastoSoDaAgenciaLigado: vi.fn(async () => false),
+}));
+
+vi.mock("@/lib/ai/gasto-fora-do-atendimento/servidor", () => ({
+  gastoSoDaAgenciaLigado: mocks.gastoSoDaAgenciaLigado,
 }));
 
 vi.mock("@/lib/propostas/porta", () => ({ sePropostasDesligadas: vi.fn(async () => null) }));
@@ -91,5 +96,16 @@ describe("GET /api/v1/proposals/[id]/assistant/disponibilidade", () => {
     const mundo = montarMundo({ papel: "viewer" });
     const res = await mundo.GET();
     expect(res.status).toBe(403);
+  });
+
+  it("gasto de IA reservado a quem administra a instalação: nasce indisponível, com o motivo (PC-104)", async () => {
+    const mundo = montarMundo();
+    mocks.gastoSoDaAgenciaLigado.mockResolvedValueOnce(true);
+    const res = await mundo.GET();
+    expect(res.status).toBe(200);
+    const { data } = res.body as { data: { disponivel: boolean; motivo: string } };
+    expect(data.disponivel).toBe(false);
+    expect(data.motivo).toContain("O atendimento aos clientes segue normal");
+    expect(mocks.gastoSoDaAgenciaLigado).toHaveBeenCalledWith(ORG_ID);
   });
 });

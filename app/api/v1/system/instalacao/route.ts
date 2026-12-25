@@ -17,6 +17,9 @@
 import type { NextRequest } from "next/server";
 
 import { fail, ok } from "@/lib/api/wrappers";
+import { podeGastarForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/permissao";
+import { gastoSoDaAgenciaLigado } from "@/lib/ai/gasto-fora-do-atendimento/servidor";
+import { traduzir } from "@/lib/i18n/dicionario";
 import { requireRole } from "@/lib/auth/require-role";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -66,6 +69,20 @@ export async function GET(req: NextRequest) {
   // MFA para quem só tinha rank de manager mas está prestes a exercer admin.
   const authzProva = await requireRole("admin", { resource: "system_instalacao_provar" });
   if (!authzProva.ok) return authzProva.response;
+
+  // PC-104: a prova é uma geração paga; com o gasto reservado, só quem o paga.
+  if (!podeGastarForaDoAtendimento(authzProva.user) && (await gastoSoDaAgenciaLigado(org.orgId))) {
+    return ok({
+      ...retrato,
+      prova: {
+        feita: false,
+        motivo: traduzir(
+          "Nesta empresa, testes e consultas de IA fora do atendimento são feitos por quem administra a instalação. O atendimento aos clientes segue normal.",
+          authzProva.user.idioma,
+        ),
+      },
+    });
+  }
 
   const { origemDaChave, modeloCurado, provedor, chaveEmVerificacao } = retrato.inteligencia;
   if (origemDaChave === "nenhuma" || !modeloCurado) {

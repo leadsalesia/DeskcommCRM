@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as GerarRetrato from "@/lib/dados/gerar-retrato";
 
+vi.mock("@/lib/ai/gasto-fora-do-atendimento/servidor", () => ({ gastoSoDaAgenciaLigado: vi.fn(async () => false) }));
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: vi.fn(async () => null) }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
@@ -19,9 +20,11 @@ vi.mock("@/lib/dados/gerar-retrato", async (importOriginal) => {
   return { ...real, gerarRetratoDaOrg: vi.fn() };
 });
 
+import { gastoSoDaAgenciaLigado } from "@/lib/ai/gasto-fora-do-atendimento/servidor";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { gerarRetratoDaOrg } from "@/lib/dados/gerar-retrato";
+import { rodadaManualDoLeitor } from "@/lib/dados/leitor/rodadas";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -112,5 +115,37 @@ describe("POST /api/v1/dados/qualidade/atualizar", () => {
     expect((await POST()).status).toBe(403);
     expect(gerarRetratoDaOrg).not.toHaveBeenCalled();
     expect(audit).not.toHaveBeenCalled();
+  });
+
+  it("gasto de IA reservado (PC-104): o escritório refaz os números sem o Leitor; quem administra a instalação, com ele", async () => {
+    vi.mocked(createAdminClient).mockReturnValue(admin(null) as never);
+    vi.mocked(gerarRetratoDaOrg).mockResolvedValue({
+      dia: "2026-11-05",
+      geradoEm: "2026-11-05T13:00:00.000Z",
+      gravado: true,
+      motivo: "gravado",
+      proximoEm: "2026-11-05T13:30:00.000Z",
+      apagados: 0,
+      leads: 46,
+    });
+    const { POST } = await import("./route");
+    // Controle: desligada, o clique do escritório chama o Leitor.
+    expect((await POST()).status).toBe(200);
+    expect(rodadaManualDoLeitor).toHaveBeenCalledTimes(1);
+
+    vi.mocked(gastoSoDaAgenciaLigado).mockResolvedValue(true);
+    const res = await POST();
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { data: { leitor: unknown } }).data.leitor).toBeNull();
+    expect(gerarRetratoDaOrg).toHaveBeenCalledTimes(2);
+    expect(rodadaManualDoLeitor).toHaveBeenCalledTimes(1);
+
+    vi.mocked(requireRole).mockResolvedValueOnce({
+      ok: true,
+      user: { id: USER, idioma: "pt-BR", is_platform_admin: true, platform_admin_scope: "full" },
+      org: { orgId: ORG, role: "admin" },
+    } as never);
+    expect((await POST()).status).toBe(200);
+    expect(rodadaManualDoLeitor).toHaveBeenCalledTimes(2);
   });
 });

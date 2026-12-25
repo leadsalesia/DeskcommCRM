@@ -22,6 +22,9 @@ import { randomUUID } from "node:crypto";
 import { enfileirarTodosOsMateriais } from "@/lib/ai/knowledge/reprepara-tudo";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
+import { podeGastarForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/permissao";
+import { recusaDeGastoForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/servidor";
+import { traduzir } from "@/lib/i18n/dicionario";
 import { requireRole } from "@/lib/auth/require-role";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -37,6 +40,14 @@ export async function POST(): Promise<Response> {
   const authz = await requireRole("manager", { requestId, resource: "ai_knowledge" });
   if (!authz.ok) return authz.response;
   const { org, user } = authz;
+  const recusa = await recusaDeGastoForaDoAtendimento({
+    organizationId: org.orgId,
+    adminDaInstalacao: podeGastarForaDoAtendimento(user),
+    actorUserId: user.id,
+    requestId,
+    t: (texto) => traduzir(texto, user.idioma),
+  });
+  if (recusa) return recusa;
 
   // RLS via cliente user-scoped; o filtro de organização é explícito e a fonte
   // é a sessão — nunca o corpo.

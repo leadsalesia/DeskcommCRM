@@ -80,7 +80,7 @@ import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { conversasVisiveisDosCasos } from "@/lib/escalacao/chamados";
-import { ehAdminDaInstalacao } from "@/lib/ai/ajustes-pela-conversa/permissao";
+import { podeGastarForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/permissao";
 import { recusaDeGastoForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/servidor";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
@@ -222,7 +222,7 @@ async function contexto(ctx: Ctx, requestId: string): Promise<{ response: Respon
     requestId,
     orgId: authz.org.orgId,
     userId: authz.user.id,
-    adminDaInstalacao: ehAdminDaInstalacao(authz.user),
+    adminDaInstalacao: podeGastarForaDoAtendimento(authz.user),
     t,
     caseId,
     db,
@@ -442,6 +442,7 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
   const recusa = await recusaDeGastoForaDoAtendimento({
     organizationId: c.orgId,
     adminDaInstalacao: c.adminDaInstalacao,
+    actorUserId: c.userId,
     requestId,
     t: c.t,
   });

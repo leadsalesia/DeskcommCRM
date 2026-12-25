@@ -11,7 +11,7 @@ import { LlmBudgetExceededError, LlmProviderUnknownError, LlmModelNotEnabledErro
 import { getSkillsPool } from "@/lib/ai/skills/db";
 import { gerarMudancas, type EstadoDaProposta } from "@/lib/propostas/assistente";
 import { createClient } from "@/lib/supabase/server";
-import { ehAdminDaInstalacao } from "@/lib/ai/ajustes-pela-conversa/permissao";
+import { podeGastarForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/permissao";
 import { recusaDeGastoForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/servidor";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { sePropostasDesligadas } from "@/lib/propostas/porta";
@@ -32,7 +32,8 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
   const t = (texto: string) => traduzir(texto, authz.user.idioma);
   const recusa = await recusaDeGastoForaDoAtendimento({
     organizationId: authz.org.orgId,
-    adminDaInstalacao: ehAdminDaInstalacao(authz.user),
+    adminDaInstalacao: podeGastarForaDoAtendimento(authz.user),
+    actorUserId: authz.user.id,
     requestId,
     t,
   });
