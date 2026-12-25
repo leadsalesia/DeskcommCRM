@@ -116,7 +116,12 @@ describe("9060 — a chave da agência não sai de sessão de usuário", () => {
   it("um token comum da sessão não é promovido por UPDATE", async () => {
     await expect(
       como("authenticated", ADMIN, async (c) => {
-        const { rows } = await novoToken(c, "comum", ["mcp:read"], ADMIN);
+        // Com validade: sem ela a chave da empresa nem nasce (9066).
+        const { rows } = await c.query(
+          `insert into public.api_tokens (organization_id, created_by, name, prefix, token_hash, scopes, expires_at)
+           values ($1, $2, 'comum', 'dsk_comum', $3, '["mcp:read"]', now() + interval '30 days') returning id`,
+          [ORG, ADMIN, HASH],
+        );
         await c.query(`update public.api_tokens set scopes = '["agencia:admin"]', name = 'operador-admin', created_by = $2 where id = $1`, [rows[0]!.id, DONO]);
       }),
     ).rejects.toThrow(/não pode ser alterada/);
