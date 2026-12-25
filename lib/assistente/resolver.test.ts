@@ -210,12 +210,16 @@ describe("automação que funciona de verdade", () => {
     const acao = pronta({ tipo: "ligar_automacao", automacao: "A1", ligar: true }, c);
     expect(acao).toMatchObject({ descricao: { fala_com_cliente: true, incompleta: true, mensagens: ["Texto da opção"] } });
     const d = desenhar(acao, t);
-    expect(d.linhas.filter((l) => l.rotulo === "Ela faz").map((l) => l.texto)).toEqual([
-      "a IA escolhe na hora uma das opções abaixo",
-      "Enviar mensagem no WhatsApp: Principal, com um arquivo junto",
-      "Adicionar tag: frio",
-      "Iniciar fluxo de mensagem",
+    expect(d.linhas.slice(-4)).toEqual([
+      { rotulo: "Ela faz", texto: "a IA escolhe na hora uma das opções abaixo" },
+      { rotulo: "Avisar", texto: "Enviar mensagem no WhatsApp: Principal, com um arquivo junto" },
+      { rotulo: "Nada", texto: "Adicionar tag: frio" },
+      { rotulo: "Ela faz", texto: "Iniciar fluxo de mensagem" },
     ]);
+    a1.regra.actions = [{ type: "send_email", config: { destinatario: "contato", assunto: "Últimas vagas", corpo: "Olá" } }];
+    const email = desenhar(pronta({ tipo: "ligar_automacao", automacao: "A1", ligar: true }, c), t);
+    expect(email.mensagens).toEqual(["Últimas vagas\n\nOlá"]);
+    expect(email.avisos[0]).toContain("“Últimas vagas”");
     expect(d.avisos[0]).toContain("Abra a automação na tela");
   });
 });

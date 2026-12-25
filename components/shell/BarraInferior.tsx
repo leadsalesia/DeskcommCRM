@@ -8,7 +8,7 @@ import { ContadorDeCasos } from "@/components/shell/ContadorDeCasos";
 import { GavetaDeNavegacao } from "@/components/shell/MobileSidebar";
 import { useAuth } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
-import { sidebarGroups, type NavDestination } from "@/lib/navigation/registry";
+import { searchable, sidebarGroups, type NavDestination } from "@/lib/navigation/registry";
 import { usePecaDoRodape, type PecaDoRodape } from "@/lib/ui/rodape-ocupado";
 import { cn } from "@/lib/utils";
 
@@ -64,13 +64,14 @@ export const BARRA_INFERIOR: PecaDoRodape = {
  * a Agenda —, e uma barra com um buraco no meio é pior que uma barra com outra
  * aba. Contatos e Casos entram nessa ordem como reserva.
  */
+const ASSISTENTE = "/app/assistente";
 const PREFERIDAS = [
   "/app/inbox",
   "/app/kanban",
   "/app/agenda",
   // PC-107: quem está no celular é quem mais pede ajuda. Só existe com a chave
   // da empresa ligada; sem ela, a vaga continua do Desempenho.
-  "/app/assistente",
+  ASSISTENTE,
   "/app/metrics",
   "/app/contacts",
   "/app/ai/cases",
@@ -96,6 +97,10 @@ const VAGAS = 4;
  * ligados, capacidades da organização e áreas do plano. Uma porta que o sidebar
  * não mostraria não aparece aqui, e não há uma segunda régua para divergir.
  *
+ * Uma exceção de ORIGEM, não de permissão: o Assistente (PC-107) não está no menu
+ * lateral, que não tem altura para mais um item, e a lâmpada do topo some abaixo de
+ * 640px. Ele vem de `searchable()`, que filtra pelos mesmos argumentos.
+ *
  * `areas_disponiveis` vai CRU, sem `?? []`, pelo mesmo motivo documentado no
  * `SidebarContent`: ausente quer dizer "não filtra por área", e um `?? []`
  * esconderia Análise e Agente de IA de uma vez.
@@ -107,15 +112,18 @@ export function BarraInferior() {
   const ancora = usePecaDoRodape(BARRA_INFERIOR);
 
   const visiveis = new Map<string, NavDestination>();
-  for (const { items } of sidebarGroups(
+  const quem = [
     user.is_platform_admin && !user.support,
     activeOrg?.role ?? null,
     activeOrg?.interface_settings,
     activeOrg?.modulos_ligados ?? [],
     activeOrg?.capacidades_ligadas ?? [],
-  )) {
+  ] as const;
+  for (const { items } of sidebarGroups(...quem)) {
     for (const item of items) visiveis.set(item.href, item);
   }
+  const assistente = searchable(...quem).find((d) => d.href === ASSISTENTE);
+  if (assistente) visiveis.set(ASSISTENTE, assistente);
 
   const abas = PREFERIDAS.map((href) => visiveis.get(href))
     .filter((d): d is NavDestination => d !== undefined)

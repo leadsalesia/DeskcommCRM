@@ -65,13 +65,13 @@ export function descreverRegra(r: RegraDoContexto, c: ContextoDoEscritorio, t: T
 type Acao = { type: string; config?: Record<string, unknown> };
 
 /** Uma ação vira uma linha; o texto que o cliente recebe vai inteiro para `mensagens`. */
-function descreverAcao(a: Acao, c: ContextoDoEscritorio, t: T, saida: RegraDescrita): void {
+function descreverAcao(a: Acao, c: ContextoDoEscritorio, t: T, saida: RegraDescrita, rotulo = t("Ela faz")): void {
   const x = a.config ?? {};
   if (a.type === "ai_decide") {
     // A IA escolhe UMA das opções na hora: todas aparecem, com o texto de cada uma.
     const opcoes = (Array.isArray(x.opcoes) ? x.opcoes : []) as Array<{ rotulo?: unknown; acao?: Acao }>;
     saida.linhas.push({ rotulo: t("Ela faz"), texto: t("a IA escolhe na hora uma das opções abaixo") });
-    for (const o of opcoes) if (o.acao) descreverAcao(o.acao, c, t, saida);
+    for (const o of opcoes) if (o.acao) descreverAcao(o.acao, c, t, saida, texto(o.rotulo) || t("Opção"));
     if (opcoes.length === 0) saida.incompleta = true;
     return;
   }
@@ -98,8 +98,8 @@ function descreverAcao(a: Acao, c: ContextoDoEscritorio, t: T, saida: RegraDescr
       break;
     case "send_email":
       saida.fala_com_cliente ||= x.destinatario === "contato";
-      detalhe = texto(x.assunto);
-      if (texto(x.corpo)) saida.mensagens.push(texto(x.corpo));
+      // O assunto também é lido pelo cliente: entra no texto e no aviso da OAB.
+      saida.mensagens.push([texto(x.assunto), texto(x.corpo)].filter(Boolean).join("\n\n"));
       break;
     case "send_ai_message":
       saida.fala_com_cliente = true;
@@ -121,5 +121,5 @@ function descreverAcao(a: Acao, c: ContextoDoEscritorio, t: T, saida: RegraDescr
   }
   if (!(a.type in ACTION_LABELS)) saida.fala_com_cliente = true; // Ação que não se conhece pode falar com o cliente.
   const nome = a.type in ACTION_LABELS ? t(ACTION_LABELS[a.type as ActionType]) : t("uma ação que só a tela da automação mostra");
-  saida.linhas.push({ rotulo: t("Ela faz"), texto: [nome, detalhe].filter(Boolean).join(": ") });
+  saida.linhas.push({ rotulo, texto: [nome, detalhe].filter(Boolean).join(": ") });
 }

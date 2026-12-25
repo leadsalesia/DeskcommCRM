@@ -19,6 +19,7 @@ import { describe, expect, it, vi } from "vitest";
 const estado = {
   role: "admin" as string | null,
   caminho: "/app/inbox",
+  capacidades: [] as string[],
 };
 
 vi.mock("@/hooks/auth/AuthProvider", () => ({
@@ -29,7 +30,7 @@ vi.mock("@/hooks/auth/AuthProvider", () => ({
       role: estado.role,
       interface_settings: undefined,
       modulos_ligados: [],
-      capacidades_ligadas: [],
+      capacidades_ligadas: estado.capacidades,
     },
   }),
 }));
@@ -79,6 +80,21 @@ describe("a barra de abas do celular", () => {
     // ~72px — a sexta aba não teria onde escrever o rótulo.
     expect(screen.getAllByRole("listitem")).toHaveLength(5);
     expect(screen.getByTestId("mais").getAttribute("data-como-aba")).toBe("true");
+  });
+
+  it("⭐ o Assistente tem vaga com a chave da empresa ligada, e só para quem pode usar", () => {
+    const abas = (papel: string, capacidades: string[]) => {
+      Object.assign(estado, { role: papel, capacidades });
+      const { unmount } = montar();
+      const links = screen.queryAllByRole("link").map((l) => l.getAttribute("href"));
+      unmount();
+      return links;
+    };
+    expect(abas("agent", ["assistente_interno"])).toContain("/app/assistente");
+    expect(abas("admin", ["assistente_interno"])).toEqual(["/app/inbox", "/app/kanban", "/app/agenda", "/app/assistente"]);
+    expect(abas("viewer", ["assistente_interno"])).not.toContain("/app/assistente");
+    expect(abas("admin", [])).not.toContain("/app/assistente");
+    Object.assign(estado, { role: "admin", capacidades: [] });
   });
 
   it("a aba da conversa continua acesa dentro de `/app/inbox/[id]`", () => {

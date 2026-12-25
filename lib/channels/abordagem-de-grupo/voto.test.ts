@@ -214,6 +214,13 @@ describe("o voto entra na fila da abordagem", () => {
     }
   });
 
+  it("⭐ id da enquete em formato inesperado não derruba o voto da campanha", async () => {
+    const a = aviso(["Quero"]);
+    (a.poll as Record<string, unknown>).id = { _serialized: "x" };
+    const b = cenario();
+    expect(await registrarVotoNaEnquete(b.admin, SESSAO, a, { agora: AGORA, segredo: S, resolverLid: tradutor() })).toEqual({ status: "na_fila", novas: 1 });
+  });
+
   it("⭐ sem enquete de postagem no cadastro, a regra é a de sempre: cadastro trocado, desativado ou sem chamar não perde o voto", async () => {
     const outra = (extra: object) => enquete({ id: "enq-3", codigo: "nova", created_at: "2026-12-10T00:00:00Z", ...extra });
     for (const cadastro of [

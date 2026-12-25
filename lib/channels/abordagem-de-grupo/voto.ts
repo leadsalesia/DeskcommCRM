@@ -49,7 +49,8 @@ const votoSchema = z.looseObject({
   }),
   poll: z
     .looseObject({
-      id: z.string().nullish(),
+      // Só ajuda a dizer qual enquete foi: em outro formato, não pode derrubar o voto.
+      id: z.string().nullish().catch(null),
       from: z.string().nullish(),
       to: z.string().nullish(),
     })
