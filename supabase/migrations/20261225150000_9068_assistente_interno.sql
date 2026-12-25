@@ -222,10 +222,11 @@ $$;
 
 -- A fatia da franquia reservada aos pedidos e o que já saiu no ciclo: `usados` são
 -- os turnos que prepararam uma mudança, `duvidas` os outros. `limite` nulo = o plano
--- não tem franquia em tokens (o servidor usa um teto fixo). `em_dolar` = o plano
--- ainda tem teto em dólar, onde o gasto do assistente poderia parar o atendimento.
+-- não tem franquia em tokens (o servidor usa um teto fixo). `teto_em_dinheiro` = há um
+-- limite em dólar que PARA a IA (do plano, ou o orçamento da própria empresa em
+-- "bloquear"): ali o gasto do assistente pararia o atendimento, então ele não roda.
 create or replace function public.fn_fatia_do_assistente(p_org uuid)
-returns table (limite bigint, usados bigint, duvidas bigint, em_dolar boolean)
+returns table (limite bigint, usados bigint, duvidas bigint, teto_em_dinheiro boolean)
 language sql
 stable
 set search_path to 'public', 'pg_temp'
@@ -237,8 +238,9 @@ as $$
       where a.organization_id = p_org),
     coalesce(sum(m.tokens) filter (where m.desconta), 0)::bigint,
     coalesce(sum(m.tokens) filter (where not m.desconta), 0)::bigint,
-    public.fn_franquia_de_tokens_do_plano(p_org) is null
-      and public.fn_limite_do_plano(p_org, 'ia_usd_cents') is not null
+    (public.fn_franquia_de_tokens_do_plano(p_org) is null
+      and public.fn_limite_do_plano(p_org, 'ia_usd_cents') is not null)
+      or exists (select 1 from public.ai_budgets b where b.organization_id = p_org and b.enforcement_mode not in ('off', 'avisar'))
     from public.assistente_mensagens m
    where m.organization_id = p_org
      and m.created_at >= public.fn_inicio_do_ciclo_de_ia(p_org);

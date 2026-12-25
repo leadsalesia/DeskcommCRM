@@ -93,15 +93,15 @@ it("⭐ postagem que passa do ritmo é dita antes da prévia, com a hora da empr
   expect(r.recusa).toBe("Passa do ritmo da empresa (até 1 por dia em cada grupo) em 21/01 às 11h30. Escolha outro dia ou horário e eu preparo de novo.");
 });
 
-it("⭐ o assistente para sozinho: dúvidas no limite do mês, ou plano ainda em dólar", async () => {
-  const uso = (l: Linha) => usoDoCiclo(banco({}, { fn_fatia_do_assistente: [{ limite: "7000000", usados: "0", duvidas: "0", em_dolar: false, ...l }] }), ORG);
+it("⭐ o assistente para sozinho: dúvidas no limite do mês, ou limite em dinheiro que para a IA", async () => {
+  const uso = (l: Linha) => usoDoCiclo(banco({}, { fn_fatia_do_assistente: [{ limite: "7000000", usados: "0", duvidas: "0", teto_em_dinheiro: false, ...l }] }), ORG);
   expect(await uso({})).toEqual({ pedidos_do_mes: 116, pedidos_usados: 0, acabou: false, parado: null });
   expect((await uso({ usados: "7000000" }))).toMatchObject({ acabou: true, parado: null });
   expect((await uso({ duvidas: "6999999" })).parado).toBeNull();
   expect((await uso({ duvidas: "7000000" })).parado).toBe("duvidas");
   // Fatia zero no plano: a dúvida ainda tem o mínimo.
   expect((await uso({ limite: "0", duvidas: "4999999" })).parado).toBeNull();
-  expect((await uso({ limite: null, em_dolar: true })).parado).toBe("plano_em_dolar");
+  expect((await uso({ limite: null, teto_em_dinheiro: true })).parado).toBe("teto_em_dinheiro");
 });
 
 it("⭐ pedido preso no meio volta para a pessoa com a verdade; o recente e o de outro não são tocados", async () => {

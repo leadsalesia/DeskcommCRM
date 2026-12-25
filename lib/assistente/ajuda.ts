@@ -42,7 +42,7 @@ export interface Ajuda {
 }
 
 /** Assunto de quem cuida do servidor. A pessoa do escritório não mexe nisso, e o assistente não fala disso. */
-const DO_SERVIDOR = /\.env|\bvps\b|\bapi\b|webhook|token|\bchaves?\b|docker|supabase|\bcron\b|migration|instala[cç][aã]o/i;
+const DO_SERVIDOR = /\.env|\bvps\b|\bapi\b|webhook|token|\bchaves?\b|docker|supabase|\bcron\b|migration|instala[cç][aã]o|\bservidor\b|\.(?:log|sh)\b/i;
 const simples = (s: string) => palavras(s).join(" ");
 
 /** O recurso mora numa tela que ESTA pessoa não abre? (`onde` = "Atendimento → Agenda".) */

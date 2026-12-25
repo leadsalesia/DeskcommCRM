@@ -79,10 +79,12 @@ function corpo(acao: AcaoPronta, t: T): Desenho {
         titulo: acao.ligar ? t("Ligar uma automação") : t("Desligar uma automação"),
         linhas: [{ rotulo: t("Automação"), texto: acao.nome }, ...acao.descricao.linhas],
         mensagens: acao.ligar ? acao.descricao.mensagens.map((m) => comNome(m, t)) : [],
-        avisos:
-          acao.ligar && acao.descricao.fala_com_cliente
+        avisos: [
+          ...(acao.ligar && acao.descricao.incompleta ? [t("Parte do que ela faz não cabe aqui. Abra a automação na tela e confira antes de ligar.")] : []),
+          ...(acao.ligar && acao.descricao.fala_com_cliente
             ? [t("Depois de ligada, a mensagem sai sozinha para cada pessoa. O que já foi enviado não volta.")]
-            : [],
+            : []),
+        ],
         pergunta: acao.ligar ? t("Posso ligar?") : t("Posso desligar?"),
       };
     case "mover_card":

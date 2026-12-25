@@ -147,6 +147,7 @@ describe("automação que funciona de verdade", () => {
     expect(recusa(mover("lead.stage_changed", "E3", { entrar_na_etapa: "E1" }))).toContain("mesmo funil");
     expect(recusa(mover("lead.won", "E2", { no_funil: "F1" }))).toContain("OUTRO funil");
     expect(recusa(mover("lead.created", "E4"))).toContain("não fecha negócio");
+    expect(recusa(mover("lead.won", "E3", { faz: [{ faz: "mover_para_etapa", etapa: "E3" }, { faz: "mover_para_etapa", etapa: "E3" }] }))).toContain("uma etapa só");
     expect(recusa({ tipo: "criar_automacao", nome: "Regra", quando: "appointment.created", faz: [{ faz: "passar_para", pessoa: "P2" }] })).toContain("não troca o responsável");
     expect(recusa({ tipo: "criar_automacao", nome: "Regra", quando: "appointment.created", faz: [{ faz: "criar_tarefa", titulo: "Ligar", prazo_em_dias: 0 }] })).toContain("para quem");
   });
@@ -187,6 +188,35 @@ describe("automação que funciona de verdade", () => {
     expect(d.avisos[0]).toContain("“Garantimos”");
     expect(JSON.stringify(acao)).not.toContain("abc123");
     expect(recusa({ tipo: "ligar_automacao", automacao: "A1", ligar: false })).toContain("desligada");
+    expect(desenhar(acao, t).avisos.join()).not.toContain("não cabe aqui");
+  });
+
+  it("⭐ automação em que a IA escolhe: aparecem todas as opções, com o texto que o cliente receberia", () => {
+    const c = contexto();
+    const a1 = c.automacoes.get("A1")!;
+    a1.regra.actions = [
+      {
+        type: "ai_decide",
+        config: {
+          instrucao: "decida",
+          opcoes: [
+            { id: "a", rotulo: "Avisar", acao: { type: "send_whatsapp_message", config: { channel_session_id: u(30), template: "Texto da opção", media_url: "https://x.example/a.pdf" } } },
+            { id: "b", rotulo: "Nada", acao: { type: "add_tag", config: { tags: ["frio"] } } },
+          ],
+        },
+      },
+      { type: "start_message_flow", config: { flow_pointer_id: u(90) } },
+    ];
+    const acao = pronta({ tipo: "ligar_automacao", automacao: "A1", ligar: true }, c);
+    expect(acao).toMatchObject({ descricao: { fala_com_cliente: true, incompleta: true, mensagens: ["Texto da opção"] } });
+    const d = desenhar(acao, t);
+    expect(d.linhas.filter((l) => l.rotulo === "Ela faz").map((l) => l.texto)).toEqual([
+      "a IA escolhe na hora uma das opções abaixo",
+      "Enviar mensagem no WhatsApp: Principal, com um arquivo junto",
+      "Adicionar tag: frio",
+      "Iniciar fluxo de mensagem",
+    ]);
+    expect(d.avisos[0]).toContain("Abra a automação na tela");
   });
 });
 

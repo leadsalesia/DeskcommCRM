@@ -1,7 +1,7 @@
 "use client";
 /**
  * PC-107 — a conversa com o assistente do CRM. A mesma peça na página
- * `/app/assistente` (celular e menu) e no painel lateral aberto pelo topo.
+ * `/app/assistente` (celular e busca) e no painel lateral aberto pelo topo.
  *
  * Quem usa é leigo e está com pressa: exemplos prontos para tocar, uma pergunta
  * por vez, e o CRM só muda depois do "Confirmar".

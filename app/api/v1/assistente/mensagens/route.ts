@@ -128,7 +128,7 @@ export async function POST(req: NextRequest): Promise<Response> {
         "validation_failed",
         uso.parado === "duvidas"
           ? t("O assistente chegou ao limite deste mês. Ele volta no próximo ciclo. A IA que atende os clientes continua normal.")
-          : t("O assistente precisa do plano em tokens. Fale com quem cuida do seu CRM."),
+          : t("O assistente não funciona com limite de gasto em dinheiro: o que ele gasta poderia parar a IA que atende os clientes. Fale com quem cuida do seu CRM."),
         422,
         { requestId },
       );

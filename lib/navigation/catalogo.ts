@@ -177,16 +177,16 @@ export const NAV_CATALOG = [
     contador: "fila",
   },
   {
-    // PC-107: o assistente do CRM. `sidebar` porque é a única porta do celular
-    // (o ícone do topo não cabe abaixo de 640px); com a chave da empresa
-    // desligada, que é o padrão, ele some do menu inteiro.
+    // PC-107: o assistente do CRM. SEM `sidebar`: o menu está no teto de 900px. As
+    // portas de uso diário são a lâmpada no topo (`components/shell/AssistenteNoTopo.tsx`)
+    // e, no celular, a barra de baixo. Aqui fica para o ⌘K e para o hub; com a chave
+    // da empresa desligada, que é o padrão, ele some de todas.
     href: "/app/assistente",
     label: "Assistente",
     description: "Pergunte como usar o CRM ou peça um ajuste: automação, card, tarefa, agenda e mensagem no grupo.",
     icon: "Lightbulb",
     group: "atendimento",
     minRole: "agent",
-    sidebar: true,
     capacidade: "assistente_interno",
   },
   {

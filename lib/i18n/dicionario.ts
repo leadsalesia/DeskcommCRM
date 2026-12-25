@@ -18423,6 +18423,10 @@ export const DICIONARIO: Traducoes = {
   "Neste ciclo a empresa já usou {pct}% dos tokens de IA incluídos no plano. A IA continua atendendo e nada é cobrado automaticamente. Para cobrir o que passar da franquia, compre tokens em Plano e cobrança.": { es: "En este ciclo la empresa ya usó el {pct}% de los tokens de IA incluidos en el plan. La IA sigue atendiendo y nada se cobra automáticamente. Para cubrir lo que exceda la franquicia, compra tokens en Plan y facturación." },
   "Os tokens de IA do plano acabaram": { es: "Se acabaron los tokens de IA del plan" },
   // PC-107: assistente do CRM.
+  "O assistente não funciona com limite de gasto em dinheiro: o que ele gasta poderia parar a IA que atende os clientes. Fale com quem cuida do seu CRM.": { es: "El asistente no funciona con un límite de gasto en dinero: lo que gasta podría detener la IA que atiende a los clientes. Habla con quien cuida tu CRM." },
+  "Parte do que ela faz não cabe aqui. Abra a automação na tela e confira antes de ligar.": { es: "Parte de lo que hace no cabe aquí. Abre la automatización en la pantalla y revísala antes de encenderla." },
+  "a IA escolhe na hora uma das opções abaixo": { es: "la IA elige en el momento una de las opciones de abajo" },
+  "com um arquivo junto": { es: "con un archivo adjunto" },
   "A automação foi mudada depois da prévia. Nada foi feito. Peça de novo.": { es: "La automatización cambió después de la vista previa. No se hizo nada. Pídelo de nuevo." },
   "A repetição vai no máximo 60 dias à frente. Depois disso, peça de novo.": { es: "La repetición llega como máximo a 60 días. Después, pídela de nuevo." },
   "A tarefa já foi mudada depois de criada. Se quiser mesmo apagar, faça na tela de tarefas.": { es: "La tarea ya cambió después de crearse. Si quieres borrarla de todos modos, hazlo en la pantalla de tareas." },
@@ -18438,7 +18442,6 @@ export const DICIONARIO: Traducoes = {
   "Isso mandaria mensagem para {n} pessoas de uma vez, porque elas já estão paradas. Disparo desse tamanho pode bloquear o número. Escolha uma etapa com menos gente ou peça para o nosso time montar.": { es: "Eso enviaría un mensaje a {n} personas de una vez, porque ya están detenidas. Un envío de ese tamaño puede bloquear el número. Elige una etapa con menos gente o pide a nuestro equipo que lo arme." },
   "Não consegui contar quantas pessoas receberiam essa mensagem agora. Tente de novo em um minuto.": { es: "No pude contar cuántas personas recibirían ese mensaje ahora. Inténtalo de nuevo en un minuto." },
   "O assistente chegou ao limite deste mês. Ele volta no próximo ciclo. A IA que atende os clientes continua normal.": { es: "El asistente llegó al límite de este mes. Vuelve en el próximo ciclo. La IA que atiende a los clientes sigue normal." },
-  "O assistente precisa do plano em tokens. Fale com quem cuida do seu CRM.": { es: "El asistente necesita el plan en tokens. Habla con quien cuida tu CRM." },
   "O texto diz “{trecho}”. A OAB não permite prometer resultado ou prazo, oferecer desconto nem apressar a pessoa. Confira com o advogado responsável antes de confirmar.": { es: "El texto dice “{trecho}”. La OAB no permite prometer resultados o plazos, ofrecer descuentos ni apurar a la persona. Revísalo con el abogado responsable antes de confirmar." },
   "Parou no meio. Confira na tela se a mudança aconteceu antes de pedir de novo.": { es: "Se detuvo a la mitad. Revisa en la pantalla si el cambio ocurrió antes de pedirlo de nuevo." },
   "Primeira vez": { es: "Primera vez" },

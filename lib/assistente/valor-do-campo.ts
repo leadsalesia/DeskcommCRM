@@ -58,9 +58,8 @@ export function lerValor(campo: CampoDoContexto, bruto: string): Lido {
     case "boolean":
       return SIM.test(texto) ? { ok: true, valor: true } : NAO.test(texto) ? { ok: true, valor: false } : erro("sim ou não");
     case "multiselect": {
-      const partes = texto.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
-      const valores = partes.map((x) => valorCanonico(campo.opcoes, x));
-      if (valores.some((v) => v === null)) return erro(`uma ou mais destas opções: ${nomes(campo.opcoes)}`);
+      const valores = opcoesDoTexto(campo.opcoes, texto);
+      if (!valores) return erro(`uma ou mais destas opções: ${nomes(campo.opcoes)}`);
       return { ok: true, valor: [...new Set(valores)] };
     }
     case "select":
@@ -74,6 +73,23 @@ export function lerValor(campo: CampoDoContexto, bruto: string): Lido {
     default:
       return { ok: true, valor: texto };
   }
+}
+
+/** Separa por vírgula, mas uma opção pode ter vírgula no nome: vale sempre a mais comprida que casar. */
+function opcoesDoTexto(opcoes: readonly OpcaoPesquisavel[], texto: string): string[] | null {
+  const achadas: string[] = [];
+  for (const linha of texto.split(/[;\n]/)) {
+    let partes = linha.split(",").map((x) => x.trim()).filter(Boolean);
+    while (partes.length > 0) {
+      let n = partes.length;
+      let v: string | null = null;
+      while (n > 0 && (v = valorCanonico([...opcoes], partes.slice(0, n).join(", "))) === null) n--;
+      if (v === null) return null;
+      achadas.push(v);
+      partes = partes.slice(n);
+    }
+  }
+  return achadas;
 }
 
 const nomes = (opcoes: readonly OpcaoPesquisavel[]) => opcoes.slice(0, 20).map((o) => o.label).join(", ");

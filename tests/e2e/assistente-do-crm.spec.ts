@@ -1,5 +1,5 @@
 /**
- * PC-107 — o assistente do CRM pela tela, como quem usa: abre pelo menu, lê a
+ * PC-107 — o assistente do CRM pela tela, como quem usa: abre o Assistente, lê a
  * prévia com o texto exato, confirma, vê o card andar e desfaz.
  *
  * A IA não roda aqui (o CI não tem chave): a prévia entra no banco já resolvida,

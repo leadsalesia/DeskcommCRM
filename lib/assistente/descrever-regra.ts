@@ -13,6 +13,8 @@ export interface RegraDescrita {
   mensagens: string[];
   /** Manda alguma coisa para o cliente, mesmo que o texto não seja fixo. */
   fala_com_cliente: boolean;
+  /** Há parte que a prévia não consegue mostrar (o passo a passo de um fluxo, um arquivo). */
+  incompleta: boolean;
 }
 
 const texto = (v: unknown) => (typeof v === "string" ? v.trim() : "");
@@ -55,53 +57,69 @@ export function descreverRegra(r: RegraDoContexto, c: ContextoDoEscritorio, t: T
   for (const id of [cfg.pipeline_id, cfg.stage_id]) if (texto(id)) linhas.push({ rotulo: t("Só em"), texto: nomeDe(id, c, t) });
   for (const k of r.regra.conditions) linhas.push({ rotulo: t("Só se"), texto: condicao(k, c, t) });
 
-  const mensagens: string[] = [];
-  let fala = false;
-  for (const a of r.regra.actions) {
-    const x = a.config ?? {};
-    let detalhe = "";
-    switch (a.type) {
-      case "create_or_move_lead":
-        detalhe = nomeDe(x.stage_id, c, t);
-        break;
-      case "add_tag":
-      case "remove_tag":
-        detalhe = Array.isArray(x.tags) ? x.tags.map(String).join(", ") : "";
-        break;
-      case "assign_owner":
-        detalhe = x.modo === "rodizio" ? t("em rodízio") : nomeDe(x.user_id, c, t);
-        break;
-      case "create_task":
-        detalhe = texto(x.titulo);
-        break;
-      case "send_whatsapp_message":
-        fala = true;
-        detalhe = nomeDe(x.channel_session_id, c, t);
-        if (texto(x.template)) mensagens.push(texto(x.template));
-        break;
-      case "send_email":
-        fala ||= x.destinatario === "contato";
-        detalhe = texto(x.assunto);
-        if (texto(x.corpo)) mensagens.push(texto(x.corpo));
-        break;
-      case "send_ai_message":
-        fala = true;
-        detalhe = t("a IA escreve o texto na hora");
-        break;
-      case "start_message_flow":
-        fala = true;
-        break;
-      case "call_webhook":
-        detalhe = (() => {
-          try {
-            return new URL(texto(x.url)).host;
-          } catch {
-            return "";
-          }
-        })();
-        break;
-    }
-    linhas.push({ rotulo: t("Ela faz"), texto: [a.type in ACTION_LABELS ? t(ACTION_LABELS[a.type as ActionType]) : t("uma ação que só a tela da automação mostra"), detalhe].filter(Boolean).join(": ") });
+  const saida: RegraDescrita = { linhas, mensagens: [], fala_com_cliente: false, incompleta: false };
+  for (const a of r.regra.actions) descreverAcao(a, c, t, saida);
+  return saida;
+}
+
+type Acao = { type: string; config?: Record<string, unknown> };
+
+/** Uma ação vira uma linha; o texto que o cliente recebe vai inteiro para `mensagens`. */
+function descreverAcao(a: Acao, c: ContextoDoEscritorio, t: T, saida: RegraDescrita): void {
+  const x = a.config ?? {};
+  if (a.type === "ai_decide") {
+    // A IA escolhe UMA das opções na hora: todas aparecem, com o texto de cada uma.
+    const opcoes = (Array.isArray(x.opcoes) ? x.opcoes : []) as Array<{ rotulo?: unknown; acao?: Acao }>;
+    saida.linhas.push({ rotulo: t("Ela faz"), texto: t("a IA escolhe na hora uma das opções abaixo") });
+    for (const o of opcoes) if (o.acao) descreverAcao(o.acao, c, t, saida);
+    if (opcoes.length === 0) saida.incompleta = true;
+    return;
   }
-  return { linhas, mensagens, fala_com_cliente: fala };
+  let detalhe = "";
+  switch (a.type) {
+    case "create_or_move_lead":
+      detalhe = nomeDe(x.stage_id, c, t);
+      break;
+    case "add_tag":
+    case "remove_tag":
+      detalhe = Array.isArray(x.tags) ? x.tags.map(String).join(", ") : "";
+      break;
+    case "assign_owner":
+      detalhe = x.modo === "rodizio" ? t("em rodízio") : nomeDe(x.user_id, c, t);
+      break;
+    case "create_task":
+      detalhe = texto(x.titulo);
+      break;
+    case "send_whatsapp_message":
+      saida.fala_com_cliente = true;
+      detalhe = [nomeDe(x.channel_session_id, c, t), texto(x.media_url) ? t("com um arquivo junto") : ""].filter(Boolean).join(", ");
+      if (texto(x.template)) saida.mensagens.push(texto(x.template));
+      if (texto(x.media_url)) saida.incompleta = true;
+      break;
+    case "send_email":
+      saida.fala_com_cliente ||= x.destinatario === "contato";
+      detalhe = texto(x.assunto);
+      if (texto(x.corpo)) saida.mensagens.push(texto(x.corpo));
+      break;
+    case "send_ai_message":
+      saida.fala_com_cliente = true;
+      detalhe = t("a IA escreve o texto na hora");
+      break;
+    case "start_message_flow":
+      saida.fala_com_cliente = true;
+      saida.incompleta = true;
+      break;
+    case "call_webhook":
+      try {
+        detalhe = new URL(texto(x.url)).host;
+      } catch {
+        saida.incompleta = true;
+      }
+      break;
+    default:
+      saida.incompleta = true;
+  }
+  if (!(a.type in ACTION_LABELS)) saida.fala_com_cliente = true; // Ação que não se conhece pode falar com o cliente.
+  const nome = a.type in ACTION_LABELS ? t(ACTION_LABELS[a.type as ActionType]) : t("uma ação que só a tela da automação mostra");
+  saida.linhas.push({ rotulo: t("Ela faz"), texto: [nome, detalhe].filter(Boolean).join(": ") });
 }

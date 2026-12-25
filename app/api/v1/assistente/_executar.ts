@@ -57,7 +57,7 @@ async function chamar(resposta: Promise<Response>, t: Quem["t"]): Promise<{ ok: 
 }
 
 const pedido = (metodo: string, caminho: string, corpo?: unknown) =>
-  new NextRequest(`http://assistente.interno/api/v1/${caminho}`, {
+  new NextRequest(`http://localhost/api/v1/${caminho}`, {
     method: metodo,
     ...(corpo === undefined ? {} : { body: JSON.stringify(corpo), headers: { "Content-Type": "application/json" } }),
   });
@@ -108,7 +108,14 @@ async function mover(admin: SupabaseClient, q: Quem, leadId: string, de: string,
   );
 }
 
-const igual = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+/** O jsonb devolve as chaves em outra ordem: compara o conteúdo, não o texto. */
+const emOrdem = (v: unknown): unknown =>
+  Array.isArray(v)
+    ? v.map(emOrdem)
+    : v && typeof v === "object"
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, emOrdem(x)]))
+      : (v ?? null);
+const igual = (a: unknown, b: unknown) => JSON.stringify(emOrdem(a)) === JSON.stringify(emOrdem(b));
 
 async function mudar(admin: SupabaseClient, q: Quem, leadId: string, esperado: CamposDoCard, novo: CamposDoCard) {
   const card = await lerCard(admin, q.orgId, leadId);
@@ -142,6 +149,15 @@ async function lerTarefa(admin: SupabaseClient, orgId: string, id: string): Prom
 
 /** A enquete que o assistente criou e não vai mais ser usada. Só a dele: a da campanha nunca é tocada. */
 async function aposentarEnquete(admin: SupabaseClient, orgId: string, codigo: string): Promise<void> {
+  // Outro pedido pode ter reaproveitado a mesma enquete: desativada, a postagem dele falharia.
+  const { data: outras, error } = await admin
+    .from("agenda_grupos_postagens")
+    .select("id")
+    .eq("organization_id", orgId)
+    .eq("enquete_codigo", codigo)
+    .in("status", ["agendada", "enviando"])
+    .limit(1);
+  if (error || (outras ?? []).length > 0) return;
   await admin.from("enquetes_do_grupo").update({ ativa: false }).eq("organization_id", orgId).eq("codigo", codigo).eq("so_postagem", true);
 }
 

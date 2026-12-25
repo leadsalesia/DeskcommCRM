@@ -55,7 +55,7 @@ const pedido = (status: string, idade: string) =>
     [ORG, PESSOA, status, idade],
   );
 const fatia = async (org: string) =>
-  (await pool.query<{ limite: string | null; usados: string; duvidas: string; em_dolar: boolean }>(`select * from fn_fatia_do_assistente($1)`, [org])).rows[0]!;
+  (await pool.query<{ limite: string | null; usados: string; duvidas: string; teto_em_dinheiro: boolean }>(`select * from fn_fatia_do_assistente($1)`, [org])).rows[0]!;
 
 beforeAll(async () => {
   await pool.query(`insert into auth.users (id, email) values ($1, 'assistente-inv@example.com') on conflict (id) do nothing`, [PESSOA]);
@@ -103,7 +103,7 @@ describe("assistente interno (9068)", () => {
   it("⭐ a fatia e a conta que para: só desta empresa e deste ciclo; o assistente nunca para o atendimento", async () => {
     await mensagem(ORG, 500, false);
     await mensagem(OUTRA, 9000, true);
-    expect(await fatia(ORG)).toEqual({ limite: null, usados: "1000", duvidas: "500", em_dolar: false });
+    expect(await fatia(ORG)).toEqual({ limite: null, usados: "1000", duvidas: "500", teto_em_dinheiro: false });
 
     // O módulo de cobrança ligado é o que faz a franquia do plano valer.
     await pool.query(
@@ -122,7 +122,7 @@ describe("assistente interno (9068)", () => {
        on conflict (chave) do update set valor = excluded.valor`,
     );
     try {
-      expect(await fatia(ORG)).toEqual({ limite: "7000000", usados: "1000", duvidas: "500", em_dolar: false });
+      expect(await fatia(ORG)).toEqual({ limite: "7000000", usados: "1000", duvidas: "500", teto_em_dinheiro: false });
 
       const gasto = (purpose: string, tokens: number, idade: string) =>
         pool.query(
@@ -154,9 +154,18 @@ describe("assistente interno (9068)", () => {
       await pool.query(`update cobranca_planos set ia_para_no_limite = false where id = $1`, [PLANO]);
       expect(await contas()).toEqual({ usados: "1400000", credito: "3000000", excedente: "0" });
 
-      // Plano com teto em dólar: o assistente não roda, porque o gasto dele contaria lá.
+      // Limite em dinheiro que PARA a IA: o assistente não roda, porque o gasto dele contaria lá.
+      for (const [modo, para] of [["avisar", false], ["bloquear", true]] as const) {
+        await pool.query(
+          `insert into ai_budgets (organization_id, monthly_limit_cents, enforcement_mode) values ($1, 1000, $2)
+           on conflict (organization_id) do update set enforcement_mode = excluded.enforcement_mode`,
+          [ORG, modo],
+        );
+        expect((await fatia(ORG)).teto_em_dinheiro, modo).toBe(para);
+      }
+      await pool.query(`delete from ai_budgets where organization_id = $1`, [ORG]);
       await pool.query(`update cobranca_planos set franquia_tokens = null, teto_ia_usd_cents = 5000 where id = $1`, [PLANO]);
-      expect(await fatia(ORG)).toMatchObject({ limite: null, em_dolar: true });
+      expect(await fatia(ORG)).toMatchObject({ limite: null, teto_em_dinheiro: true });
     } finally {
       if (antes === undefined) await pool.query(`delete from platform_config where chave = 'MODULO_COBRANCA'`);
       else await pool.query(`update platform_config set valor = $1 where chave = 'MODULO_COBRANCA'`, [antes]);

@@ -29,6 +29,9 @@ describe("valor do campo do card", () => {
     expect(ida(campo("boolean"), "não")).toEqual([false, "Não"]);
     expect(ida(campo("select", { opcoes }), "loas")).toEqual(["bpc", "BPC/LOAS"]);
     expect(ida(campo("multiselect", { opcoes }), "BPC/LOAS, aposentadoria")).toEqual([["bpc", "apo"], "BPC/LOAS, Aposentadoria"]);
+    const comVirgula = [{ value: "sl", label: "Sim, com laudo" }, { value: "s", label: "Sim" }, { value: "n", label: "Não" }];
+    expect(ida(campo("multiselect", { opcoes: comVirgula }), "Sim, com laudo, Não")).toEqual([["sl", "n"], "Sim, com laudo, Não"]);
+    expect(ida(campo("multiselect", { opcoes: comVirgula }), "Sim, Não")).toEqual([["s", "n"], "Sim, Não"]);
     expect(ida(campo("searchable_select", { opcoes, aceita_novo: true }), "Outro")).toEqual(["Outro", "Outro"]);
     expect(ida(campo("text"), "")).toEqual([null, ""]);
   });
@@ -48,11 +51,14 @@ describe("valor do campo do card", () => {
 });
 
 describe("aviso da OAB no texto", () => {
-  it.each(["Garantimos seu benefício", "É causa ganha", "Você vai receber em breve", "O benefício sai em 30 dias", "Temos desconto", "É só hoje", "90% de chance"])(
+  it.each(["Garantimos seu benefício", "É causa ganha", "Você vai receber em breve", "O benefício sai em 30 dias", "Temos desconto", "É só hoje", "90% de chance", "Últimas vagas", "Última chance!", "Isso garante o benefício", "Vamos garantir o seu direito", "100% de êxito", "Consulta grátis", "Análise gratuita do seu caso"])(
     "⭐ acusa: %s",
     (x) => expect(trechoSensivel(["ok", x])).not.toBeNull(),
   );
-  it.each(["Não garantimos resultado.", "Sua reunião é hoje às 10h.", "O retorno do INSS costuma demorar.", "Responda em até 2 dias.", "Já recebe algum benefício?"])(
+  it("mostra o trecho como foi escrito, com acento e com emoji antes", () => {
+    expect(trechoSensivel(["🎄 Corre: ÚLTIMAS vagas!"])).toBe("ÚLTIMAS vagas");
+  });
+  it.each(["Não garantimos resultado.", "Sua reunião é hoje às 10h.", "O retorno do INSS costuma demorar.", "Responda em até 2 dias.", "Já recebe algum benefício?", "O pedido de justiça gratuita foi feito.", "Não garante resultado."])(
     "não acusa: %s",
     (x) => expect(trechoSensivel([x])).toBeNull(),
   );

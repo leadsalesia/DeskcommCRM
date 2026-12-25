@@ -23,9 +23,17 @@ const banco = vi.hoisted(() => ({
   regra: {} as Record<string, unknown>,
   tarefa: {} as Record<string, unknown>,
   enquetes: [] as Array<{ patch: unknown; filtros: unknown }>,
+  postagens: [] as unknown[],
   inseridos: [] as Array<{ tabela: string; linha: unknown }>,
   papel: "manager" as string,
 }));
+/** O jsonb guarda as chaves por tamanho e depois por letra: quem lê de volta não acha a ordem que gravou. */
+const comoJsonb = (v: unknown): unknown =>
+  Array.isArray(v)
+    ? v.map(comoJsonb)
+    : v && typeof v === "object"
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.length - b.length || (a < b ? -1 : 1)).map(([k, x]) => [k, comoJsonb(x)]))
+      : v;
 const rotas = vi.hoisted(() => ({
   mover: vi.fn(),
   mudar: vi.fn(),
@@ -61,18 +69,21 @@ vi.mock("@/lib/supabase/admin", () => ({
         select: mesmo,
         order: mesmo,
         limit: mesmo,
+        in: mesmo,
         gte: (c: string, v: string) => (filtros.push([`>=${c}`, v]), q),
         eq: (c: string, v: unknown) => (filtros.push([c, v]), q),
         update: (p: Linha) => ((patch = p), q),
         // Update esperado direto (sem ler de volta): só a enquete aposentada faz isso.
-        then: (ok: (r: { error: null }) => void) => (tabela === "enquetes_do_grupo" && patch && banco.enquetes.push({ patch, filtros }), ok({ error: null })),
+        then: (ok: (r: { data: unknown[]; error: null }) => void) => (
+          tabela === "enquetes_do_grupo" && patch && banco.enquetes.push({ patch, filtros }), ok({ data: tabela === "agenda_grupos_postagens" ? banco.postagens : [], error: null })
+        ),
         insert: async (linha: unknown) => (banco.inseridos.push({ tabela, linha }), { error: null }),
         maybeSingle: async () => {
           const l = alvo();
           if (tabela === "crm_leads" && filtros.some(([c]) => c === "stage_id")) return { data: { position_in_stage: 7000 }, error: null };
           const casa = filtros.every(([c, v]) => (c.startsWith(">=") ? String(l[c.slice(2)]) >= String(v) : tabela !== "assistente_pedidos" || l[c] === v));
           if (!casa) return { data: null, error: null };
-          if (patch) Object.assign(l, patch);
+          if (patch) Object.assign(l, comoJsonb(patch));
           return { data: { ...l }, error: null };
         },
       });
@@ -109,6 +120,7 @@ beforeEach(() => {
   banco.settings = { assistente_interno: { ligado: true } };
   banco.inseridos = [];
   banco.enquetes = [];
+  banco.postagens = [];
   banco.regra = { id: "regra-1", name: "Regra", is_active: false, trigger_event: "lead.created", trigger_config: {}, conditions: [], actions: [{ type: "add_tag", config: { tags: ["a"] } }] };
   banco.card = { stage_id: NOVO, updated_at: "2027-01-04T10:00:00Z", tags: ["novo"], owner_user_id: null, custom_fields: {} };
   banco.pedido = { id: PEDIDO, organization_id: ORG, user_id: EU, status: "proposto", acao: moverAcao, desfazer: null, tipo: "mover_card", created_at: new Date().toISOString() };
@@ -186,7 +198,12 @@ describe("confirmar", () => {
     expect(banco.pedido).toMatchObject({ status: "feito", desfazer: { tipo: "cancelar_postagem", id: "p1", enquete: "x-1" } });
 
     // Desfazer tira a postagem E aposenta a enquete que nasceu com ela.
-    rotas.cancelar.mockResolvedValue(ok({ canceladas: 1 }, {}));
+    rotas.cancelar.mockImplementation(async () => ok({ canceladas: 1 }, {}));
+    await ir(desfazer);
+    expect(banco.pedido.status).toBe("desfeito");
+    // Outro pedido programou a MESMA enquete: ela fica, senão a postagem dele falharia.
+    Object.assign(banco.pedido, { status: "feito", desfazer: { tipo: "cancelar_postagem", id: "p1", enquete: "x-1" } });
+    banco.postagens = [{ id: "p2" }];
     await ir(desfazer);
     expect(banco.pedido.status).toBe("desfeito");
     expect(banco.enquetes).toEqual([{ patch: { ativa: false }, filtros: expect.arrayContaining([["organization_id", ORG], ["codigo", "x-1"], ["so_postagem", true]]) }]);

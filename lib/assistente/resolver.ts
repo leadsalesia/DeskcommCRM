@@ -125,6 +125,8 @@ export function resolverAcao(a: AcaoDoModelo, c: ContextoDoEscritorio, quem: { i
       for (const p of a.faz) {
         switch (p.faz) {
           case "mover_para_etapa": {
+            // O motor faz uma mudança de etapa por acontecimento e recusa a segunda.
+            if (actions.some((x) => (x as { type: string }).type === "create_or_move_lead")) return nao("Uma automação leva o card para uma etapa só. Faça uma automação para cada etapa.");
             const e = etapa(p.etapa);
             if (!e) return nao(`Não existe a etapa ${p.etapa}.`);
             if (alvo && alvo.id === e.id) return nao("A automação levaria o card para a etapa em que ele já está.");

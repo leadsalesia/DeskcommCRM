@@ -176,8 +176,8 @@ describe("o voto entra na fila da abordagem", () => {
   });
 
   // PC-107 — o assistente do CRM cria enquetes que são só postagem.
-  const postada = (codigo: string, mensagem_id: string | null) => ({
-    organization_id: ORG, group_chat_id: GRUPO, tipo: "enquete", status: "enviada", enquete_codigo: codigo, mensagem_id, enviada_em: "2026-12-14T12:00:00Z",
+  const postada = (codigo: string, mensagem_id: string | null, enviada_em = "2026-12-14T12:00:00Z") => ({
+    organization_id: ORG, group_chat_id: GRUPO, tipo: "enquete", status: "enviada", enquete_codigo: codigo, mensagem_id, enviada_em,
   });
   const soPostagem = enquete({
     id: "enq-2",
@@ -186,30 +186,44 @@ describe("o voto entra na fila da abordagem", () => {
     created_at: "2026-11-01T00:00:00Z",
     opcoes: ["Quero", "Agora não"].map((valor) => ({ valor, significado: "", chamar: false })),
   });
+  const votar = (b: ReturnType<typeof cenario>, opcao = "Quero", semId = false) => {
+    const a = aviso([opcao]);
+    if (semId) delete (a.poll as { id?: string }).id;
+    return registrarVotoNaEnquete(b.admin, SESSAO, a, { agora: AGORA, segredo: S, resolverLid: tradutor() });
+  };
 
-  it.each([
-    ["Quero"],
-    ["Agora não"],
-  ])("⭐ voto “%s” na enquete que é só postagem não chama nem tira da fila, mesmo com a campanha ativa", async (opcao) => {
+  it.each([["Quero"], ["Agora não"]])("⭐ voto “%s” na enquete que é só postagem não chama nem tira da fila, com a campanha ativa", async (opcao) => {
     const naFila = { id: "l1", organization_id: ORG, telefone_hash: hashDoTelefone(TEL, S), telefone: TEL, group_chat_id: GRUPO, estado: "pendente", toques: 0 };
-    for (const mensagem of ["y", null]) {
+    // Com o id; sem o id na postagem; sem o id no aviso.
+    for (const [mensagem, semId] of [["y", false], [null, false], ["y", true]] as const) {
       const b = cenario({ enquetes_do_grupo: [soPostagem, enquete()], agenda_grupos_postagens: [postada("horario", mensagem)], abordagens_de_grupo: [naFila] });
-      const d = await registrarVotoNaEnquete(b.admin, SESSAO, aviso([opcao]), { agora: AGORA, segredo: S, resolverLid: tradutor() });
-      expect(d, String(mensagem)).toEqual({ status: "ignorado", motivo: "sem_enquete" });
+      expect(await votar(b, opcao, semId), `${mensagem} ${semId}`).toEqual({ status: "ignorado", motivo: "so_postagem" });
       expect(b.tabelas.abordagens_de_grupo).toEqual([naFila]);
     }
   });
 
-  it("⭐ voto na enquete da campanha continua chamando, com uma de postagem igual ao lado", async () => {
-    const b = cenario({ enquetes_do_grupo: [soPostagem, enquete()], agenda_grupos_postagens: [postada("horario", "outra"), postada("interesse", "y")] });
-    const d = await registrarVotoNaEnquete(b.admin, SESSAO, aviso(["Quero"]), { agora: AGORA, segredo: S, resolverLid: tradutor() });
-    expect(d).toEqual({ status: "na_fila", novas: 1 });
+  it("⭐ a campanha continua chamando com uma de postagem igual ao lado: postada pela agenda ou à mão", async () => {
+    for (const postagens of [
+      [postada("horario", "outra"), postada("interesse", "y")],
+      [postada("horario", "outra")],
+      [postada("horario", null, "2026-12-01T12:00:00Z")], // sem id, mas antiga
+      [],
+    ]) {
+      const b = cenario({ enquetes_do_grupo: [soPostagem, enquete()], agenda_grupos_postagens: postagens });
+      expect(await votar(b)).toEqual({ status: "na_fila", novas: 1 });
+    }
   });
 
-  it("campanha postada à mão (sem postagem na agenda) segue achada pelo texto da opção", async () => {
-    const b = cenario({ enquetes_do_grupo: [soPostagem, enquete()], agenda_grupos_postagens: [postada("horario", "outra")] });
-    const d = await registrarVotoNaEnquete(b.admin, SESSAO, aviso(["Quero"]), { agora: AGORA, segredo: S, resolverLid: tradutor() });
-    expect(d).toEqual({ status: "na_fila", novas: 1 });
+  it("⭐ sem enquete de postagem no cadastro, a regra é a de sempre: cadastro trocado, desativado ou sem chamar não perde o voto", async () => {
+    const outra = (extra: object) => enquete({ id: "enq-3", codigo: "nova", created_at: "2026-12-10T00:00:00Z", ...extra });
+    for (const cadastro of [
+      [outra({ ativa: false }), enquete()], // a que foi postada está desativada; outra ativa chama
+      [enquete()], // a postada saiu do cadastro
+      [enquete(), outra({ opcoes: [{ valor: "Quero", significado: "", chamar: false }] })], // a mais antiga vence
+    ]) {
+      const b = cenario({ enquetes_do_grupo: cadastro, agenda_grupos_postagens: [postada("nova", "y")] });
+      expect(await votar(b)).toEqual({ status: "na_fila", novas: 1 });
+    }
   });
 
   it("enquete de OUTRA organização não vale", async () => {

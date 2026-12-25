@@ -3642,7 +3642,7 @@ usava um deles.
 
 | caso | o que se faz | o que se espera | estado |
 |---|---|---|---|
-| J51.1 | abre o Assistente pelo menu ou pela lâmpada do topo, pela primeira vez | exemplos para tocar e a conta de pedidos do mês | **E2E** — `tests/e2e/assistente-do-crm.spec.ts` |
+| J51.1 | abre o Assistente pela lâmpada do topo (no celular, pela barra de baixo), pela primeira vez | exemplos para tocar e a conta de pedidos do mês | **E2E** — `tests/e2e/assistente-do-crm.spec.ts` |
 | J51.2 | lê a prévia de mover um card, confirma e desfaz | nada muda antes do Confirmar; o card anda pela rota da tela; o Desfazer devolve | **E2E** (mesmo arquivo) |
 | J51.3 | no celular, abre pela barra de baixo uma mensagem de grupo | o texto exato que vai sair aparece inteiro, sem rolagem lateral | **E2E** (mesmo arquivo) |
 | J51.4 | empresa com a chave desligada (o padrão) | nenhuma porta no menu, no topo ou no celular | **E2E** (mesmo arquivo) |

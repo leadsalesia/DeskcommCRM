@@ -2,7 +2,7 @@
 /**
  * PC-107 — a porta do assistente no topo: abre num painel lateral, sem tirar a
  * pessoa da tela em que está. Abaixo de 640px não cabe (ver `ChatBell`): no
- * celular a porta é o menu e a barra de baixo, que levam a `/app/assistente`.
+ * celular a porta é a barra de baixo, que leva a `/app/assistente`.
  */
 import { useState } from "react";
 

@@ -58,15 +58,15 @@ export interface UsoDoCiclo {
   /** Acabaram os pedidos: segue tirando dúvida. */
   acabou: boolean;
 }
-/** `parado`: nem dúvida responde. Plano em dólar: o gasto do assistente poderia parar a IA dos leads. */
-export type Uso = UsoDoCiclo & { parado: "duvidas" | "plano_em_dolar" | null };
+/** `parado`: nem dúvida responde. Teto em dinheiro: o gasto do assistente poderia parar a IA dos leads. */
+export type Uso = UsoDoCiclo & { parado: "duvidas" | "teto_em_dinheiro" | null };
 
 /** Em pedidos, e não em tokens: é a unidade que a pessoa entende. */
 export async function usoDoCiclo(admin: SupabaseClient, orgId: string): Promise<Uso> {
   const { data, error } = await admin.rpc("fn_fatia_do_assistente", { p_org: orgId });
   if (error) throw new Error(`assistente: fatia ilegível (${error.code ?? "sem_codigo"})`);
   const linha = (Array.isArray(data) ? data[0] : data) as
-    | { limite: number | string | null; usados: number | string; duvidas: number | string; em_dolar: boolean }
+    | { limite: number | string | null; usados: number | string; duvidas: number | string; teto_em_dinheiro: boolean }
     | undefined;
   const limite = linha?.limite === null || linha?.limite === undefined ? TOKENS_SEM_FRANQUIA : Number(linha.limite);
   const usados = Number(linha?.usados ?? 0);
@@ -77,7 +77,7 @@ export async function usoDoCiclo(admin: SupabaseClient, orgId: string): Promise<
     pedidos_do_mes: pedidos,
     pedidos_usados: acabou ? pedidos : Math.min(pedidos, Math.ceil(usados / TOKENS_POR_PEDIDO)),
     acabou,
-    parado: linha?.em_dolar === true ? "plano_em_dolar" : semDuvida ? "duvidas" : null,
+    parado: linha?.teto_em_dinheiro === true ? "teto_em_dinheiro" : semDuvida ? "duvidas" : null,
   };
 }
 
