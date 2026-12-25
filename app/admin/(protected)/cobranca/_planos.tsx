@@ -27,6 +27,8 @@ export interface PlanoDaTela {
   teto_ia_usd_cents: number | null;
   /** Migration 9054: franquia de IA em tokens por ciclo de pagamento; preenchida, o plano é em tokens. */
   franquia_tokens: number | null;
+  /** Migration 9067: falso, a IA segue atendendo quando a franquia em tokens acaba. */
+  ia_para_no_limite: boolean;
   padrao_no_cadastro: boolean;
   /** false = só o dono atribui (plano negociado): a empresa não o vê nem o escolhe. */
   oferecido_ao_cliente: boolean;
@@ -44,9 +46,10 @@ interface Campos {
   max_canais: string;
   teto_ia: string;
   franquia_milhoes: string;
+  ia_para: boolean;
 }
 
-const VAZIO: Campos = { nome: "", preco: "", intervalo: "mes", trial_dias: "14", max_assentos: "", max_canais: "", teto_ia: "", franquia_milhoes: "" };
+const VAZIO: Campos = { nome: "", preco: "", intervalo: "mes", trial_dias: "14", max_assentos: "", max_canais: "", teto_ia: "", franquia_milhoes: "", ia_para: false };
 const AVISO_DE_CAMPOS =
   "Confira os campos do plano: preço a partir de R$ 5,00, teste grátis de 0 a 90 dias e limites a partir de 1.";
 
@@ -68,6 +71,8 @@ function corpoDoPlano(c: Campos) {
     max_canais: inteiroOuNulo(c.max_canais),
     teto_ia_usd_cents: c.teto_ia.trim() === "" ? null : centavos(c.teto_ia),
     franquia_tokens: tokensDeMilhoes(c.franquia_milhoes),
+    // Só diz algo no plano em tokens; sem franquia, o campo nem vai.
+    ...(c.franquia_milhoes.trim() === "" ? {} : { ia_para_no_limite: c.ia_para }),
   };
 }
 
@@ -81,6 +86,7 @@ function camposDe(p: PlanoDaTela): Campos {
     max_canais: p.max_canais === null ? "" : String(p.max_canais),
     teto_ia: p.teto_ia_usd_cents === null ? "" : decimal(p.teto_ia_usd_cents),
     franquia_milhoes: p.franquia_tokens === null ? "" : milhoes(Number(p.franquia_tokens)),
+    ia_para: p.franquia_tokens !== null && p.ia_para_no_limite,
   };
 }
 
@@ -98,7 +104,7 @@ export function PlanosDaInstalacao({ planos }: { planos: readonly PlanoDaTela[] 
   const [salvando, setSalvando] = useState(false);
   const brl = new Intl.NumberFormat(idioma, { style: "currency", currency: "BRL" });
   const usd = new Intl.NumberFormat(idioma, { style: "currency", currency: "USD" });
-  const campo = (k: Exclude<keyof Campos, "intervalo">) => ({
+  const campo = (k: Exclude<keyof Campos, "intervalo" | "ia_para">) => ({
     value: campos[k],
     onChange: (e: ChangeEvent<HTMLInputElement>) => setCampos({ ...campos, [k]: e.target.value }),
   });
@@ -186,9 +192,23 @@ export function PlanosDaInstalacao({ planos }: { planos: readonly PlanoDaTela[] 
           <Label htmlFor="plano-tokens">{t("Franquia de IA em milhões de tokens por ciclo")}</Label>
           <Input id="plano-tokens" inputMode="decimal" {...campo("franquia_milhoes")} />
           <p className="text-xs text-muted-foreground">
-            {t("Preenchida, a empresa vê o uso de IA em tokens (nunca em dinheiro), a contagem começa no dia do pagamento e a IA para quando os tokens acabam. Vazia, vale o teto em dólar por mês.")}
+            {t("Preenchida, a empresa vê o uso de IA em tokens (nunca em dinheiro) e a contagem começa no dia do pagamento. Vazia, vale o teto em dólar por mês.")}
           </p>
         </div>
+        {campos.franquia_milhoes.trim() !== "" && (
+          <div className="space-y-1">
+            <Label htmlFor="plano-ia-para">{t("Quando os tokens acabarem")}</Label>
+            <select
+              id="plano-ia-para"
+              className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+              value={campos.ia_para ? "para" : "segue"}
+              onChange={(e) => setCampos({ ...campos, ia_para: e.target.value === "para" })}
+            >
+              <option value="segue">{t("A IA continua, e o que passar aparece para você cobrar")}</option>
+              <option value="para">{t("A IA para até a recarga")}</option>
+            </select>
+          </div>
+        )}
         <p className="text-xs text-muted-foreground">{t("Deixe um limite vazio para não limitar.")}</p>
         <div className="flex flex-wrap gap-2">
           <Button type="submit" disabled={salvando}>
@@ -237,7 +257,7 @@ export function PlanosDaInstalacao({ planos }: { planos: readonly PlanoDaTela[] 
                   <p className="text-muted-foreground">
                     {t("Pessoas")}: {limite(p.max_assentos)} · {t("Números conectados")}: {limite(p.max_canais)} · {t("IA")}:{" "}
                     {p.franquia_tokens !== null
-                      ? `${new Intl.NumberFormat(idioma).format(Number(p.franquia_tokens))} ${t("tokens por ciclo")}`
+                      ? `${new Intl.NumberFormat(idioma).format(Number(p.franquia_tokens))} ${t("tokens por ciclo")} · ${p.ia_para_no_limite ? t("a IA para no limite") : t("a IA continua no limite")}`
                       : p.teto_ia_usd_cents === null
                         ? t("sem limite")
                         : usd.format(p.teto_ia_usd_cents / 100)}

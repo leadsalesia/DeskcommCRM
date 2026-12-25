@@ -583,6 +583,17 @@ async function vetoPorFranquiaDeTokens(
   let teto = franquia;
   let veredito = decidir(teto);
   if (veredito.acao === "bloquear") {
+    // Migration 9067: plano que não para no limite segue atendendo. Leitura que
+    // falha também segue, como as outras leituras deste teto.
+    const para = await admin.rpc("fn_ia_para_no_limite", { p_org: alvo.orgId });
+    if (para.error) {
+      logger.warn("[ai-response] não foi possível ler se o plano para no limite — a resposta segue", {
+        organization_id: alvo.orgId,
+        causa: `${para.error.code ?? "sem_sqlstate"}: ${para.error.message}`,
+      });
+      return null;
+    }
+    if (para.data === false) return null;
     const credito = await admin.rpc("fn_credito_em_tokens_disponivel", { p_org: alvo.orgId });
     if (credito.error) {
       logger.warn("[ai-response] crédito em tokens não pôde ser lido — a resposta segue", {

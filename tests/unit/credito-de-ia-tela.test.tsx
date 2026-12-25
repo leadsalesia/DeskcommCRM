@@ -68,7 +68,7 @@ describe("Crédito de IA extra na tela da empresa", () => {
           ...BASE,
           pacotes: [{ id: "p1", nome: "Recarga", preco_cents: 39000, tokens: 100_000_000 }],
           mes: { uso_do_plano_pct: 54, credito_restante_pct: null },
-          tokens: { franquia: 250_000_000, usados: 135_788_444, credito: 0, restantes: 114_211_556, ciclo_desde: "2026-12-04T03:00:00Z" },
+          tokens: { franquia: 250_000_000, usados: 135_788_444, credito: 0, restantes: 114_211_556, excedente: 0, para_no_limite: true, ciclo_desde: "2026-12-04T03:00:00Z" },
         }}
         fuso="America/Sao_Paulo"
       />,
@@ -81,6 +81,22 @@ describe("Crédito de IA extra na tela da empresa", () => {
     expect(screen.queryByTestId("uso-do-plano")).toBeNull();
   });
 
+  it("9067: plano que não para mostra o excedente e diz que nada é cobrado sozinho", () => {
+    render(
+      <CreditoDeIa
+        extrato={{
+          ...BASE,
+          tokens: { franquia: 75_000_000, usados: 80_000_000, credito: 0, restantes: 0, excedente: 5_000_000, para_no_limite: false, ciclo_desde: "2026-12-04T03:00:00Z" },
+        }}
+        fuso={null}
+      />,
+    );
+    expect(screen.getByTestId("tokens-excedente").textContent).toMatch(/5\.000\.000/);
+    const texto = screen.getByTestId("credito-de-ia").textContent ?? "";
+    expect(texto).toContain("Nada é cobrado sozinho");
+    expect(texto).not.toContain("vão para a equipe");
+  });
+
   it("9054: plano em tokens sem compra oferecida ainda mostra o uso do ciclo", () => {
     render(
       <CreditoDeIa
@@ -88,7 +104,7 @@ describe("Crédito de IA extra na tela da empresa", () => {
           ...BASE,
           motivoSemOferta: "plano_sem_oferta",
           pacotes: [],
-          tokens: { franquia: 250_000_000, usados: 10, credito: 0, restantes: 249_999_990, ciclo_desde: "2026-12-04T03:00:00Z" },
+          tokens: { franquia: 250_000_000, usados: 10, credito: 0, restantes: 249_999_990, excedente: 0, para_no_limite: true, ciclo_desde: "2026-12-04T03:00:00Z" },
         }}
         fuso={null}
       />,

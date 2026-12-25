@@ -22,6 +22,8 @@ export interface PacoteDaTela {
   ia_usd_cents: number | null;
   /** Migration 9054: tokens do pacote, para planos com franquia em tokens. */
   tokens: number | null;
+  /** Migration 9067: o plano dono do pacote; nulo = todo plano sem pacote próprio. */
+  plano_id?: string | null;
   arquivado_em: string | null;
 }
 
@@ -36,8 +38,10 @@ const centavos = (v: string) => Math.round(Number(v.replace(",", ".")) * 100);
 export function CreditosDeIaDaInstalacao({
   pacotes,
   empresas,
+  planos,
 }: {
   pacotes: readonly PacoteDaTela[];
+  planos: ReadonlyArray<{ id: string; nome: string; empresas: string }>;
   empresas: ReadonlyArray<{ id: string; nome: string }>;
 }) {
   const t = useT();
@@ -49,10 +53,16 @@ export function CreditosDeIaDaInstalacao({
   const [preco, setPreco] = useState("");
   const [ia, setIa] = useState("");
   const [milhoesDeTokens, setMilhoesDeTokens] = useState("");
+  const [planoDoPacote, setPlanoDoPacote] = useState("");
   const [empresa, setEmpresa] = useState("");
   const [iaCortesia, setIaCortesia] = useState("");
   const [motivo, setMotivo] = useState("");
   const [salvando, setSalvando] = useState(false);
+
+  const rotuloDoPlano = (id: string) => {
+    const p = planos.find((x) => x.id === id);
+    return p ? p.empresas || p.nome : "—";
+  };
 
   async function criarPacote(e: FormEvent) {
     e.preventDefault();
@@ -62,6 +72,7 @@ export function CreditosDeIaDaInstalacao({
       preco_cents: centavos(preco),
       ia_usd_cents: ia.trim() === "" ? null : centavos(ia),
       tokens: milhoesDeTokens.trim() === "" ? null : Math.round(Number(milhoesDeTokens.replace(",", ".")) * 1_000_000),
+      ...(planoDoPacote === "" ? {} : { plano_id: planoDoPacote }),
     };
     if (!novoPacoteDeCreditoSchema.safeParse(corpo).success) {
       toast.error(t("Confira o pacote: nome, preço a partir de R$ 5,00 e IA a partir de US$ 1,00 ou em milhões de tokens."));
@@ -75,6 +86,7 @@ export function CreditosDeIaDaInstalacao({
       setPreco("");
       setIa("");
       setMilhoesDeTokens("");
+      setPlanoDoPacote("");
       router.refresh();
     } catch (err) {
       showApiError(err);
@@ -142,6 +154,23 @@ export function CreditosDeIaDaInstalacao({
               <p className="text-xs text-muted-foreground">{t("Pacote em tokens aparece só para planos com franquia em tokens; pacote em dólar, só para planos em dólar.")}</p>
             </div>
           </div>
+          <div className="space-y-1">
+            <Label htmlFor="pacote-plano">{t("Quem pode comprar")}</Label>
+            <select
+              id="pacote-plano"
+              className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+              value={planoDoPacote}
+              onChange={(e) => setPlanoDoPacote(e.target.value)}
+            >
+              <option value="">{t("Todo plano que não tem pacote próprio")}</option>
+              {planos.map((p) => (
+                <option key={p.id} value={p.id}>{p.empresas === "" ? p.nome : `${p.nome} (${p.empresas})`}</option>
+              ))}
+            </select>
+            <p className="text-xs text-muted-foreground">
+              {t("Plano com pacote próprio vê só os dele.")}
+            </p>
+          </div>
           <Button type="submit" disabled={salvando}>{t("Salvar pacote")}</Button>
         </form>
 
@@ -160,6 +189,7 @@ export function CreditosDeIaDaInstalacao({
                       {p.tokens !== null
                         ? `${new Intl.NumberFormat(idioma).format(Number(p.tokens))} ${t("tokens")}`
                         : usd.format((p.ia_usd_cents ?? 0) / 100)}
+                      {p.plano_id ? ` · ${t("Só para")} ${rotuloDoPlano(p.plano_id)}` : ""}
                     </span>
                   </span>
                   <Button size="sm" variant="outline" onClick={() => void arquivar(p)}>

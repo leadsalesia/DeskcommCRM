@@ -22,6 +22,7 @@ import { fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { roleAtLeast, type Role } from "@/lib/auth/types";
+import { empresaVeIaSoEmTokens } from "@/lib/cobranca/so-tokens";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -33,6 +34,7 @@ vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: vi.fn(async () => null) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
+vi.mock("@/lib/cobranca/so-tokens", () => ({ empresaVeIaSoEmTokens: vi.fn(async () => false) }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
 vi.mock("@/lib/ai/gateway-binding", () => ({ resolverModeloDoPonto: vi.fn() }));
 // O portão de quem atende fala `pg`, não o supabase-js: o dublê responde por ele.
@@ -340,6 +342,13 @@ describe("GET /api/v1/ai/jev", () => {
       validada: false,
       erro_de_validacao: "auth_failed_401",
     });
+  });
+
+  it("empresa em plano com franquia em tokens não recebe o custo do Jev", async () => {
+    vi.mocked(empresaVeIaSoEmTokens).mockResolvedValueOnce(true);
+    estado.llmCalls = [chamada({ cost_cents: 0.42, latency_ms: 300 })];
+    const { corpo } = await ler();
+    expect(corpo.data.numeros).toMatchObject({ decisoes: 1, custo_cents: null, custo_incompleto: false, custo_oculto: true });
   });
 
   it("os números da semana: medidas, custo fracionário, tempo médio, reservas e a última falha", async () => {

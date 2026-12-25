@@ -23,6 +23,8 @@ const campos = {
    * o bloqueio). Piso de 1 mil tokens: abaixo disso nenhuma resposta cabe.
    */
   franquia_tokens: z.number().int().min(1_000).max(Number.MAX_SAFE_INTEGER).nullable(),
+  /** Migration 9067: falso, a IA segue atendendo quando a franquia em tokens acaba. */
+  ia_para_no_limite: z.boolean(),
   padrao_no_cadastro: z.boolean(),
   oferecido_ao_cliente: z.boolean(),
   /** PC-051: a empresa neste plano pode comprar crédito de IA. */
@@ -38,6 +40,7 @@ export const novoPlanoSchema = z.strictObject({
   max_canais: campos.max_canais.optional(),
   teto_ia_usd_cents: campos.teto_ia_usd_cents.optional(),
   franquia_tokens: campos.franquia_tokens.optional(),
+  ia_para_no_limite: campos.ia_para_no_limite.optional(),
   padrao_no_cadastro: campos.padrao_no_cadastro.optional(),
   oferecido_ao_cliente: campos.oferecido_ao_cliente.optional(),
   oferece_credito_ia: campos.oferece_credito_ia.optional(),
@@ -49,7 +52,7 @@ export const edicaoDoPlanoSchema = z
   .refine((v) => Object.keys(v).length > 0, "Nada para mudar.");
 
 export const COLUNAS_DO_PLANO =
-  "id, nome, preco_cents, moeda, intervalo, trial_dias, max_assentos, max_canais, teto_ia_usd_cents, franquia_tokens, padrao_no_cadastro, oferecido_ao_cliente, oferece_credito_ia, arquivado_em, created_at, updated_at";
+  "id, nome, preco_cents, moeda, intervalo, trial_dias, max_assentos, max_canais, teto_ia_usd_cents, franquia_tokens, ia_para_no_limite, padrao_no_cadastro, oferecido_ao_cliente, oferece_credito_ia, arquivado_em, created_at, updated_at";
 
 /**
  * PC-051: pacote de crédito de IA da instalação (`cobranca_pacotes_credito_ia`).
@@ -63,6 +66,8 @@ const camposDoPacote = {
   ia_usd_cents: z.number().int().min(100, "O pacote libera no mínimo US$ 1,00 de IA.").max(INT4_MAX).nullable(),
   /** Migration 9054: tokens do pacote, para planos com franquia em tokens. Nulo = pacote em dólar. */
   tokens: z.number().int().min(1_000, "O pacote libera no mínimo 1.000 tokens.").max(Number.MAX_SAFE_INTEGER).nullable(),
+  /** Migration 9067: o plano dono do pacote. Nulo = todo plano sem pacote próprio. */
+  plano_id: z.string().uuid().nullable(),
 };
 
 export const novoPacoteDeCreditoSchema = z
@@ -71,6 +76,7 @@ export const novoPacoteDeCreditoSchema = z
     preco_cents: camposDoPacote.preco_cents,
     ia_usd_cents: camposDoPacote.ia_usd_cents.optional(),
     tokens: camposDoPacote.tokens.optional(),
+    plano_id: camposDoPacote.plano_id.optional(),
   })
   .refine(
     (v) => (v.ia_usd_cents ?? null) !== null || (v.tokens ?? null) !== null,

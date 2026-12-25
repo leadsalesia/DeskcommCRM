@@ -15,7 +15,7 @@ const CICLO = {
   franquia: 228_000_000,
   usados: 160_882_411,
   credito: 0,
-  restantes: 67_117_589,
+  restantes: 67_117_589, excedente: 0, para_no_limite: true,
   ciclo_desde: "2026-12-04T03:00:00+00:00",
 };
 
@@ -37,6 +37,16 @@ describe("Uso de IA em tokens", () => {
     expect(screen.getByText("Crédito comprado")).toBeTruthy();
     expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("100");
     expect(screen.getByTestId("uso-tokens-restantes").textContent).toBe("0 tokens");
+  });
+
+  it("9067: plano que não para diz que a IA continua e mostra o que passou, sem barra de erro", () => {
+    const { container } = render(
+      <TokensDoCicloCard ciclo={{ ...CICLO, usados: 240_000_000, restantes: 0, excedente: 12_000_000, para_no_limite: false }} idioma="pt-BR" fuso={null} />,
+    );
+    expect(screen.getByTestId("uso-tokens-excedente").textContent).toBe("12.000.000 tokens");
+    expect(container.textContent).toContain("A IA continua atendendo");
+    expect(container.textContent).not.toContain("vão para a equipe");
+    expect(container.querySelector(".bg-destructive")).toBeNull();
   });
 
   it("a página troca o cartão de orçamento pela conta de tokens, sem exceção para o admin da plataforma", () => {

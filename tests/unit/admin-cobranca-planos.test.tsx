@@ -17,7 +17,7 @@ import { PlanosDaInstalacao, type PlanoDaTela } from "@/app/admin/(protected)/co
 const PLANO: PlanoDaTela = {
   id: "cccccccc-0000-4000-8000-000000000001", nome: "Básico", preco_cents: 4990, intervalo: "mes", trial_dias: 14,
   max_assentos: 3, max_canais: null, teto_ia_usd_cents: null,
-      franquia_tokens: null, padrao_no_cadastro: false, oferecido_ao_cliente: true, oferece_credito_ia: false, arquivado_em: null,
+      franquia_tokens: null, ia_para_no_limite: true, padrao_no_cadastro: false, oferecido_ao_cliente: true, oferece_credito_ia: false, arquivado_em: null,
 };
 
 beforeEach(() => {
@@ -48,6 +48,26 @@ describe("Planos da instalação", () => {
       franquia_tokens: null,
     });
     expect(h.refresh).toHaveBeenCalled();
+  });
+
+  it("9067: com franquia em tokens, a escolha do que acontece no limite vai junto, e nasce em 'continua'", async () => {
+    const u = userEvent.setup();
+    render(<PlanosDaInstalacao planos={[]} />);
+    await preencher(u, "600");
+    expect(screen.queryByLabelText("Quando os tokens acabarem")).toBeNull();
+    await u.type(screen.getByLabelText("Franquia de IA em milhões de tokens por ciclo"), "75");
+    await u.click(screen.getByRole("button", { name: "Salvar plano" }));
+    await waitFor(() => expect(h.post).toHaveBeenCalledTimes(1));
+    expect(h.post.mock.calls[0]![1]).toMatchObject({ franquia_tokens: 75_000_000, ia_para_no_limite: false });
+  });
+
+  it("9067: editar um plano que para no limite mantém a parada", async () => {
+    const u = userEvent.setup();
+    render(<PlanosDaInstalacao planos={[{ ...PLANO, franquia_tokens: 228_000_000, ia_para_no_limite: true }]} />);
+    await u.click(screen.getByRole("button", { name: "Editar" }));
+    await u.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    await waitFor(() => expect(h.patch).toHaveBeenCalledTimes(1));
+    expect(h.patch.mock.calls[0]![1]).toMatchObject({ franquia_tokens: 228_000_000, ia_para_no_limite: true });
   });
 
   it("preço abaixo de R$ 5 não chega à rota", async () => {

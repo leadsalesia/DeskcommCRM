@@ -41,6 +41,7 @@ import { refazerRetratoDoDia } from "@/lib/dados/gerar-retrato";
 import { conferirEscolha, dadosDoLeitor, type RecusaDoLeitor } from "@/lib/dados/leitor/leitor-da-org";
 import { lerPadraoDoLeitor } from "@/lib/dados/leitor/padrao";
 import { ultimaRodadaDoClaude } from "@/lib/dados/leitor/pelo-claude";
+import { empresaVeIaSoEmTokens } from "@/lib/cobranca/so-tokens";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -82,10 +83,18 @@ export async function GET(): Promise<Response> {
       db.rpc("fn_is_platform_admin_full"),
       lerPadraoDoLeitor(createAdminClient()),
     ]);
-    const dados = await dadosDoLeitor(db, authz.org.orgId, { padrao });
+    const [dados, custoOculto] = await Promise.all([
+      dadosDoLeitor(db, authz.org.orgId, { padrao }),
+      empresaVeIaSoEmTokens(createAdminClient(), authz.org.orgId),
+    ]);
     return ok(
       {
         ...dados,
+        // Empresa em tokens não vê preço nem custo em dinheiro (`lib/cobranca/so-tokens.ts`).
+        ...(custoOculto
+          ? { modelos: dados.modelos.map((m) => ({ ...m, precoEntrada: null, precoSaida: null, custoPorMesCents: null })) }
+          : {}),
+        custoOculto,
         podeEditar: roleAtLeast(authz.org.role, "admin"),
         ehDonoDaPlataforma: dono === true,
         // PC-036: entrar e sair da leitura pelo Claude é do dono com escrita (o que cria a chave da porta Ficha).

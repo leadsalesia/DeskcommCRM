@@ -16,9 +16,11 @@ import type { UsagePayload } from "@/lib/ai/usage/aggregate";
 const ORG = "aaaaaaaa-0000-4000-8000-000000000001";
 const ASSINATURA = { plano_id: "p-tokens", estado: "ativa", provedor: "asaas", provedor_cliente_id: "cus_1" };
 const PACOTE_TOKENS = { id: "pk-t", nome: "Recarga", preco_cents: 39000, ia_usd_cents: null, tokens: 100_000_000, arquivado_em: null };
+const PACOTE_DO_PLANO = { ...PACOTE_TOKENS, id: "pk-p", nome: "Recarga do plano", tokens: 40_000_000, plano_id: "p-tokens" };
+const PACOTE_DE_OUTRO = { ...PACOTE_TOKENS, id: "pk-o", nome: "Recarga alheia", plano_id: "p-outro" };
 const PACOTE_DOLAR = { id: "pk-d", nome: "R$ 100", preco_cents: 10000, ia_usd_cents: 1500, tokens: null, arquivado_em: null };
 
-function adminFalso(rpcs: Record<string, unknown>) {
+function adminFalso(rpcs: Record<string, unknown>, pacotes: unknown[] = [PACOTE_DOLAR, PACOTE_TOKENS]) {
   const inserts: Array<Record<string, unknown>> = [];
   function consulta(tabela: string) {
     let inserido: Record<string, unknown> | null = null;
@@ -38,7 +40,7 @@ function adminFalso(rpcs: Record<string, unknown>) {
     q.maybeSingle = async () => unico();
     q.single = async () => unico();
     q.then = (ok: (v: unknown) => unknown) => {
-      if (tabela === "cobranca_pacotes_credito_ia") return Promise.resolve({ data: [PACOTE_DOLAR, PACOTE_TOKENS], error: null }).then(ok);
+      if (tabela === "cobranca_pacotes_credito_ia") return Promise.resolve({ data: pacotes, error: null }).then(ok);
       if (tabela === "ia_creditos" && !inserido) return Promise.resolve({ data: [], error: null }).then(ok);
       return Promise.resolve(unico()).then(ok);
     };
@@ -66,6 +68,8 @@ describe("crédito de IA em tokens (migration 9054)", () => {
       usados: 135_788_444,
       credito: 0,
       restantes: 114_211_556,
+      excedente: 0,
+      para_no_limite: true,
       ciclo_desde: "2026-12-04T03:00:00+00:00",
     });
     expect(extrato.mes?.uso_do_plano_pct).toBe(54);
@@ -80,6 +84,30 @@ describe("crédito de IA em tokens (migration 9054)", () => {
     expect((await lerExtratoDeCredito(admin, ORG)).tokens?.restantes).toBe(50_000_000);
     const { admin: estourado } = adminFalso({ fn_tokens_de_ia_do_ciclo: 400_000_000, fn_credito_em_tokens_disponivel: 0 });
     expect((await lerExtratoDeCredito(estourado, ORG)).tokens?.restantes).toBe(0);
+  });
+
+  it("⭐ 9067: plano que não para no limite mostra o que passou da franquia e do crédito", async () => {
+    const { admin } = adminFalso({
+      fn_tokens_de_ia_do_ciclo: 400_000_000,
+      fn_credito_em_tokens_disponivel: 100_000_000,
+      fn_ia_para_no_limite: false,
+    });
+    expect((await lerExtratoDeCredito(admin, ORG)).tokens).toMatchObject({ restantes: 0, excedente: 50_000_000, para_no_limite: false });
+  });
+
+  it("⭐ 9067: plano com pacote próprio vê só os dele; sem pacote próprio, só os sem dono", async () => {
+    const nomes = async (pacotes: unknown[]) => (await lerExtratoDeCredito(adminFalso({}, pacotes).admin, ORG)).pacotes.map((p) => p.id);
+    expect(await nomes([PACOTE_TOKENS, PACOTE_DO_PLANO, PACOTE_DE_OUTRO, PACOTE_DOLAR])).toEqual(["pk-p"]);
+    expect(await nomes([PACOTE_TOKENS, PACOTE_DE_OUTRO])).toEqual(["pk-t"]);
+    expect(await nomes([PACOTE_DE_OUTRO])).toEqual([]);
+    // Arquivar o pacote próprio tira a venda: não abre para o plano o preço dos outros.
+    expect(await nomes([PACOTE_TOKENS, { ...PACOTE_DO_PLANO, arquivado_em: "2027-01-01T00:00:00Z" }])).toEqual([]);
+  });
+
+  it("9067: o pacote de outro plano não é comprável pelo id", async () => {
+    const { admin } = adminFalso({}, [PACOTE_TOKENS, PACOTE_DE_OUTRO]);
+    const r = await iniciarCompraDeCredito(admin, { orgId: ORG, pacoteId: "pk-o", actorUserId: "u1", requestId: "r1" });
+    expect(r).toMatchObject({ ok: false, code: "pacote_inexistente" });
   });
 
   it("a compra grava no crédito os tokens do pacote", async () => {
@@ -149,6 +177,8 @@ describe("usoSemDinheiro", () => {
       usados: 160_882_411,
       credito: 0,
       restantes: 67_117_589,
+      excedente: 0,
+      para_no_limite: true,
       ciclo_desde: "2026-12-04T03:00:00+00:00",
     });
     const { admin: emDolar } = adminFalso({ fn_franquia_de_tokens_do_plano: null });

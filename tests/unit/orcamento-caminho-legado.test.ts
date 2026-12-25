@@ -121,7 +121,7 @@ interface Operacao {
  * `agent_inbox_items`; elas se distinguem pelo filtro, não pela ordem.
  */
 function makeAdminStub(
-  contagens: { avisosNoMes: number; itensAbertos: number; tetoDoPlano?: number | null; creditoDoMes?: number | "erro"; franquiaTokens?: number | null; tokensDoCiclo?: number; creditoEmTokens?: number },
+  contagens: { avisosNoMes: number; itensAbertos: number; tetoDoPlano?: number | null; creditoDoMes?: number | "erro"; franquiaTokens?: number | null; tokensDoCiclo?: number; creditoEmTokens?: number; iaPara?: boolean },
   corpoInbound: string = INBOUND_BODY,
 ) {
   const operacoes: Operacao[] = [];
@@ -250,6 +250,7 @@ function makeAdminStub(
     // Migration 9054: plano com franquia em tokens.
     if (name === "fn_franquia_de_tokens_do_plano") return Promise.resolve({ data: contagens.franquiaTokens ?? null, error: null });
     if (name === "fn_tokens_de_ia_do_ciclo") return Promise.resolve({ data: contagens.tokensDoCiclo ?? 0, error: null });
+    if (name === "fn_ia_para_no_limite") return Promise.resolve({ data: contagens.iaPara ?? true, error: null });
     if (name === "fn_credito_em_tokens_disponivel") return Promise.resolve({ data: contagens.creditoEmTokens ?? 0, error: null });
     // PC-051: o crédito de IA comprado que vale no mês (soma ao teto do plano).
     if (name === "fn_credito_de_ia_disponivel") {
@@ -280,7 +281,7 @@ const eventRow = {
 
 function montar(
   orcamento: Partial<BudgetStatus> | "erro",
-  contagens: { avisosNoMes: number; itensAbertos: number; tetoDoPlano?: number | null; creditoDoMes?: number | "erro"; franquiaTokens?: number | null; tokensDoCiclo?: number; creditoEmTokens?: number } = {
+  contagens: { avisosNoMes: number; itensAbertos: number; tetoDoPlano?: number | null; creditoDoMes?: number | "erro"; franquiaTokens?: number | null; tokensDoCiclo?: number; creditoEmTokens?: number; iaPara?: boolean } = {
     avisosNoMes: 0,
     itensAbertos: 0,
   },
@@ -427,6 +428,17 @@ describe("o teto de IA do plano no caminho legado (forçado: hoje o veto é inal
     expect(rpcs).toContain("fn_tokens_de_ia_do_ciclo");
     expect(rpcs).not.toContain("fn_limite_do_plano");
     expect(itensDoPlano(operacoes)).toHaveLength(1);
+  });
+
+  it("⭐ 9067: plano que não para no limite segue atendendo com a franquia estourada, sem aviso de bloqueio", async () => {
+    const { operacoes } = montar(
+      { enforcement_mode: "off", current_month_consumed_cents: 10 },
+      { avisosNoMes: 0, itensAbertos: 0, franquiaTokens: 1000, tokensDoCiclo: 1500, creditoEmTokens: 0, iaPara: false },
+    );
+    comOrigem("padrao");
+    const r = await processMessageReceived(eventRow).catch(() => null);
+    expect(r).not.toEqual({ status: "skipped", reason: "budget_exceeded" });
+    expect(itensDoPlano(operacoes)).toEqual([]);
   });
 
   it("9054: tokens comprados que cobrem o excedente liberam a resposta", async () => {

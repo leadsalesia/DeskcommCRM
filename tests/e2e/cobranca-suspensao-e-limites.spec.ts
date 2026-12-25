@@ -140,7 +140,7 @@ test("o dono cria o plano, os limites valem pela tela, e prazo e desligar a chav
     await page.getByLabel("Máximo de pessoas").fill("1");
     await page.getByLabel("Máximo de números conectados").fill("1");
     await page.getByRole("button", { name: "Salvar plano" }).click();
-    await expect(page.getByText(NOME_DO_PLANO)).toBeVisible();
+    await expect(page.getByRole("paragraph").filter({ hasText: NOME_DO_PLANO })).toBeVisible();
     const plano = await db.from("cobranca_planos").select("id, preco_cents, max_assentos, max_canais, trial_dias").eq("nome", NOME_DO_PLANO).single();
     if (plano.error) throw plano.error;
     planoId = plano.data.id as string;

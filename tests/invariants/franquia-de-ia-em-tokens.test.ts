@@ -107,6 +107,8 @@ describe("franquia de IA em tokens (9054)", () => {
         "fn_tokens_de_ia_do_ciclo",
         "fn_franquia_de_tokens_do_plano",
         "fn_credito_em_tokens_disponivel",
+        "fn_ia_para_no_limite",
+        "fn_excedente_de_tokens_do_ciclo",
       ]) {
         await expect(como(papel, `select public.${fn}('${ORG}')`), `${papel} ${fn}`).rejects.toThrow(/permission denied/);
       }
@@ -136,6 +138,35 @@ describe("franquia de IA em tokens (9054)", () => {
       [ORG],
     );
     expect(await teto(ORG)).toEqual({ teto: 6000, gasto: 1200, em_tokens: true });
+  });
+
+  it("⭐ 9067: plano que não para sai sem teto no gate e volta a parar quando muda", async () => {
+    const parar = (v: boolean) => pool.query(`update cobranca_planos set ia_para_no_limite = $2 where id = $1`, [PLANO_TOKENS, v]);
+    const item = `select status from agent_inbox_items where organization_id = $1 and ref_kind = 'plano'`;
+    await pool.query(
+      `insert into agent_inbox_items (organization_id, kind, severity, title, body, status, ref_kind) values ($1, 'budget_exceeded', 'critical', 't', 'b', 'open', 'plano')`,
+      [ORG],
+    );
+    await parar(false);
+    expect(await teto(ORG)).toEqual({ teto: null, gasto: null, em_tokens: true });
+    // O aviso "as conversas foram para a equipe" perdeu a razão e fecha.
+    expect((await pool.query(item, [ORG])).rows).toEqual([{ status: "resolved" }]);
+    await parar(true);
+    expect(await teto(ORG)).toMatchObject({ em_tokens: true, gasto: 1200 });
+  });
+
+  it("⭐ 9067: o excedente desconta a franquia e o crédito, no ciclo atual e no anterior", async () => {
+    const excedente = async (org: string, atras: number) =>
+      (await pool.query<{ n: string | null }>(`select public.fn_excedente_de_tokens_do_ciclo($1, $2)::text as n`, [org, atras])).rows[0]!.n;
+    // Atual: 1.200 usados, 1.000 de franquia, 5.000 comprados.
+    expect(await excedente(ORG, 0)).toBe("0");
+    await pool.query(`update ia_creditos set tokens = 150 where organization_id = $1`, [ORG]);
+    expect(await excedente(ORG, 0)).toBe("50");
+    // Anterior: 600 da primeira chamada (dentro da franquia) e mais 2.000.
+    await chamada(ORG, 2000, 0, 20);
+    expect(await excedente(ORG, 1)).toBe("1600");
+    expect(await excedente(ORG, 0)).toBe("50");
+    expect(await excedente(ORG_DOLAR, 0)).toBeNull();
   });
 
   it("⭐ pagamento antecipado (início no futuro): o ciclo volta em meses inteiros, nunca para o dia 1º", async () => {

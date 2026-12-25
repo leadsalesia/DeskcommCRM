@@ -1,10 +1,12 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { requireRole } from '@/lib/auth/require-role';
+import { empresaVeIaSoEmTokens } from '@/lib/cobranca/so-tokens';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { GET } from './route';
 
 vi.mock('@/lib/auth/require-role', () => ({ requireRole: vi.fn() }));
+vi.mock('@/lib/cobranca/so-tokens', () => ({ empresaVeIaSoEmTokens: vi.fn(async () => false) }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: vi.fn() }));
 const ORG = '22222222-2222-4222-8222-222222222222';
 const OUTRA = '33333333-3333-4333-8333-333333333333';
@@ -57,6 +59,15 @@ describe('resultados do roteamento', () => {
     expect(filtros).toContainEqual(['jev_router_decisions', 'organization_id', ORG]);
     expect(filtros).toContainEqual(['ai_routers', 'organization_id', ORG]);
     expect(filtros).not.toContainEqual(['jev_router_decisions', 'organization_id', OUTRA]);
+  });
+
+  it('empresa em plano com franquia em tokens não recebe custo nenhum', async () => {
+    vi.mocked(empresaVeIaSoEmTokens).mockResolvedValueOnce(true);
+    linhas = [caso({ custo_tradicional_cents: .2 })];
+    chamadas = [{ job_id: JOB, provider: 'typesafe', cost_cents: .01, model: 'jev-1' }];
+    const { body } = await pedir();
+    expect(body.data.resumo).toMatchObject({ total: 1, custo_total_cents: null });
+    expect(body.data.casos[0]).toMatchObject({ custo_jev_cents: null, custo_tradicional_cents: null });
   });
 
   it('comparação usa apenas pares reais de destino e intenção', async () => {

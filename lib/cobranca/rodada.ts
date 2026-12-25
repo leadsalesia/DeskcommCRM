@@ -101,17 +101,17 @@ export async function rodadaDaCobranca(admin: SupabaseClient, deps: Dependencias
 async function avisarTetoDeIa(admin: SupabaseClient): Promise<number> {
   const { data: planos, error } = await admin
     .from("cobranca_planos")
-    .select("id, teto_ia_usd_cents, franquia_tokens")
+    .select("id, teto_ia_usd_cents, franquia_tokens, ia_para_no_limite")
     .or("teto_ia_usd_cents.not.is.null,franquia_tokens.not.is.null");
   if (error) throw new Error(`cobranca: planos ilegíveis (${error.code ?? "sem_codigo"})`);
   // Migration 9054: plano com franquia em tokens avisa pelos tokens do ciclo; os
   // outros, pelo gasto em dólar do mês, como antes.
   const tetoDoPlano = new Map(
-    ((planos ?? []) as Array<{ id: string; teto_ia_usd_cents: number | null; franquia_tokens: number | string | null }>).map((p) => [
+    ((planos ?? []) as Array<{ id: string; teto_ia_usd_cents: number | null; franquia_tokens: number | string | null; ia_para_no_limite?: boolean }>).map((p) => [
       p.id,
       (p.franquia_tokens ?? null) !== null
-        ? { teto: Number(p.franquia_tokens), emTokens: true }
-        : { teto: Number(p.teto_ia_usd_cents), emTokens: false },
+        ? { teto: Number(p.franquia_tokens), emTokens: true, para: p.ia_para_no_limite !== false }
+        : { teto: Number(p.teto_ia_usd_cents), emTokens: false, para: true },
     ]),
   );
   if (tetoDoPlano.size === 0) return 0;
@@ -150,14 +150,25 @@ async function avisarTetoDeIa(admin: SupabaseClient): Promise<number> {
       continue;
     }
     const gasto = Number(gastoLido ?? 0);
-    if (gasto < teto * LIMIAR_DO_AVISO_DE_IA || gasto >= teto) continue;
+    // Plano que para: acima do teto quem avisa é o bloqueio. Plano que segue
+    // (migration 9067): este é o único aviso, então sai também depois do teto.
+    if (gasto < teto * LIMIAR_DO_AVISO_DE_IA || (gasto >= teto && regua.para)) continue;
     const t = (s: string) => traduzir(s, idioma);
     // Em porcentagem: o aviso vai para a empresa, e o cliente nunca vê dólar (PC-051).
-    const pct = Math.min(99, Math.floor((gasto / teto) * 100));
+    const lido = Math.floor((gasto / teto) * 100);
+    const pct = regua.para ? Math.min(99, lido) : lido;
     const { data: ganhou, error: erroDoAviso } = await admin.rpc("fn_cobranca_avisar_teto_de_ia", {
       p_org: org,
-      p_titulo: regua.emTokens ? t("Os tokens de IA do plano chegaram a 80%") : t("O uso de IA do plano chegou a 80%"),
-      p_corpo: (regua.emTokens
+      p_titulo: !regua.emTokens
+        ? t("O uso de IA do plano chegou a 80%")
+        : pct >= 100
+          ? t("Os tokens de IA do plano acabaram")
+          : t("Os tokens de IA do plano chegaram a 80%"),
+      p_corpo: (!regua.para
+        ? t(
+            "Neste ciclo a empresa já usou {pct}% dos tokens de IA incluídos no plano. A IA continua atendendo e nada é cobrado sozinho. Para cobrir o que passar da franquia, compre tokens em Plano e cobrança.",
+          )
+        : regua.emTokens
         ? t(
             "Neste ciclo a empresa já usou {pct}% dos tokens de IA incluídos no plano. Quando acabarem, as conversas passam para a equipe. Para continuar, compre tokens em Plano e cobrança.",
           )

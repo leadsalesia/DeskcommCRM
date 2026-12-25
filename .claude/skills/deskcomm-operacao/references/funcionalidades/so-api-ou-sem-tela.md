@@ -12,10 +12,10 @@ O menu e o código mandam sobre este arquivo; para ver o que mudou depois, use
 | Prazo de guarda da IA | 1.77.0 | Sete tabelas da IA entram na limpeza diária com prazo configurável por variável no .env. | lib/env.ts:AI_TELEMETRY_RETENTION_DAYS |
 | Base de MCP externo | 1.77.0 | O agente pode chamar ferramentas de servidor MCP externo registrado; ainda sem tela. | app/actions/settings/definirServidorMcpExterno.ts |
 | Passo IA decide por API | 1.74.0 | Passo que deixa a IA escolher entre opções da regra; ainda sem tela. | lib/automation/ai-decide-da-org.ts |
-| Token configura agente | 1.74.0 | Token novo com permissão edita, testa, publica e pausa o agente sem abrir a tela. (Organização → API Tokens) | /app/settings/api-tokens |
+| Token configura agente | 1.74.0 | Token novo com permissão edita, testa, publica e pausa o agente sem abrir a tela; só o administrador da instalação o cria. (Organização → API Tokens) | /app/settings/api-tokens |
 | Análise do funil por API | 1.71.0 | Rota responde conversão por etapa, dias até fechar e ganho contra perda por origem. | app/api/v1/metrics/funil/route.ts |
 | CA do Supabase no .env | 1.71.0 | Dá para declarar a CA do banco no .env; o diagnóstico testa o TLS. | hostgator-setup-kit/healthcheck.sh:SUPABASE_SSL_ROOT_CERT |
-| Token administra fluxos | 1.70.0 | Token admin com papel gerencia follow-ups, agentes, prospecção e tipos de agenda. (Organização → API Tokens) | /app/settings/api-tokens |
+| Token administra fluxos | 1.70.0 | Token admin com papel gerencia follow-ups, agentes, prospecção e tipos de agenda; só o administrador da instalação o cria. (Organização → API Tokens) | /app/settings/api-tokens |
 | Supabase por endereço interno | 1.59.0 | Dá para declarar endereço só do servidor para falar com o banco pelo caminho curto. | lib/env.ts:SUPABASE_SERVER_URL |
 | Canal oficial em servidor de teste | 1.55.0 | Variável aponta o canal oficial para servidor próprio para prova em tela. | lib/env.ts:META_GRAPH_BASE_URL |
 | Agenda por período na ferramenta | 1.54.0 | A ferramenta de agenda lê até 62 dias com paginação no fuso da empresa. (Ferramenta crm_list_appointments) | app/api/v1/agenda/agendamentos/route.ts |

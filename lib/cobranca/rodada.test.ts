@@ -11,7 +11,7 @@ import { LIMITE_DA_RECONCILIACAO, rodadaDaCobranca } from "./rodada";
 interface Mundo {
   reconciliaveis: Array<{ organization_id: string; relida_em: string | null; precisa_reler: boolean }>;
   todas: string[];
-  planos: Array<{ id: string; teto_ia_usd_cents: number }>;
+  planos: Array<{ id: string; teto_ia_usd_cents: number | null; franquia_tokens?: number; ia_para_no_limite?: boolean }>;
   assinaturasDePlano: Array<{ organization_id: string; plano_id: string }>;
   orgs: Array<{ id: string; status: string; locale: string | null }>;
   gasto: Record<string, number>;
@@ -27,7 +27,7 @@ function responder(c: Cadeia): Resposta {
 }
 function rpc(nome: string, args: Record<string, unknown>): Resposta {
   if (nome === "fn_cobranca_reconciliaveis") return { data: m.reconciliaveis };
-  if (nome === "fn_gasto_de_ia_do_mes") return { data: m.gasto[String(args.p_org)] ?? 0 };
+  if (nome === "fn_gasto_de_ia_do_mes" || nome === "fn_tokens_de_ia_do_ciclo") return { data: m.gasto[String(args.p_org)] ?? 0 };
   return { data: true };
 }
 
@@ -109,5 +109,26 @@ describe("rodadaDaCobranca", () => {
     expect(String(avisos[0]?.args.p_corpo)).toContain("85% do uso de IA incluído no plano");
     expect(String(avisos[0]?.args.p_corpo)).not.toContain("US$");
     expect(r.avisosDeIa).toBe(1);
+  });
+
+  it("⭐ 9067: plano que não para avisa que a IA continua, também depois de passar da franquia", async () => {
+    m.planos = [
+      { id: "segue", teto_ia_usd_cents: null, franquia_tokens: 1000, ia_para_no_limite: false },
+      { id: "para", teto_ia_usd_cents: null, franquia_tokens: 1000, ia_para_no_limite: true },
+    ];
+    m.assinaturasDePlano = [
+      { organization_id: "A", plano_id: "segue" },
+      { organization_id: "B", plano_id: "para" },
+    ];
+    m.orgs = [
+      { id: "A", status: "active", locale: "pt-BR" },
+      { id: "B", status: "active", locale: "pt-BR" },
+    ];
+    m.gasto = { A: 1300, B: 1300 };
+    await rodar();
+    const avisos = banco.rpcs.filter((x) => x.nome === "fn_cobranca_avisar_teto_de_ia");
+    expect(avisos.map((a) => a.args.p_org)).toEqual(["A"]);
+    expect(String(avisos[0]?.args.p_corpo)).toContain("130%");
+    expect(String(avisos[0]?.args.p_corpo)).toContain("A IA continua atendendo");
   });
 });

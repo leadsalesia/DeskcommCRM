@@ -501,15 +501,22 @@ const RECURSO_TETO_DE_IA: RecursoDoPlano = 'ia_usd_cents';
 export const SQL_TETO_DO_PLANO = `
 with plano as (
   select public.fn_limite_do_plano($1, $2) as teto_usd,
-         public.fn_franquia_de_tokens_do_plano($1) as franquia
+         public.fn_franquia_de_tokens_do_plano($1) as franquia,
+         public.fn_ia_para_no_limite($1) as para
 ),
 -- Plano com franquia em TOKENS (migration 9054): a régua passa a ser a soma de
 -- tokens do ciclo pago, e o crédito somado é o crédito em tokens. Sem franquia,
--- é a régua de antes: dólar no mês do calendário.
+-- é a régua de antes: dólar no mês do calendário. Plano que NÃO para no limite
+-- (migration 9067) sai sem teto: a IA segue, e o excedente aparece na cobrança.
 base as (
-  select case when franquia is not null then franquia::numeric else teto_usd::numeric end as teto_do_plano,
+  select case
+           when franquia is not null and not para then null
+           when franquia is not null then franquia::numeric
+           else teto_usd::numeric
+         end as teto_do_plano,
          franquia is not null as em_tokens,
          case
+           when franquia is not null and not para then null
            when franquia is not null then public.fn_tokens_de_ia_do_ciclo($1)::numeric
            when teto_usd is null then null
            else public.fn_gasto_de_ia_do_mes($1)
