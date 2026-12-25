@@ -10,7 +10,8 @@ import {
   useRevokeApiToken,
   type CreatedApiToken,
 } from "@/hooks/team/useApiTokens";
-import { ESCOPOS_DO_ESCRITORIO, MAX_DIAS_DA_CHAVE_DO_ESCRITORIO } from "@/lib/api-tokens/limite-do-escritorio";
+import type { ESCOPOS_DO_ESCRITORIO} from "@/lib/api-tokens/limite-do-escritorio";
+import { MAX_DIAS_DA_CHAVE_DO_ESCRITORIO } from "@/lib/api-tokens/limite-do-escritorio";
 import { copyToClipboard } from "@/lib/clipboard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -72,7 +73,12 @@ const SCOPES: { id: string; label: string }[] = [
   { id: "audit:read", label: "Ler o log de auditoria" },
 ];
 
-const DO_ESCRITORIO = SCOPES.filter((s) => (ESCOPOS_DO_ESCRITORIO as readonly string[]).includes(s.id));
+// O escritório escolhe entre os dois que abrem alguma coisa: nenhuma rota cobra
+// `contacts:*`, `leads:*` ou `messages:*`, e chave só com eles não funcionaria.
+const DO_ESCRITORIO: Array<{ id: (typeof ESCOPOS_DO_ESCRITORIO)[number]; label: string }> = [
+  { id: "mcp:read", label: "Consultar o CRM: contatos, conversas, cards e agenda" },
+  { id: "mcp:write", label: "Trabalhar no CRM como um atendente: criar contato, mover card, responder" },
+];
 
 /** `semLimite`: quem administra a instalação. O escritório vê só o que pode dar (PC-105). */
 export function ApiTokensClient({ semLimite }: { semLimite: boolean }) {

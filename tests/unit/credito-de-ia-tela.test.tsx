@@ -81,7 +81,7 @@ describe("Crédito de IA extra na tela da empresa", () => {
     expect(screen.queryByTestId("uso-do-plano")).toBeNull();
   });
 
-  it("9067: plano que não para mostra o excedente e diz que é cobrado à parte", () => {
+  it("9067: plano que não para mostra o excedente e diz que nada é cobrado sozinho", () => {
     render(
       <CreditoDeIa
         extrato={{
@@ -93,7 +93,7 @@ describe("Crédito de IA extra na tela da empresa", () => {
     );
     expect(screen.getByTestId("tokens-excedente").textContent).toMatch(/5\.000\.000/);
     const texto = screen.getByTestId("credito-de-ia").textContent ?? "";
-    expect(texto).toContain("cobrado à parte");
+    expect(texto).toContain("Nada é cobrado sozinho");
     expect(texto).not.toContain("vão para a equipe");
   });
 

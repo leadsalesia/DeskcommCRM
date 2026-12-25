@@ -90,7 +90,7 @@ export function CreditoDeIa({ extrato, fuso }: { extrato: ExtratoDeCredito; fuso
         <h2 className="text-sm font-semibold">{t("Crédito de IA extra")}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           {extrato.tokens && !extrato.tokens.para_no_limite
-            ? t("A IA continua atendendo quando os tokens do ciclo acabam. O que passar da franquia é cobrado à parte, e os tokens comprados cobrem o que passou neste ciclo. O que sobrar vale até o fim do ciclo seguinte.")
+            ? t("A IA continua atendendo quando os tokens do ciclo acabam. Nada é cobrado sozinho pelo que passar da franquia, e os tokens comprados cobrem o que passou neste ciclo. O que sobrar vale até o fim do ciclo seguinte.")
             : extrato.tokens
             ? t("Quando os tokens de IA do ciclo acabam, as conversas vão para a equipe. Os tokens comprados liberam a IA de novo na hora em que o pagamento é confirmado. O que sobrar vale até o fim do ciclo seguinte.")
             : t("Quando o uso de IA incluído no plano acaba, as conversas vão para a equipe. O crédito comprado libera a IA de novo na hora em que o pagamento é confirmado. O que sobrar vale até o fim do mês seguinte.")}

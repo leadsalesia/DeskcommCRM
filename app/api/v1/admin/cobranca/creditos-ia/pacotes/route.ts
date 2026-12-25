@@ -41,6 +41,28 @@ export async function POST(req: NextRequest) {
     return fail("validation_failed", "Pacote inválido", 400, { requestId, details: corpo.error.flatten() });
   }
 
+  // O plano dono precisa existir e medir a IA na mesma unidade do pacote: um
+  // pacote em tokens num plano em dólar nunca apareceria para ninguém.
+  if (corpo.data.plano_id) {
+    const { data: plano, error: erroDoPlano } = await admin
+      .from("cobranca_planos")
+      .select("franquia_tokens")
+      .eq("id", corpo.data.plano_id)
+      .maybeSingle();
+    if (erroDoPlano) return fail("internal_error", "Não foi possível ler o plano", 500, { requestId });
+    if (!plano) return fail("validation_failed", "Plano não encontrado", 400, { requestId });
+    if ((plano.franquia_tokens !== null) !== ((corpo.data.tokens ?? null) !== null)) {
+      return fail(
+        "validation_failed",
+        plano.franquia_tokens === null
+          ? "Este plano ainda não tem franquia em tokens. Preencha a franquia antes de criar o pacote."
+          : "Este plano é em tokens: informe quantos tokens o pacote libera.",
+        400,
+        { requestId },
+      );
+    }
+  }
+
   const { data: pacote, error } = await admin
     .from("cobranca_pacotes_credito_ia")
     .insert(corpo.data)

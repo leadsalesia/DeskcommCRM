@@ -171,21 +171,23 @@ async function lerAssinatura(admin: SupabaseClient, orgId: string): Promise<Assi
 }
 
 /**
- * Os pacotes à venda para ESTE plano: os dele, quando existem; senão, os que não
- * têm dono (migration 9067). O preço por token muda de empresa para empresa, e o
- * pacote de uma não pode aparecer para a outra.
+ * Os pacotes à venda para ESTE plano: os dele; os que não têm dono (migration
+ * 9067) só quando o plano nunca teve pacote próprio. O preço por token muda de
+ * empresa para empresa: arquivar o pacote de um plano tira a venda dele, e não
+ * abre para ele o preço dos outros.
  */
 async function pacotesAtivos(admin: SupabaseClient, emTokens: boolean, planoId: string): Promise<PacoteDeCredito[]> {
   const { data, error } = await admin
     .from("cobranca_pacotes_credito_ia")
     .select(COLUNAS_DO_PACOTE)
-    .is("arquivado_em", null)
     .order("preco_cents", { ascending: true });
   if (error) throw new Error(`credito_ia: pacotes ilegíveis (${error.code ?? "sem_codigo"})`);
   // Plano em tokens só vê pacote em tokens; plano em dólar, só pacote em dólar.
   const daUnidade = ((data ?? []) as PacoteDeCredito[]).filter((p) => ((p.tokens ?? null) !== null) === emTokens);
   const doPlano = daUnidade.filter((p) => p.plano_id === planoId);
-  return doPlano.length > 0 ? doPlano : daUnidade.filter((p) => (p.plano_id ?? null) === null);
+  return (doPlano.length > 0 ? doPlano : daUnidade.filter((p) => (p.plano_id ?? null) === null)).filter(
+    (p) => (p.arquivado_em ?? null) === null,
+  );
 }
 
 /**

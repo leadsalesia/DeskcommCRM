@@ -91,7 +91,9 @@ export async function POST(req: NextRequest): Promise<Response> {
   let restantes: number | null;
   try {
     conta = await frasesQueGastam(admin, org.orgId, parsed.data.textos, substituir);
-    restantes = (await lerTokensDoCiclo(admin, org.orgId))?.restantes ?? null;
+    const ciclo = await lerTokensDoCiclo(admin, org.orgId);
+    // Plano que não para no limite (9067) grava sem saldo: o que passar é excedente.
+    restantes = ciclo?.para_no_limite ? ciclo.restantes : null;
   } catch (e) {
     return fail("internal_error", e instanceof Error ? e.message : "erro", 500, { requestId });
   }

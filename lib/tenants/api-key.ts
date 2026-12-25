@@ -32,9 +32,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
  *
  * As 17 de fora são as de `ai_operator` (10) e `manager` (7): configurar
  * agente e ação de gestão. Ninguém ganha isso por provisionamento automático.
- * **Quem precisar de mais emite uma chave pela tela** (Configurações › Chaves
- * de API), onde um humano da empresa decide o papel — não é esquecimento aqui,
- * é o caminho.
+ * **Quem precisar de mais pede ao administrador da instalação**, que emite a
+ * chave pela tela (Configurações › Chaves de API). A chave que o escritório cria
+ * sozinho também para em atendente (PC-105).
  *
  * `scopesRole` (`lib/mcp/auth.ts`) usa o MAIOR `role:` da lista; o teste ao
  * lado fixa o conjunto emitido, então acrescentar `role:manager` sem querer

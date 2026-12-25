@@ -142,6 +142,9 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
             })}
           </tbody>
         </table>
+        <p className="mt-2 text-xs text-muted-foreground">
+          {t("Além da franquia conta o ciclo inteiro, inclusive o que foi usado antes de o plano virar tokens. Tokens comprados depois da virada do ciclo não abatem o ciclo anterior.")}
+        </p>
       </div>
     );
 
@@ -167,7 +170,7 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
                 pacotes={(pacotes.data ?? []) as PacoteDaTela[]}
                 empresas={pagantes.map((c) => ({ id: c.id, nome: c.display_name }))}
                 planos={lista
-                  .filter((p) => p.arquivado_em === null)
+                  .filter((p) => p.arquivado_em === null || pagantes.some((c) => c.cobranca_assinaturas.plano_id === p.id))
                   .map((p) => ({
                     id: p.id,
                     nome: p.nome,

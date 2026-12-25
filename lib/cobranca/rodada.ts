@@ -159,10 +159,14 @@ async function avisarTetoDeIa(admin: SupabaseClient): Promise<number> {
     const pct = regua.para ? Math.min(99, lido) : lido;
     const { data: ganhou, error: erroDoAviso } = await admin.rpc("fn_cobranca_avisar_teto_de_ia", {
       p_org: org,
-      p_titulo: regua.emTokens ? t("Os tokens de IA do plano chegaram a 80%") : t("O uso de IA do plano chegou a 80%"),
+      p_titulo: !regua.emTokens
+        ? t("O uso de IA do plano chegou a 80%")
+        : pct >= 100
+          ? t("Os tokens de IA do plano acabaram")
+          : t("Os tokens de IA do plano chegaram a 80%"),
       p_corpo: (!regua.para
         ? t(
-            "Neste ciclo a empresa já usou {pct}% dos tokens de IA incluídos no plano. A IA continua atendendo, e o que passar da franquia é cobrado à parte. Para cobrir, compre tokens em Plano e cobrança.",
+            "Neste ciclo a empresa já usou {pct}% dos tokens de IA incluídos no plano. A IA continua atendendo e nada é cobrado sozinho. Para cobrir o que passar da franquia, compre tokens em Plano e cobrança.",
           )
         : regua.emTokens
         ? t(

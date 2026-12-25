@@ -43,6 +43,8 @@ type Dados = DadosDoLeitor & {
   podeEditar: boolean;
   ehDonoDaPlataforma: boolean;
   podeEscolherOClaude: boolean;
+  /** Empresa em plano de tokens: sem preço nem custo em dinheiro. */
+  custoOculto?: boolean;
   rodadaDoClaude: RodadaDoClaudeNaTela | null;
 };
 
@@ -310,8 +312,12 @@ export function CartaoDoLeitor() {
           <thead className="text-muted-foreground">
             <tr>
               <th className="py-1 pr-3 font-medium">{t("Modelo")}</th>
-              <th className="py-1 pr-3 font-medium">{t("Preço (US$ por milhão: entrada / saída)")}</th>
-              <th className="py-1 pr-3 font-medium">{t("Custo estimado por mês")}</th>
+              {dados.custoOculto ? null : (
+                <>
+                  <th className="py-1 pr-3 font-medium">{t("Preço (US$ por milhão: entrada / saída)")}</th>
+                  <th className="py-1 pr-3 font-medium">{t("Custo estimado por mês")}</th>
+                </>
+              )}
               <th className="py-1 pr-3 font-medium">{t("Nota na bateria")}</th>
               <th className="py-1 pr-3 font-medium">{t("Tempo médio")}</th>
             </tr>
@@ -326,8 +332,12 @@ export function CartaoDoLeitor() {
                       {rotuloDaChave(m, t)}
                     </span>
                   </td>
-                  <td className="py-1 pr-3 tabular-nums">{precoPorMilhao(m)}</td>
-                  <td className="py-1 pr-3 tabular-nums">{dolares(m.custoPorMesCents)}</td>
+                  {dados.custoOculto ? null : (
+                    <>
+                      <td className="py-1 pr-3 tabular-nums">{precoPorMilhao(m)}</td>
+                      <td className="py-1 pr-3 tabular-nums">{dolares(m.custoPorMesCents)}</td>
+                    </>
+                  )}
                   <td className="py-1 pr-3">
                     {nota}{" "}
                     {m.bateria ? (

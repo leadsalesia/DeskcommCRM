@@ -100,6 +100,8 @@ describe("crédito de IA em tokens (migration 9054)", () => {
     expect(await nomes([PACOTE_TOKENS, PACOTE_DO_PLANO, PACOTE_DE_OUTRO, PACOTE_DOLAR])).toEqual(["pk-p"]);
     expect(await nomes([PACOTE_TOKENS, PACOTE_DE_OUTRO])).toEqual(["pk-t"]);
     expect(await nomes([PACOTE_DE_OUTRO])).toEqual([]);
+    // Arquivar o pacote próprio tira a venda: não abre para o plano o preço dos outros.
+    expect(await nomes([PACOTE_TOKENS, { ...PACOTE_DO_PLANO, arquivado_em: "2027-01-01T00:00:00Z" }])).toEqual([]);
   });
 
   it("9067: o pacote de outro plano não é comprável pelo id", async () => {
