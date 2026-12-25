@@ -47,7 +47,7 @@ const request = () =>
   new NextRequest("http://localhost/api/v1/settings/api-tokens", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ name: "integracao", scopes: ["mcp:read"] }),
+    body: JSON.stringify({ name: "integracao", scopes: ["mcp:read"], expires_in_days: 30 }),
   });
 
 beforeEach(() => {

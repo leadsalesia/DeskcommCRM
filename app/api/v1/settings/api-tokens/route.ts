@@ -11,7 +11,9 @@ import type { NextRequest } from "next/server";
 
 import { ok, fail } from "@/lib/api/wrappers";
 import { ApiError } from "@/lib/api/types";
+import { escoposForaDoLimite, MAX_DIAS_DA_CHAVE_DO_ESCRITORIO } from "@/lib/api-tokens/limite-do-escritorio";
 import { audit } from "@/lib/audit";
+import { administraAInstalacao } from "@/lib/auth/administra-a-instalacao";
 import { requireRole } from "@/lib/auth/require-role";
 import { ehEscopoDaAgencia } from "@/lib/mcp/agencia/portas";
 import { createApiTokenSchema, validateRequest } from "@/lib/schemas";
@@ -72,6 +74,23 @@ export async function POST(req: NextRequest): Promise<Response> {
       400,
       { requestId },
     );
+  }
+
+  // PC-105: o escritório cria chave de ATENDENTE, com validade. O banco cobra a
+  // mesma regra (migration 9066); aqui ela ganha a frase e o caminho.
+  if (!administraAInstalacao(authUser)) {
+    const fora = escoposForaDoLimite(input.scopes);
+    if (fora.length > 0) {
+      return fail(
+        "forbidden",
+        t("Esta chave pediu mais acesso do que o escritório pode dar. Ela trabalha como atendente; para uma integração com mais acesso, fale com quem administra o sistema."),
+        403,
+        { requestId, details: { scopes: fora } },
+      );
+    }
+    if (!input.expires_in_days || input.expires_in_days > MAX_DIAS_DA_CHAVE_DO_ESCRITORIO) {
+      return fail("validation_failed", t("Escolha a validade da chave: de 1 a 90 dias."), 422, { requestId });
+    }
   }
 
   const prefix = `dsk_${randomBytes(4).toString("hex")}`;
