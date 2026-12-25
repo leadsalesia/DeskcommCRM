@@ -10,6 +10,8 @@ import { motivoDaFalha } from "@/lib/agent-engine/agent/sugestao-de-resposta";
 import { logger } from "@/lib/logger";
 import { ok, fail } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
+import { podeGastarForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/permissao";
+import { recusaDeGastoForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/servidor";
 import { traduzir } from "@/lib/i18n/dicionario";
 export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
@@ -47,6 +49,14 @@ export async function POST(_req: NextRequest, ctx: Ctx) {
   const requestId = randomUUID(),
     c = await context(ctx, requestId);
   if ("response" in c) return c.response;
+  const recusa = await recusaDeGastoForaDoAtendimento({
+    organizationId: c.auth.org.orgId,
+    adminDaInstalacao: podeGastarForaDoAtendimento(c.auth.user),
+    actorUserId: c.auth.user.id,
+    requestId,
+    t: c.t,
+  });
+  if (recusa) return recusa;
   const {
     contact_id: contactId,
     channel_session_id: channelId,

@@ -17,6 +17,8 @@ import { type NextRequest } from "next/server";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api/wrappers";
 import { loadAuthUser } from "@/lib/auth/server";
+import { podeGastarForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/permissao";
+import { recusaDeGastoForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/servidor";
 import { orgAtivaDaApi, requireRole } from "@/lib/auth/require-role";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -116,6 +118,14 @@ export async function POST(req: NextRequest): Promise<Response> {
   if (!authz.ok) return authz.response;
   const t = (texto: string) => traduzir(texto, authz.user.idioma);
   const { org: activeOrg } = authz;
+  const recusa = await recusaDeGastoForaDoAtendimento({
+    organizationId: activeOrg.orgId,
+    adminDaInstalacao: podeGastarForaDoAtendimento(authz.user),
+    actorUserId: authz.user.id,
+    requestId,
+    t,
+  });
+  if (recusa) return recusa;
 
   let rawBody: unknown;
   try {

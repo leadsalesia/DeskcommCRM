@@ -38,6 +38,7 @@ import { testAgentVersion } from "@/lib/agent-engine/agent/sandbox";
 import { registrarRecusaPeloSupabase } from "@/lib/ai/recusa-pelo-supabase";
 import { requestTurnDeps } from "@/lib/agent-engine/agent/request-deps";
 import { getRequestPool } from "@/lib/agent-engine/db/request-pool";
+import { recusaDeGastoForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/servidor";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { logger } from "@/lib/logger";
 import { LlmConteudoBloqueadoError } from "@/lib/agent-engine/edge/llm/conteudo-bloqueado";
@@ -104,6 +105,19 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
 
   const teto = await tetoDeEscritaDoToken(authz, "ai_agents_test", requestId);
   if (teto) return teto;
+
+  // PC-104: depois do teto, porque a recusa grava auditoria e uma chave em laço
+  // não pode escrever sem freio; antes do corpo e do modelo.
+  const recusa = await recusaDeGastoForaDoAtendimento({
+    organizationId,
+    adminDaInstalacao: authz.adminDaInstalacao === true,
+    actorUserId: authz.via === "session" ? authz.actor.id : null,
+    actorApiTokenId: authz.apiTokenId ?? null,
+    requestId,
+    t,
+  });
+  if (recusa) return recusa;
+
   const authUserId = actor.type === "user" ? actor.id : null;
 
   let raw: unknown;

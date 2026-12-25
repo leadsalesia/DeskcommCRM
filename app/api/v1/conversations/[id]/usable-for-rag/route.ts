@@ -23,6 +23,8 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api/wrappers";
 import { ApiError } from "@/lib/api/types";
 import { audit } from "@/lib/audit";
+import { podeGastarForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/permissao";
+import { recusaDeGastoForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/servidor";
 import { requireRole } from "@/lib/auth/require-role";
 import { validateRequest } from "@/lib/schemas/_validate";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -60,6 +62,18 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
       });
     }
     throw err;
+  }
+
+  // Marcar põe a conversa no lote que a IA prepara; desmarcar só apaga.
+  if (input.enabled) {
+    const recusa = await recusaDeGastoForaDoAtendimento({
+      organizationId: activeOrg.orgId,
+      adminDaInstalacao: podeGastarForaDoAtendimento(authUser),
+      actorUserId: authUser.id,
+      requestId,
+      t,
+    });
+    if (recusa) return recusa;
   }
 
   const supabase = await createClient();

@@ -2514,6 +2514,13 @@
   ]
  },
  {
+  "caminho": "/api/v1/settings/gasto-fora-do-atendimento",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
   "caminho": "/api/v1/settings/horario-da-equipe",
   "metodos": [
    "GET",

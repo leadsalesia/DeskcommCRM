@@ -30,6 +30,7 @@ import { type NextRequest } from "next/server";
 import { checkRateLimit } from "@/lib/ai/dispatcher/rate-limit";
 import type { Actor } from "@/lib/api/handlers/types";
 import { fail } from "@/lib/api/wrappers";
+import { podeGastarForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/permissao";
 import { requireRole } from "@/lib/auth/require-role";
 import type { Role } from "@/lib/auth/types";
 import type { Idioma } from "@/lib/i18n/idiomas";
@@ -65,6 +66,12 @@ export type AuthDual =
       scopes?: string[];
       /** Id da linha do token (`api_tokens.id`) — o `actor_api_token_id` do audit. */
       apiTokenId?: string;
+      /**
+       * A sessão é do administrador da INSTALAÇÃO com escrita, inclusive em
+       * acompanhamento com acesso total? Só existe no modo sessão: chave de API
+       * nunca é (PC-104).
+       */
+      adminDaInstalacao?: boolean;
     }
   | { ok: false; response: Response };
 
@@ -148,6 +155,7 @@ export async function resolveAuthDual(
     supabase: await createClient(),
     idioma: authz.user.idioma,
     via: "session",
+    adminDaInstalacao: podeGastarForaDoAtendimento(authz.user),
   };
 }
 

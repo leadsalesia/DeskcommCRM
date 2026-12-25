@@ -11,6 +11,7 @@
 import { redirect } from "next/navigation";
 import { generateText } from "ai";
 
+import { gastoSoDaAgenciaLigado } from "@/lib/ai/gasto-fora-do-atendimento/servidor";
 import { audit } from "@/lib/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buildModel, chaveDePlataforma } from "@/lib/ai/runtime/agent";
@@ -139,6 +140,18 @@ export async function dadosDoPasso(orgId: string, negocio: string): Promise<Dado
   }
 
   const ctx = { nome: negocio, oQueFaz };
+  // PC-104: gasto de IA reservado a quem administra a instalação — vale o modelo pronto.
+  if (await gastoSoDaAgenciaLigado(orgId)) {
+    return {
+      atual,
+      sugestao: {
+        origem: "pacote",
+        pacote: escolherPacotePorTexto(`${negocio} ${oQueFaz}`),
+        porque: "a sugestão por IA está reservada a quem administra a instalação",
+      },
+    };
+  }
+
   const cerebro = await cerebroDoFuncionario(admin, orgId);
 
   if ("erro" in cerebro) {

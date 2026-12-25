@@ -64,11 +64,12 @@ export function AcervoSearch() {
       });
       setResultado(res.data);
     } catch (e) {
-      // 409 (sem chave de embedding) e 429 (limite por minuto) trazem uma frase
+      // 403 (gasto de IA reservado, PC-104), 409 (sem chave de embedding) e 429
+      // (limite por minuto) trazem uma frase
       // que diz o que fazer, já traduzida pela rota. O resto fica genérico:
       // mostrar stack para o atendente só polui — mas NÃO ficamos em silêncio.
       setErro(
-        e instanceof ApiError && (e.status === 409 || e.status === 429) && e.message
+        e instanceof ApiError && (e.status === 403 || e.status === 409 || e.status === 429) && e.message
           ? e.message
           : t("Não consegui consultar o acervo."),
       );

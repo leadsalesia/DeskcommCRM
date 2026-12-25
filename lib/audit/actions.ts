@@ -1311,6 +1311,9 @@ export const AUDIT_ACTIONS = [
   // PC-073: a chave "responder padrões pelo modelo menor" (Configurações ›
   // Atendimento, só o administrador da instalação). Metadata com de/para.
   "settings.padroes_no_modelo_menor_atualizado",
+  // PC-104: a chave "só quem administra a instalação gasta IA fora do
+  // atendimento" (Configurações › Atendimento). Metadata com de/para.
+  "settings.gasto_de_ia_so_da_agencia_atualizado",
   // PC-073: um padrão de resposta criado, com o texto mudado (sobe a versão e
   // volta a rascunho) ou com o estado mudado (observação, liberado, suspenso).
   // Metadata sem o texto do padrão: código, alcance, versão e de/para.

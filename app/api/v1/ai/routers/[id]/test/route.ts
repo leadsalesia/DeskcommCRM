@@ -40,6 +40,7 @@ import { loadActiveRouter } from "@/lib/agent-engine/agent/router-config";
 import { classifyIntent, type IntentVerdict } from "@/lib/agent-engine/agent/intent-classifier";
 import { destinoDoVeredito, vereditoConfiavelDoRoteador } from "@/lib/agent-engine/agent/resolve-turn-agent";
 import { consultarJevNoRoteador, registrarRoteadorDoJev } from "@/lib/ai/decisao/roteador";
+import { recusaDeGastoForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/servidor";
 import { traduzir } from "@/lib/i18n/dicionario";
 
 export const dynamic = "force-dynamic";
@@ -76,6 +77,19 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
 
   const teto = await tetoDeEscritaDoToken(authz, "ai_routers_test", requestId);
   if (teto) return teto;
+
+  // PC-104: depois do teto, porque a recusa grava auditoria e uma chave em laço
+  // não pode escrever sem freio; antes do corpo e do modelo.
+  const recusa = await recusaDeGastoForaDoAtendimento({
+    organizationId,
+    adminDaInstalacao: authz.adminDaInstalacao === true,
+    actorUserId: authz.via === "session" ? authz.actor.id : null,
+    actorApiTokenId: authz.apiTokenId ?? null,
+    requestId,
+    t,
+  });
+  if (recusa) return recusa;
+
 
   let rawBody: unknown;
   try {

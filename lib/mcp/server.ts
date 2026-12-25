@@ -17,6 +17,8 @@ import type { CapacidadeDaOrganizacao } from "@/lib/organizacao/capacidades";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { auditMcpToolCall } from "./audit";
 import { McpAuthError, ensureRole, ensureScope, type McpAuthResult } from "./auth";
+import { deGastoSoDaAgencia } from "@/lib/ai/gasto-fora-do-atendimento/config";
+
 import { verificarTetoMcp } from "./rate-limit";
 import { tamanhoDoResultado } from "./resultado-bytes";
 import { allTools } from "./tools";
@@ -48,6 +50,8 @@ export function createMcpServer(
   modulosLigados: readonly ModuloOpcional[] = [],
   capacidadesLigadas: readonly CapacidadeDaOrganizacao[] = [],
   idempotencyKey?: string,
+  /** PC-104: a chave da empresa "só a agência gasta IA fora do atendimento". */
+  gastoSoDaAgencia = false,
 ): McpServer {
   const server = new McpServer({
     name: SERVER_NAME,
@@ -59,6 +63,8 @@ export function createMcpServer(
   for (const tool of allTools) {
     if (deModuloDesligado(tool.name, modulosLigados)) continue;
     if (deCapacidadeDesligada(tool.name, capacidadesLigadas)) continue;
+    // Só a porta de fora (`/api/mcp`): o turno do agente monta as dele no processo.
+    if (deGastoSoDaAgencia(tool.name, gastoSoDaAgencia)) continue;
     server.registerTool(
       tool.name,
       {

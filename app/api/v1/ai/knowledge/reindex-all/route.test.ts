@@ -16,6 +16,9 @@ import { createClient } from "@/lib/supabase/server";
  * nada mudou e não há auditoria.
  */
 
+vi.mock("@/lib/ai/gasto-fora-do-atendimento/servidor", () => ({
+  recusaDeGastoForaDoAtendimento: vi.fn(async () => null),
+}));
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));

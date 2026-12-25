@@ -24,6 +24,11 @@ import type * as Embed from "@/lib/ai/embed";
  * Mockar a busca seria medir o mock.
  */
 
+// PC-104: a trava do gasto fora do atendimento tem teste próprio
+// (tests/unit/gasto-de-ia-so-da-agencia.test.ts); aqui ela está desligada.
+vi.mock("@/lib/ai/gasto-fora-do-atendimento/servidor", () => ({
+  recusaDeGastoForaDoAtendimento: vi.fn(async () => null),
+}));
 vi.mock("@/lib/ai/embed", async (original) => ({
   // A classe de erro é a REAL: a rota decide o 409 por `instanceof`.
   ...(await original<typeof Embed>()),

@@ -9,6 +9,11 @@ const mocks = vi.hoisted(() => ({
   admin: vi.fn(),
 }));
 
+// PC-104: a trava do gasto fora do atendimento tem teste próprio
+// (tests/unit/gasto-de-ia-so-da-agencia.test.ts); aqui ela está desligada.
+vi.mock("@/lib/ai/gasto-fora-do-atendimento/servidor", () => ({
+  recusaDeGastoForaDoAtendimento: vi.fn(async () => null),
+}));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: mocks.support }));
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: mocks.requireRole }));
 // #2052: a rota passa pelo `resolveAuthDual`, que no ramo de sessão cria o
