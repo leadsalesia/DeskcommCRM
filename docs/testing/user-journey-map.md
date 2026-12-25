@@ -3657,4 +3657,5 @@ usava um deles.
 
 Não provado: a conversa com o modelo de verdade (o CI não tem chave de IA, e os testes usam um
 modelo dublado). O desenho das telas, com dados fictícios, está em
-`evidence/assistente-do-crm/telas-com-dados-ficticios.png` e `previas-com-avisos.png`.
+`evidence/assistente-do-crm/telas-com-dados-ficticios.png` e
+`evidence/assistente-do-crm/previas-com-avisos.png`.
