@@ -3649,7 +3649,12 @@ usava um deles.
 | J51.5 | confirma duas vezes, confirma pedido de outra pessoa ou vencido, card que andou depois da prévia | uma vez só; recusado; não mexe e diz por quê | **UNIT** — `tests/unit/assistente-rotas.test.ts` |
 | J51.6 | a IA propõe algo fora da lista, com etapa inventada ou sugestão com porcentagem | recusado antes da prévia; a sugestão some | **UNIT** — `lib/assistente/resolver.test.ts`, `tests/unit/assistente-turno.test.ts` |
 | J51.7 | as duas tabelas pela sessão do usuário | sem leitura nem escrita | **DB** — `tests/invariants/assistente-interno.test.ts` |
+| J51.8 | preenche campo de número, moeda, data, sim/não ou lista | a prévia mostra o valor como fica gravado; o que não dá para ler é recusado | **UNIT** — `lib/assistente/valor-do-campo.test.ts` |
+| J51.9 | liga automação que já existe | a prévia diz o que ela faz e o texto; mudou depois, não liga | **UNIT** — `lib/assistente/resolver.test.ts`, `tests/unit/assistente-rotas.test.ts` |
+| J51.10 | automação de tempo que manda mensagem | mostra quantos entram de uma vez; acima de 50 não prepara | **UNIT** — `tests/unit/assistente-medir.test.ts` |
+| J51.11 | o assistente gasta num plano que para no limite | a IA dos clientes não para por causa dele | **DB** — `tests/invariants/assistente-interno.test.ts` |
+| J51.12 | voto numa enquete criada pelo assistente, com campanha ativa de opções iguais | ninguém é chamado no privado nem sai da fila | **UNIT** — `lib/channels/abordagem-de-grupo/voto.test.ts` |
 
 Não provado: a conversa com o modelo de verdade (o CI não tem chave de IA, e os testes usam um
 modelo dublado). O desenho das telas, com dados fictícios, está em
-`evidence/assistente-do-crm/telas-com-dados-ficticios.png`.
+`evidence/assistente-do-crm/telas-com-dados-ficticios.png` e `previas-com-avisos.png`.

@@ -44,11 +44,12 @@ function condicao(k: { field: string; op: string; value: string }, c: ContextoDo
 
 export function descreverRegra(r: RegraDoContexto, c: ContextoDoEscritorio, t: T): RegraDescrita {
   const cfg = (r.regra.trigger_config ?? {}) as { dias?: unknown; pipeline_id?: unknown; stage_id?: unknown };
-  const gatilho = TRIGGER_LABELS[r.regra.trigger_event as TriggerEvent];
+  const evento = r.regra.trigger_event;
   const linhas = [
     {
       rotulo: t("Quando"),
-      texto: gatilho ? t(gatilho).replace("N dias", `${String(cfg.dias ?? "N")} dias`) : r.regra.trigger_event,
+      // A frase da tela diz "N dias" ("N días" em espanhol): aqui entra o número da regra.
+      texto: evento in TRIGGER_LABELS ? t(TRIGGER_LABELS[evento as TriggerEvent]).replace(/\bN (?=d[ií]as)/, `${String(cfg.dias ?? "N")} `) : evento,
     },
   ];
   for (const id of [cfg.pipeline_id, cfg.stage_id]) if (texto(id)) linhas.push({ rotulo: t("Só em"), texto: nomeDe(id, c, t) });
@@ -100,8 +101,7 @@ export function descreverRegra(r: RegraDoContexto, c: ContextoDoEscritorio, t: T
         })();
         break;
     }
-    const nome = ACTION_LABELS[a.type as ActionType];
-    linhas.push({ rotulo: t("Ela faz"), texto: [nome ? t(nome) : t("uma ação que só a tela da automação mostra"), detalhe].filter(Boolean).join(": ") });
+    linhas.push({ rotulo: t("Ela faz"), texto: [a.type in ACTION_LABELS ? t(ACTION_LABELS[a.type as ActionType]) : t("uma ação que só a tela da automação mostra"), detalhe].filter(Boolean).join(": ") });
   }
   return { linhas, mensagens, fala_com_cliente: fala };
 }
