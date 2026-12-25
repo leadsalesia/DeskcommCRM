@@ -71,7 +71,7 @@ beforeAll(async () => {
      values ($1, $3, 'admin', now()), ($2, $3, 'admin', now())`,
     [ADMIN, DONO, ORG],
   );
-  await pool.query(`insert into public.platform_admins (user_id, scope, granted_by) values ($1, 'full', $1)`, [DONO]);
+  await pool.query(`insert into public.platform_admins (user_id, scope, granted_by, reason) values ($1, 'full', $1, 'invariante')`, [DONO]);
 });
 
 afterAll(async () => {
