@@ -20,8 +20,6 @@ import type { Ajuda } from "./ajuda";
 import { contextoEmTexto, type CardDoContexto, type ContextoDoEscritorio } from "./contexto";
 import { quandoLegivel, resolverAcao } from "./resolver";
 
-export const PONTO_DO_ASSISTENTE = "assistente_interno";
-
 export type FimDoTurno =
   | { tipo: "resposta"; texto: string; link: string | null }
   | { tipo: "pergunta"; texto: string; opcoes: string[] }
@@ -176,7 +174,7 @@ export async function rodarTurno(p: PedidoDeTurno): Promise<{ fim: FimDoTurno; t
 
   const { result } = await runModelCall(p.pool, p.cfg, {
     tenantId: p.orgId,
-    purpose: PONTO_DO_ASSISTENTE,
+    purpose: "assistente_interno",
     system: instrucoes(p),
     messages: [...p.historico, { role: "user", content: p.texto }],
     tools: mudar ? { ...leitura, ...terminar, ...mudanca } : { ...leitura, ...terminar },
