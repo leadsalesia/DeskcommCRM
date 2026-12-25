@@ -112,7 +112,7 @@ test("[P0] primeira cobrança: conectar, assinar, atrasar, suspender e voltar so
       await page.getByLabel("Preço (R$)").fill(preco);
       await page.getByLabel("Dias de teste grátis").fill("7");
       await page.getByRole("button", { name: "Salvar plano" }).click();
-      await expect(page.getByText(nome)).toBeVisible();
+      await expect(page.getByRole("paragraph").filter({ hasText: nome })).toBeVisible();
     }
     await page.locator("li, tr").filter({ hasText: ESSENCIAL }).getByRole("button", { name: "Usar no cadastro" }).click();
     await expect.poll(async () => (await db.from("cobranca_planos").select("padrao_no_cadastro").eq("nome", ESSENCIAL).single()).data?.padrao_no_cadastro).toBe(true);
