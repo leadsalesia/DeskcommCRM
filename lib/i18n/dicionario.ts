@@ -18424,6 +18424,9 @@ export const DICIONARIO: Traducoes = {
   "Os tokens de IA do plano acabaram": { es: "Se acabaron los tokens de IA del plan" },
   // PC-107: assistente do CRM.
   "1 pessoa espera resposta desde ontem ou hoje": { es: "1 persona espera respuesta desde ayer u hoy" },
+  "A equipe conversa com o CRM: tira dúvida, cria automação, move e preenche card, cria tarefa, fecha a agenda e programa mensagem no grupo. Nada muda sem a pessoa confirmar.": { es: "El equipo conversa con el CRM: pregunta, crea automatizaciones, mueve y completa tarjetas, crea tareas, cierra la agenda y programa mensajes en el grupo. Nada cambia sin que la persona confirme." },
+  "Tira dúvidas da equipe sobre o CRM e prepara mudanças do dia a dia (automação, card, tarefa, agenda, postagem no grupo) para a pessoa confirmar.": { es: "Responde preguntas del equipo sobre el CRM y prepara cambios del día a día (automatización, tarjeta, tarea, agenda, publicación en el grupo) para que la persona confirme." },
+  "O assistente do CRM diz que não conseguiu responder, e a equipe precisa achar a tela ou fazer a mudança na mão.": { es: "El asistente del CRM dice que no pudo responder, y el equipo tiene que encontrar la pantalla o hacer el cambio a mano." },
   "Abrindo o assistente…": { es: "Abriendo el asistente…" },
   "Abrir a tela": { es: "Abrir la pantalla" },
   "Assistente do CRM": { es: "Asistente del CRM" },

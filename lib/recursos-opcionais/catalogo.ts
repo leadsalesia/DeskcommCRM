@@ -484,6 +484,7 @@ const DA_EMPRESA: RecursoOpcional[] = [
     // Usa a IA de quem administra a instalação: é ele quem liga.
     quemDecide: "dono_do_servidor",
     href: "/app/settings/atendimento",
+    capacidade: "assistente_interno",
     ler: peloSettings((s) => configDoAssistente(s).ligado),
   },
   {
