@@ -20,6 +20,11 @@ import { consultarJevNoRoteador, registrarRoteadorDoJev, type EscolhaDoJev } fro
 
 import type * as Credenciais from "@/lib/agent-engine/edge/llm/credentials";
 
+// PC-104: a trava do gasto fora do atendimento tem teste próprio
+// (tests/unit/gasto-de-ia-so-da-agencia.test.ts); aqui ela está desligada.
+vi.mock("@/lib/ai/gasto-fora-do-atendimento/servidor", () => ({
+  recusaDeGastoForaDoAtendimento: vi.fn(async () => null),
+}));
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn(async () => ({})) }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));

@@ -262,6 +262,7 @@ describe("a guarda", () => {
     ["app/api/v1/proposals/[id]/assistant/route.ts", "await gerarMudancas("],
     ["app/api/v1/proposals/[id]/preencher-com-conversa/route.ts", "await sugerirValoresDaConversa("],
     ["app/api/v1/settings/proposal-templates/importar/route.ts", "await gerarModeloDoTexto("],
+    ["app/api/v1/prospecting/agents/chat/route.ts", "await chatAboutAgent("],
   ];
   it.each(ROTAS)("%s passa pela guarda antes de gastar", (arquivo, gasto) => {
     const handler = readFileSync(arquivo, "utf8").split("export async function POST(")[1] ?? "";

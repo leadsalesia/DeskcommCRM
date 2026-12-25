@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { ehAdminDaInstalacao } from "@/lib/ai/ajustes-pela-conversa/permissao";
+import { recusaDeGastoForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/servidor";
 import { requireRole } from "@/lib/auth/require-role";
+import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { getRequestPool } from "@/lib/agent-engine/db/request-pool";
 import { ok, fail } from "@/lib/api/wrappers";
@@ -19,6 +22,13 @@ export async function POST(req: Request) {
   if (support) return support;
   const auth = await requireRole("admin", { requestId, resource: "prospecting" });
   if (!auth.ok) return auth.response;
+  const recusa = await recusaDeGastoForaDoAtendimento({
+    organizationId: auth.org.orgId,
+    adminDaInstalacao: ehAdminDaInstalacao(auth.user),
+    requestId,
+    t: (texto) => traduzir(texto, auth.user.idioma),
+  });
+  if (recusa) return recusa;
   const parsed = agentChatInputSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success)
     return fail("validation_failed", "Confira a mensagem e o tamanho da conversa.", 422, {
