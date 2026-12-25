@@ -28,8 +28,6 @@ import { requireRole } from "@/lib/auth/require-role";
 import { lerConfig as lerConfigDaAbordagem } from "@/lib/channels/abordagem-de-grupo/regras";
 import {
   DIAS_A_FRENTE,
-  estouroDoRitmo,
-  fraseDoRitmo,
   FUSO_PADRAO,
   horariosDoPedido,
   lerConfig,
@@ -41,6 +39,7 @@ import {
   STATUS,
 } from "@/lib/channels/agenda-dos-grupos/regras";
 import { BUCKET, caminhoDaOrganizacao } from "@/lib/channels/agenda-dos-grupos/midia";
+import { horaDaEmpresa, recusaDoRitmo } from "@/lib/channels/agenda-dos-grupos/ritmo";
 import { lerEnquetes } from "@/lib/channels/atendimento-externo/enquete";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { fusoValido } from "@/lib/tempo/fusos";
@@ -172,36 +171,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   }
   for (const h of horarios) {
     const recusa = recusaDoHorario(h, agora, fuso, config);
-    if (recusa) return fail("validation_failed", `${recusa} (${h.toISOString()})`, 400, { requestId });
+    if (recusa) return fail("validation_failed", `${recusa} (${horaDaEmpresa(h, fuso)})`, 400, { requestId });
   }
 
   // O ritmo, grupo a grupo, contando o que já está programado ou saiu.
-  const menor = new Date(Math.min(...horarios.map((h) => h.getTime())) - 8 * 86_400_000).toISOString();
-  const maior = new Date(Math.max(...horarios.map((h) => h.getTime())) + 8 * 86_400_000).toISOString();
-  const { data: existentes, error: erroExistentes } = await admin
-    .from(RECURSO)
-    .select("group_chat_id, enviar_em")
-    .eq("organization_id", org)
-    .in("group_chat_id", grupos)
-    .in("status", ["agendada", "enviando", "enviada"])
-    .gte("enviar_em", menor)
-    .lte("enviar_em", maior);
-  if (erroExistentes) return fail("internal_error", "Não foi possível conferir o ritmo.", 500, { requestId });
-  const porGrupo = new Map<string, Date[]>();
-  for (const e of (existentes ?? []) as Array<{ group_chat_id: string; enviar_em: string }>) {
-    porGrupo.set(e.group_chat_id, [...(porGrupo.get(e.group_chat_id) ?? []), new Date(e.enviar_em)]);
-  }
-  for (const g of grupos) {
-    const estouro = estouroDoRitmo(porGrupo.get(g) ?? [], horarios, fuso, config);
-    if (estouro) {
-      return fail(
-        "validation_failed",
-        `Passa do ritmo da empresa (${fraseDoRitmo(config)}) em ${estouro.toISOString()}.`,
-        400,
-        { requestId, details: { grupo: g } },
-      );
-    }
-  }
+  const passou = await recusaDoRitmo(admin, org, grupos, horarios, fuso, config).catch(() => "falhou" as const);
+  if (passou === "falhou") return fail("internal_error", "Não foi possível conferir o ritmo.", 500, { requestId });
+  if (passou) return fail("validation_failed", passou.frase, 400, { requestId, details: { grupo: passou.grupo } });
 
   const serie = horarios.length > 1 || grupos.length > 1 ? randomUUID() : null;
   const linhas = grupos.flatMap((g) =>

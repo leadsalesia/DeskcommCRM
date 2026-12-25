@@ -361,7 +361,7 @@ describe("podarHistorico — o laço de lotes", () => {
     expect(chamadas.some((c) => c.nome === "fn_expurgar_espelho_da_agenda")).toBe(true);
   });
 
-  it("erro em TODOS os drenos: as 14 do rpc + mídia + rascunhos entram nomeadas, sem lançar", async () => {
+  it("erro em TODOS os drenos: as 15 do rpc + mídia + rascunhos entram nomeadas, sem lançar", async () => {
     const db: PodaDb = {
       async rpc(nome) {
         return { data: null, error: { message: `permission denied for function ${nome}` } };
@@ -375,8 +375,8 @@ describe("podarHistorico — o laço de lotes", () => {
     };
     const r = await podarHistorico(db, {});
 
-    // 16 drenos: 14 pelo rpc + a mídia + a décima poda (o DELETE do admin).
-    expect(r.falhas).toHaveLength(16);
+    // 17 drenos: 15 pelo rpc + a mídia + a décima poda (o DELETE do admin).
+    expect(r.falhas).toHaveLength(17);
     expect(r.falhas.some((f) => f.includes("conversation_drafts"))).toBe(true);
     expect(r.falhas.some((f) => f.includes("fn_enfileirar_midia_vencida"))).toBe(true);
     expect(r.jobs_apagados).toBe(0);
@@ -430,8 +430,8 @@ describe("podarHistorico — o laço de lotes", () => {
     };
     const r = await podarHistorico(db, {});
 
-    // Só os 14 drenos do rpc falham nesta rodada (mídia e rascunhos vão bem).
-    expect(r.falhas).toHaveLength(14);
+    // Só os 15 drenos do rpc falham nesta rodada (mídia e rascunhos vão bem).
+    expect(r.falhas).toHaveLength(15);
     for (const f of r.falhas) expect(f.length).toBeLessThanOrEqual(300);
   });
 });
@@ -619,6 +619,10 @@ describe("houveEfeito — as duas direções", () => {
     lotes_checkpoints: 0,
     checkpoints_tem_resto: false,
     retencao_checkpoints_dias: 180,
+    // Décima sétima (migration 9068): a conversa com o assistente do CRM.
+    conversa_do_assistente_apagada: 0,
+    lotes_conversa_do_assistente: 0,
+    conversa_do_assistente_tem_resto: false,
     avisos: [] as string[],
     falhas: [] as string[],
   };
@@ -687,6 +691,10 @@ describe("houveEfeito — as duas direções", () => {
     // As seis anteriores já mostram que esquecer o predicado é o modo de falha
     // natural aqui — e ele é mudo: a rodada apaga e não deixa registro.
     expect(houveEfeito({ ...base, avisos_de_caso_apagados: 1 })).toBe(true);
+  });
+
+  it("...e apagou conversa com o assistente → TAMBÉM audita (migration 9068)", () => {
+    expect(houveEfeito({ ...base, conversa_do_assistente_apagada: 1 })).toBe(true);
   });
 
   it("...e apagou espelho da agenda → TAMBÉM audita (migration 0187)", () => {

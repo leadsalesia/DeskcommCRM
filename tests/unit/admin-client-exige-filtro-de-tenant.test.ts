@@ -188,6 +188,13 @@ const ESTEIRAS: readonly { caminho: string; motivo: string }[] = [
  */
 const CHAVE_SEM_TENANT_LIBERADA: readonly { arquivo: string; tabela: string; motivo: string }[] = [
   {
+    arquivo: "app/admin/(protected)/pedidos/page.tsx",
+    tabela: "assistente_pedidos",
+    motivo:
+      "a lista dos pedidos sob medida de TODAS as empresas, para quem administra a instalação " +
+      "(`requirePlatformAdmin` antes da leitura); só os estados `enviado` e `respondido`, sem chave vinda de fora",
+  },
+  {
     arquivo: "app/api/v1/ai/skills/[name]/route.ts",
     tabela: "skill_versions",
     motivo:

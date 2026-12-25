@@ -85,6 +85,8 @@ export interface EnqueteCadastrada {
   pergunta: string;
   opcoes: OpcaoDaEnquete[];
   ativa: boolean;
+  /** Criada pelo assistente do CRM (PC-107): o voto nela não chama ninguém. */
+  so_postagem?: boolean;
 }
 
 /** Os NOMES dos campos de um POST que podem ser o voto: os de cima e os de `campos_personalizados`. */
@@ -142,7 +144,9 @@ export function interpretarVoto(
   valor: string,
   enquetes: readonly EnqueteCadastrada[],
 ): { enquete: EnqueteCadastrada; opcao: OpcaoDaEnquete } | null {
-  const ativas = enquetes.filter((e) => e.ativa);
+  // A enquete que é só postagem não conta: se contasse, haveria duas ativas e o voto
+  // que chega só com a opção deixaria de ser reconhecido.
+  const ativas = enquetes.filter((e) => e.ativa && !e.so_postagem);
   if (ativas.length === 0) return null;
   const v = valor.trim().slice(0, 300);
   const achar = (e: EnqueteCadastrada, opcao: string) => {
@@ -181,7 +185,7 @@ export async function lerConfigDaEnquete(admin: SupabaseClient, orgId: string): 
 export async function lerEnquetes(admin: SupabaseClient, orgId: string): Promise<EnqueteCadastrada[]> {
   const { data, error } = await admin
     .from("enquetes_do_grupo")
-    .select("id, codigo, pergunta, opcoes, ativa")
+    .select("id, codigo, pergunta, opcoes, ativa, so_postagem")
     .eq("organization_id", orgId)
     .order("created_at", { ascending: true });
   if (error) throw new Error(`enquete: enquetes ilegíveis (${error.code ?? "sem_codigo"})`);

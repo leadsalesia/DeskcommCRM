@@ -11,6 +11,9 @@
  *   da abordagem ligada. Fora disso, NADA é escrito.
  * - Só contam opções de enquetes ATIVAS cadastradas em `enquetes_do_grupo`
  *   (PC-050). Sem enquete cadastrada com aquela opção, nada acontece.
+ * - Enquete que é só postagem (PC-107, criada pelo assistente) nunca chama nem
+ *   tira ninguém da fila: "Sim" nela não é o "Sim" da campanha. O id da mensagem
+ *   diz em qual das duas foi o voto.
  * - Voto numa opção sem "chamar" antes do 1º toque tira a pessoa da fila
  *   (neste grupo). Depois do 1º toque a sequência segue as regras de sempre
  *   (respondeu, bloqueou, pediu para parar).
@@ -26,7 +29,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
-import { lerEnquetes, type OpcaoDaEnquete } from "@/lib/channels/atendimento-externo/enquete";
+import { lerEnquetes, type EnqueteCadastrada, type OpcaoDaEnquete } from "@/lib/channels/atendimento-externo/enquete";
 import { logger } from "@/lib/logger";
 
 import { enfileirarNaAbordagem } from "./fila";
@@ -46,6 +49,8 @@ const votoSchema = z.looseObject({
   }),
   poll: z
     .looseObject({
+      // Só ajuda a dizer qual enquete foi: em outro formato, não pode derrubar o voto.
+      id: z.string().nullish().catch(null),
       from: z.string().nullish(),
       to: z.string().nullish(),
     })
@@ -57,6 +62,8 @@ export interface VotoNoGrupo {
   /** O jid de quem votou (`…@c.us` ou `…@lid`), como o canal mandou. */
   quem: string;
   opcoes: string[];
+  /** O id da mensagem da enquete, como o canal mandou. */
+  mensagem: string | null;
 }
 
 const ehGrupo = (v: string | null | undefined): v is string => !!v && CHAT_ID_DE_GRUPO.test(v.trim());
@@ -79,7 +86,7 @@ export function lerVoto(payload: unknown): VotoNoGrupo | null {
   const quem = [vote.participant, vote.author, vote.from].find(ehPessoa)?.trim();
   if (!quem) return null;
   const opcoes = vote.selectedOptions.map((o) => o.trim()).filter(Boolean);
-  return { grupo, quem, opcoes };
+  return { grupo, quem, opcoes, mensagem: poll?.id?.trim() || null };
 }
 
 /** Comparação de opção: sem acento, sem caixa, espaços colapsados. */
@@ -89,12 +96,12 @@ export function normalizarOpcao(texto: string): string {
 
 /** A opção cadastrada (de enquete ativa) que bate com o voto; a 1ª enquete vence. */
 export function opcaoCadastrada(
-  enquetes: ReadonlyArray<{ ativa: boolean; opcoes: OpcaoDaEnquete[] }>,
+  enquetes: ReadonlyArray<Pick<EnqueteCadastrada, "ativa" | "opcoes" | "so_postagem">>,
   votada: string,
 ): OpcaoDaEnquete | null {
   const alvo = normalizarOpcao(votada);
   for (const e of enquetes) {
-    if (!e.ativa) continue;
+    if (!e.ativa || e.so_postagem) continue;
     const achou = e.opcoes.find((o) => normalizarOpcao(o.valor) === alvo);
     if (achou) return achou;
   }
@@ -107,12 +114,51 @@ export function digitosDoJid(jid: string): string | null {
   return m ? m[1]! : null;
 }
 
+/**
+ * O voto foi dado numa enquete que é SÓ postagem? Sem nenhuma dessas no cadastro
+ * (o caso de quem não usa o assistente), nem consulta: a campanha segue exatamente
+ * como era. Quem diz é o id da mensagem, guardado pela agenda. Faltando o id, uma
+ * postagem dessas com a mesma opção, saída há até 7 dias no mesmo grupo, deixa a
+ * dúvida — e na dúvida ninguém é chamado no privado. Leitura que falha não perde o
+ * voto da campanha.
+ */
+async function ehDeSoPostagem(admin: SupabaseClient, org: string, voto: VotoNoGrupo, enquetes: EnqueteCadastrada[], agora: Date): Promise<boolean> {
+  const dePostagem = new Map(enquetes.filter((e) => e.so_postagem).map((e) => [e.codigo, e]));
+  if (dePostagem.size === 0) return false;
+  const { data, error } = await admin
+    .from("agenda_grupos_postagens")
+    .select("enquete_codigo, mensagem_id, enviada_em")
+    .eq("organization_id", org)
+    .eq("group_chat_id", voto.grupo)
+    .eq("tipo", "enquete")
+    .eq("status", "enviada")
+    .order("enviada_em", { ascending: false })
+    .limit(200);
+  if (error) {
+    logger.warn("abordagem-de-grupo: postagens ilegíveis, o voto segue a regra da campanha", { organization_id: org, error: error.message });
+    return false;
+  }
+  const postagens = (data ?? []) as Array<{ enquete_codigo: string; mensagem_id: string | null; enviada_em: string | null }>;
+  // `true_<grupo>_<id>` e, em algumas versões, `…_<id>_<participante>`: vale o pedaço que casar.
+  const pedacos = new Set((voto.mensagem ?? "").split("_").filter((x) => x && !x.includes("@")));
+  const postada = postagens.find((p) => p.mensagem_id && pedacos.has(p.mensagem_id));
+  if (postada) return dePostagem.has(postada.enquete_codigo);
+  const desde = new Date(agora.getTime() - 7 * 86_400_000).toISOString();
+  const votada = normalizarOpcao(voto.opcoes[0]!);
+  return postagens.some(
+    (p) =>
+      (pedacos.size === 0 || !p.mensagem_id) &&
+      (p.enviada_em ?? "") >= desde &&
+      dePostagem.get(p.enquete_codigo)?.opcoes.some((o) => normalizarOpcao(o.valor) === votada),
+  );
+}
+
 // ─── O efeito ───────────────────────────────────────────────────────────────
 
 export type DesfechoDoVoto =
   | { status: "na_fila"; novas: number }
   | { status: "fora_da_fila"; encerradas: number }
-  | { status: "ignorado"; motivo: "voto_com_varias_opcoes" | "sem_opcao" | "sem_enquete" | "sem_telefone" };
+  | { status: "ignorado"; motivo: "voto_com_varias_opcoes" | "sem_opcao" | "so_postagem" | "sem_enquete" | "sem_telefone" };
 
 export interface OpcoesDoVoto {
   agora?: Date;
@@ -153,7 +199,9 @@ export async function registrarVotoNaEnquete(
     // O aviso passageiro da troca de voto traz as duas opções: o final vem logo depois.
     if (voto.opcoes.length > 1) return { status: "ignorado", motivo: "voto_com_varias_opcoes" };
 
-    const opcao = opcaoCadastrada(await lerEnquetes(admin, org), voto.opcoes[0]!);
+    const enquetes = await lerEnquetes(admin, org);
+    if (await ehDeSoPostagem(admin, org, voto, enquetes, agora)) return { status: "ignorado", motivo: "so_postagem" };
+    const opcao = opcaoCadastrada(enquetes, voto.opcoes[0]!);
     if (!opcao) {
       logger.info("abordagem-de-grupo: voto em opção sem enquete cadastrada", { organization_id: org });
       return { status: "ignorado", motivo: "sem_enquete" };

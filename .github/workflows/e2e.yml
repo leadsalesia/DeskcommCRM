@@ -1327,6 +1327,7 @@ jobs:
         funil-e-inbox-pc024.spec.ts
         dados-pc025.spec.ts
         agencia-pc028.spec.ts
+        assistente-do-crm.spec.ts
 
       # ─── FORA_DO_CI — as que ficaram fora, e o motivo de cada uma ───
       #

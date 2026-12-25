@@ -1314,6 +1314,14 @@ export const AUDIT_ACTIONS = [
   // PC-104: a chave "só quem administra a instalação gasta IA fora do
   // atendimento" (Configurações › Atendimento). Metadata com de/para.
   "settings.gasto_de_ia_so_da_agencia_atualizado",
+  // PC-107: a chave do assistente interno (Configurações › Atendimento, só o
+  // administrador da instalação) e o que a pessoa confirmou, desfez ou mandou ao
+  // time por ele. Metadata sem texto: o tipo da ação e o resultado. A mudança em
+  // si é auditada pela rota que a fez.
+  "settings.assistente_interno_atualizado",
+  "assistente.pedido_confirmado",
+  "assistente.pedido_desfeito",
+  "assistente.pedido_ao_time_respondido",
   // PC-073: um padrão de resposta criado, com o texto mudado (sobe a versão e
   // volta a rascunho) ou com o estado mudado (observação, liberado, suspenso).
   // Metadata sem o texto do padrão: código, alcance, versão e de/para.

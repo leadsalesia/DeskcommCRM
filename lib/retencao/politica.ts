@@ -353,6 +353,17 @@ export const RETENCAO_CHECKPOINTS_DIAS_PADRAO = 180;
 export const RETENCAO_CHECKPOINTS_DIAS_PISO = 30;
 
 /**
+ * 45 dias para a CONVERSA COM O ASSISTENTE INTERNO (`assistente_mensagens` e
+ * `assistente_pedidos`, migration 9068). O texto pode citar card e mensagem de
+ * grupo e não tem `contact_id`, então fica fora da cascata de LGPD: vence cedo.
+ * Pedido mandado ao time não entra. Sem knob de ambiente. Quem aplica é
+ * `fn_expurgar_conversa_do_assistente`, piso no CORPO.
+ */
+export const RETENCAO_CONVERSA_DO_ASSISTENTE_DIAS_PADRAO = 45;
+/** Piso de 35 dias: a fatia de tokens soma as mensagens do ciclo, de até 31 dias. */
+export const RETENCAO_CONVERSA_DO_ASSISTENTE_DIAS_PISO = 35;
+
+/**
  * Teto de 36500 dias (100 anos) para todo knob que passa por
  * `interpretarRetencao`. Os dois do arquivo de webhooks
  * (`WEBHOOK_LOG_*_RETENTION_DAYS`) NÃO passam por essa função, mas importam

@@ -70,7 +70,7 @@ const tradutor = (tel: string | null = `+${TEL}`) => vi.fn(async (_lid: string) 
 
 describe("o aviso poll.vote (puro)", () => {
   it("lê grupo, quem votou e a opção", () => {
-    expect(lerVoto(aviso(["Quero"]))).toEqual({ grupo: GRUPO, quem: `${LID}@lid`, opcoes: ["Quero"] });
+    expect(lerVoto(aviso(["Quero"]))).toEqual({ grupo: GRUPO, quem: `${LID}@lid`, opcoes: ["Quero"], mensagem: `true_${GRUPO}_y` });
   });
 
   it("`participant` vence `from` quando vem", () => {
@@ -173,6 +173,64 @@ describe("o voto entra na fila da abordagem", () => {
     const d = await registrarVotoNaEnquete(b.admin, SESSAO, aviso(["Quero"]), { agora: AGORA, segredo: S, resolverLid: tradutor() });
     expect(d).toEqual({ status: "ignorado", motivo: "sem_enquete" });
     expect(b.tabelas.abordagens_de_grupo).toHaveLength(0);
+  });
+
+  // PC-107 — o assistente do CRM cria enquetes que são só postagem.
+  const postada = (codigo: string, mensagem_id: string | null, enviada_em = "2026-12-14T12:00:00Z") => ({
+    organization_id: ORG, group_chat_id: GRUPO, tipo: "enquete", status: "enviada", enquete_codigo: codigo, mensagem_id, enviada_em,
+  });
+  const soPostagem = enquete({
+    id: "enq-2",
+    codigo: "horario",
+    so_postagem: true,
+    created_at: "2026-11-01T00:00:00Z",
+    opcoes: ["Quero", "Agora não"].map((valor) => ({ valor, significado: "", chamar: false })),
+  });
+  const votar = (b: ReturnType<typeof cenario>, opcao = "Quero", semId = false) => {
+    const a = aviso([opcao]);
+    if (semId) delete (a.poll as { id?: string }).id;
+    return registrarVotoNaEnquete(b.admin, SESSAO, a, { agora: AGORA, segredo: S, resolverLid: tradutor() });
+  };
+
+  it.each([["Quero"], ["Agora não"]])("⭐ voto “%s” na enquete que é só postagem não chama nem tira da fila, com a campanha ativa", async (opcao) => {
+    const naFila = { id: "l1", organization_id: ORG, telefone_hash: hashDoTelefone(TEL, S), telefone: TEL, group_chat_id: GRUPO, estado: "pendente", toques: 0 };
+    // Com o id; sem o id na postagem; sem o id no aviso.
+    for (const [mensagem, semId] of [["y", false], [null, false], ["y", true]] as const) {
+      const b = cenario({ enquetes_do_grupo: [soPostagem, enquete()], agenda_grupos_postagens: [postada("horario", mensagem)], abordagens_de_grupo: [naFila] });
+      expect(await votar(b, opcao, semId), `${mensagem} ${semId}`).toEqual({ status: "ignorado", motivo: "so_postagem" });
+      expect(b.tabelas.abordagens_de_grupo).toEqual([naFila]);
+    }
+  });
+
+  it("⭐ a campanha continua chamando com uma de postagem igual ao lado: postada pela agenda ou à mão", async () => {
+    for (const postagens of [
+      [postada("horario", "outra"), postada("interesse", "y")],
+      [postada("horario", "outra")],
+      [postada("horario", null, "2026-12-01T12:00:00Z")], // sem id, mas antiga
+      [],
+    ]) {
+      const b = cenario({ enquetes_do_grupo: [soPostagem, enquete()], agenda_grupos_postagens: postagens });
+      expect(await votar(b)).toEqual({ status: "na_fila", novas: 1 });
+    }
+  });
+
+  it("⭐ id da enquete em formato inesperado não derruba o voto da campanha", async () => {
+    const a = aviso(["Quero"]);
+    (a.poll as Record<string, unknown>).id = { _serialized: "x" };
+    const b = cenario();
+    expect(await registrarVotoNaEnquete(b.admin, SESSAO, a, { agora: AGORA, segredo: S, resolverLid: tradutor() })).toEqual({ status: "na_fila", novas: 1 });
+  });
+
+  it("⭐ sem enquete de postagem no cadastro, a regra é a de sempre: cadastro trocado, desativado ou sem chamar não perde o voto", async () => {
+    const outra = (extra: object) => enquete({ id: "enq-3", codigo: "nova", created_at: "2026-12-10T00:00:00Z", ...extra });
+    for (const cadastro of [
+      [outra({ ativa: false }), enquete()], // a que foi postada está desativada; outra ativa chama
+      [enquete()], // a postada saiu do cadastro
+      [enquete(), outra({ opcoes: [{ valor: "Quero", significado: "", chamar: false }] })], // a mais antiga vence
+    ]) {
+      const b = cenario({ enquetes_do_grupo: cadastro, agenda_grupos_postagens: [postada("nova", "y")] });
+      expect(await votar(b)).toEqual({ status: "na_fila", novas: 1 });
+    }
   });
 
   it("enquete de OUTRA organização não vale", async () => {

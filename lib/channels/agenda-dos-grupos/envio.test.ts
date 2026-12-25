@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { bancoFalso } from "@/tests/helpers/banco-falso-da-abordagem";
 
-import { idCurto, idDaMensagemEnviada, opcoesParaOGrupo, rodadaDaAgenda } from "./envio";
+import { idCurto, idDaMensagemEnviada, rodadaDaAgenda } from "./envio";
+import { opcoesParaOGrupo } from "./regras";
 
 /** PC-092 (fase 1): a rodada do cron da agenda dos grupos. */
 

@@ -166,7 +166,7 @@ async function avisarTetoDeIa(admin: SupabaseClient): Promise<number> {
           : t("Os tokens de IA do plano chegaram a 80%"),
       p_corpo: (!regua.para
         ? t(
-            "Neste ciclo a empresa já usou {pct}% dos tokens de IA incluídos no plano. A IA continua atendendo e nada é cobrado sozinho. Para cobrir o que passar da franquia, compre tokens em Plano e cobrança.",
+            "Neste ciclo a empresa já usou {pct}% dos tokens de IA incluídos no plano. A IA continua atendendo e nada é cobrado automaticamente. Para cobrir o que passar da franquia, compre tokens em Plano e cobrança.",
           )
         : regua.emTokens
         ? t(

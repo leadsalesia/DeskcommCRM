@@ -41,6 +41,7 @@ import { configConversaParada } from "@/lib/atendimento/conversa-parada";
 import { configFunilPorEtapa } from "@/lib/kanban/funil-por-etapa";
 import { configClienteQueVolta } from "@/lib/leads/cliente-que-volta-config";
 import { configAjustePelaConversa } from "@/lib/ai/ajustes-pela-conversa/config";
+import { configDoAssistente } from "@/lib/assistente/config";
 import { configGastoSoDaAgencia } from "@/lib/ai/gasto-fora-do-atendimento/config";
 import { configPadroesNoModeloMenor } from "@/lib/ai/padroes-de-resposta/config";
 import { configAudioPronto } from "@/lib/voz/config";
@@ -473,6 +474,18 @@ const DA_EMPRESA: RecursoOpcional[] = [
     quemDecide: "dono_do_servidor",
     href: "/app/settings/atendimento",
     ler: peloSettings((s) => configGastoSoDaAgencia(s).ligado),
+  },
+  {
+    id: "assistente_interno",
+    nome: "Assistente do CRM",
+    oQueFaz: "A equipe conversa com o CRM: tira dúvida, cria automação, move e preenche card, cria tarefa, fecha a agenda e programa mensagem no grupo. Nada muda sem a pessoa confirmar.",
+    nivel: "organizacao",
+    padrao: "desligado",
+    // Usa a IA de quem administra a instalação: é ele quem liga.
+    quemDecide: "dono_do_servidor",
+    href: "/app/settings/atendimento",
+    capacidade: "assistente_interno",
+    ler: peloSettings((s) => configDoAssistente(s).ligado),
   },
   {
     id: "audio_pronto",

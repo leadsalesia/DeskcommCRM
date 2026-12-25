@@ -65,6 +65,11 @@ O menu e o código mandam sobre este arquivo; para ver o que mudou depois, use
 - **STOP bloqueia sozinho** — Pedido de parar lido na entrada corta todo envio ao contato. Onde: Atendimento → Inbox → bloqueio. _(desde 1.0.0)_
 - **Fila com posição** — Quem espera vê o lugar e o rodízio reparte sem combinar fora. Onde: Atendimento → Inbox → Fila. _(desde 1.0.0)_
 
+### Atendimento → Assistente
+
+- **Assistente do CRM** — A equipe escreve em português o que precisa. O assistente tira dúvida de uso e prepara automação, card, tarefa, agenda fechada e mensagem ou enquete no grupo. Ele mostra antes o que vai fazer, com o texto exato, e só segue depois do Confirmar; dá para mudar algo, usar a sugestão e desfazer em "O que já mudei para você". Atendente só tira dúvida. Só aparece se o administrador da instalação ligar o assistente na empresa. Onde: Atendimento → Assistente, ou a lâmpada no topo.
+- **Pedido sob medida ao time** — O que o assistente não faz vira um pedido escrito; a resposta aparece na mesma conversa. Onde: Atendimento → Assistente.
+
 ### Atendimento → Radar
 
 - **Demandas de primeira classe** — Nascem na entrada, aparecem no painel e o Radar cobra próximo passo. Onde: Atendimento → Radar → painel. _(desde 1.2.0)_

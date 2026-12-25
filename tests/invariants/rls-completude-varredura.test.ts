@@ -129,6 +129,15 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "denied` em SELECT, INSERT, UPDATE e DELETE; nem o service_role apaga (cancelar é status). " +
       "Escrita só pela rota (organização da sessão) e pelo cron. Migration 9059 (fork, PC-092).",
   },
+  ...["assistente_mensagens", "assistente_pedidos"].map((tabela) => ({
+    tabela,
+    razao:
+      "tests/invariants/assistente-interno.test.ts (\"⭐ só o service_role\") — só do servidor, sem " +
+      "policy e sem grant a anon/authenticated: com as linhas da própria organização existindo " +
+      "(controle positivo), o admin dessa organização por JWT e o anon recebem `permission " +
+      "denied` em SELECT, INSERT, UPDATE e DELETE. A rota lê e grava com a organização e a " +
+      "pessoa da sessão. Migration 9068 (fork, PC-107).",
+  })),
   {
     tabela: "ai_ajustes_pela_conversa",
     razao:

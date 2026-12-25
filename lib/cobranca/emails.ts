@@ -119,27 +119,38 @@ export async function enviarAvisoAosAdmins(
   }
 }
 
-/** Troca da chave da instalação (§7a): todo platform admin com acesso total fica sabendo. */
-export async function avisarTrocaDeChave(admin: SupabaseClient, o: { antigo: string | null; novo: string }): Promise<void> {
+/** E-mail a todo administrador da instalação com acesso total. Melhor esforço: falha vira log. */
+export async function avisarDonosDaInstalacao(
+  admin: SupabaseClient,
+  o: { titulo: string; corpo: string; botao: { rotulo: string; caminho: string } },
+): Promise<void> {
   try {
     const { data, error } = await admin.from("platform_admins").select("user_id").eq("scope", "full").is("revoked_at", null);
     if (error) throw new Error(`donos ilegíveis (${error.code ?? "sem_codigo"})`);
     const para = await emailsDe(admin, ((data ?? []) as Array<{ user_id: string }>).map((l) => l.user_id));
     if (para.length === 0) return;
     const marca = await marcaDaSaida(null);
-    const titulo = o.antigo
-      ? `A chave de cobrança da instalação foi trocada (…${o.antigo} → …${o.novo})`
-      : `A chave de cobrança da instalação foi conectada (…${o.novo})`;
     const email = buildEmailDaCobranca({
-      titulo,
-      corpo: "Se não foi você, entre em Admin › Cobrança › Conexão e conecte a chave certa agora.",
+      titulo: o.titulo,
+      corpo: o.corpo,
       marca,
       idioma: "pt-BR",
-      botao: { rotulo: "Abrir Cobrança", href: `${base()}/admin/cobranca` },
+      botao: { rotulo: o.botao.rotulo, href: `${base()}${o.botao.caminho}` },
       rodape: "Você recebe este aviso porque administra esta instalação.",
     });
     await enviarParaCada(para, email, marca.nome, { destino: "donos_da_instalacao" });
   } catch (e) {
     logger.warn("cobranca.email_nao_saiu", { destino: "donos_da_instalacao", erro: e instanceof Error ? e.message : "desconhecido" });
   }
+}
+
+/** Troca da chave da instalação (§7a): todo platform admin com acesso total fica sabendo. */
+export async function avisarTrocaDeChave(admin: SupabaseClient, o: { antigo: string | null; novo: string }): Promise<void> {
+  await avisarDonosDaInstalacao(admin, {
+    titulo: o.antigo
+      ? `A chave de cobrança da instalação foi trocada (…${o.antigo} → …${o.novo})`
+      : `A chave de cobrança da instalação foi conectada (…${o.novo})`,
+    corpo: "Se não foi você, entre em Admin › Cobrança › Conexão e conecte a chave certa agora.",
+    botao: { rotulo: "Abrir Cobrança", caminho: "/admin/cobranca" },
+  });
 }

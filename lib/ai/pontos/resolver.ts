@@ -290,6 +290,9 @@ export const PONTOS_DE_TIER_ECONOMICO: ReadonlySet<string> = new Set([
   // PC-073 (fork): a leitura da situação de padrão devolve um código só, em
   // toda mensagem elegível — o pedido é "modelo barato".
   "leitura_do_padrao",
+  // PC-107 (fork): o assistente interno, com franquia pequena por empresa — o
+  // pedido do dono é o modelo barato (decisão de 24/12/2026).
+  "assistente_interno",
 ]);
 
 /**

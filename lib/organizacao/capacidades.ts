@@ -13,10 +13,11 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { configDoAssistente } from "@/lib/assistente/config";
 import { modulosLigados, type ModuloOpcional } from "@/lib/instalacao/modulos";
 import { logger } from "@/lib/logger";
 
-export const CAPACIDADES_DA_ORGANIZACAO = ["propostas"] as const;
+export const CAPACIDADES_DA_ORGANIZACAO = ["propostas", "assistente_interno"] as const;
 export type CapacidadeDaOrganizacao = (typeof CAPACIDADES_DA_ORGANIZACAO)[number];
 
 /**
@@ -25,8 +26,10 @@ export type CapacidadeDaOrganizacao = (typeof CAPACIDADES_DA_ORGANIZACAO)[number
  * e é aqui, e não em cada consumidor, que as duas se somam: tela, menu, rota,
  * ferramenta do agente e cron leem a mesma resposta.
  */
-const MODULO_DA_CAPACIDADE: Record<CapacidadeDaOrganizacao, ModuloOpcional> = {
+const MODULO_DA_CAPACIDADE: Record<CapacidadeDaOrganizacao, ModuloOpcional | null> = {
   propostas: "propostas",
+  // PC-107: sem módulo. Quem liga já é o administrador da instalação, empresa a empresa.
+  assistente_interno: null,
 };
 
 function objeto(v: unknown): Record<string, unknown> | null {
@@ -42,8 +45,14 @@ export function capacidadesLigadas(
   modulos: readonly ModuloOpcional[],
 ): CapacidadeDaOrganizacao[] {
   const propostas = objeto(objeto(settings)?.proposals);
-  const daEmpresa: CapacidadeDaOrganizacao[] = propostas?.enabled === true ? ["propostas"] : [];
-  return daEmpresa.filter((c) => modulos.includes(MODULO_DA_CAPACIDADE[c]));
+  const daEmpresa: CapacidadeDaOrganizacao[] = [
+    ...(propostas?.enabled === true ? (["propostas"] as const) : []),
+    ...(configDoAssistente(settings).ligado ? (["assistente_interno"] as const) : []),
+  ];
+  return daEmpresa.filter((c) => {
+    const modulo = MODULO_DA_CAPACIDADE[c];
+    return modulo === null || modulos.includes(modulo);
+  });
 }
 
 /** Lê a linha da organização. Nunca lança: erro = nenhuma capacidade. */

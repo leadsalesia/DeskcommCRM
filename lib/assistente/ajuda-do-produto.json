@@ -1,0 +1,1752 @@
+[
+ {
+  "onde": "Atendimento → Agenda",
+  "titulo": "Correção de horário sozinha",
+  "texto": "Remarcar após aviso manda a correção dizendo que mudou, com espera de 2 min."
+ },
+ {
+  "onde": "Atendimento → Agenda",
+  "titulo": "Agenda no fuso da empresa",
+  "texto": "A semana abre no fuso da empresa para todo mundo, não no relógio local."
+ },
+ {
+  "onde": "Atendimento → Agenda",
+  "titulo": "Compromisso sem Meet avisa",
+  "texto": "Enviar compromisso presencial ou por telefone fala data, hora e fuso sem link. Onde: Atendimento → Agenda → enviar."
+ },
+ {
+  "onde": "Atendimento → Agenda",
+  "titulo": "Reenviar link da reunião",
+  "texto": "Botão vira Enviar de novo com pergunta; só destrava depois que saiu. Onde: Atendimento → Agenda → link."
+ },
+ {
+  "onde": "Atendimento → Agenda",
+  "titulo": "Endereço e obs ao marcar",
+  "texto": "Novo agendamento ganha endereço e observação que já iam ao calendário. Onde: Atendimento → Agenda → novo."
+ },
+ {
+  "onde": "Atendimento → Agenda",
+  "titulo": "Cliente único no marcar",
+  "texto": "Buscar e escolher viram um campo só, inclusive compromisso sem cliente. Onde: Atendimento → Agenda → novo."
+ },
+ {
+  "onde": "Atendimento → Agenda",
+  "titulo": "Endereço vira lista",
+  "texto": "Endereço filtra salas usadas e salva novo para os próximos horários. Onde: Atendimento → Agenda → novo."
+ },
+ {
+  "onde": "Atendimento → Agenda",
+  "titulo": "Abrir dia na agenda",
+  "texto": "Bloco abre dia fora da jornada em horas à escolha, com repetição semanal. Onde: Atendimento → Agenda → exceções."
+ },
+ {
+  "onde": "Atendimento → Agenda",
+  "titulo": "Confirmar pedido na tela",
+  "texto": "Aba e detalhe ganham Confirmar para decidir sem esperar o cliente. Onde: Atendimento → Agenda → confirmar."
+ },
+ {
+  "onde": "Atendimento → Agenda",
+  "titulo": "Encaixe fora da grade",
+  "texto": "Novo agendamento ganha Outro horário para a equipe marcar fora da régua. Onde: Atendimento → Agenda → Outro horário."
+ },
+ {
+  "onde": "Atendimento → Agenda",
+  "titulo": "Reserva solta o horário",
+  "texto": "Pedido sem decisão libera o horário no prazo, padrão 24 horas. Onde: Atendimento → Agenda → prazo."
+ },
+ {
+  "onde": "Atendimento → Agenda",
+  "titulo": "Falta vira aviso",
+  "texto": "Falta sem resposta após a régua abre aviso na Central por falta. Onde: Atendimento → Agenda → falta."
+ },
+ {
+  "onde": "Atendimento → Agenda",
+  "titulo": "Meet com entrega",
+  "texto": "Compromisso Meet cria link, mostra estado e envia com autorização própria. Onde: Atendimento → Agenda → Meet."
+ },
+ {
+  "onde": "Atendimento → Agenda",
+  "titulo": "Agendas do Google",
+  "texto": "Escolha agendas que ocupam, destino gravável e reconciliação com decisão. Onde: Atendimento → Agenda → Google."
+ },
+ {
+  "onde": "Atendimento → Agenda",
+  "titulo": "Presença e falta na agenda",
+  "texto": "Equipe registra comparecer, faltar e cancelar; Central cobra confirmação. Onde: Atendimento → Agenda → presença."
+ },
+ {
+  "onde": "Atendimento → Agenda",
+  "titulo": "Convidado no compromisso",
+  "texto": "Novo agendamento ganha campo de convidado com resposta no evento. Onde: Atendimento → Agenda → convidado."
+ },
+ {
+  "onde": "Atendimento → Agenda",
+  "titulo": "Grade que aceita clique",
+  "texto": "Clicar marca, arrastar remarca com confirmação e teclado funciona. Onde: Atendimento → Agenda → grade."
+ },
+ {
+  "onde": "Atendimento → Agenda",
+  "titulo": "Agenda na tela",
+  "texto": "Tipos, grade, marcar e remarcar com motivo; IA consulta e marca junto."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Documento mostra o nome original",
+  "texto": "O cartão de documento recebido mostra o nome original do arquivo, e não só a extensão. Vale para documentos recebidos depois da atualização; os antigos seguem mostrando a extensão. Onde: Atendimento → Inbox → documento."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Toque em botão de modelo aparece na conversa",
+  "texto": "A resposta de quem clica num botão do modelo (toque, respostas de botão e de lista) entra como texto com o nome do botão, e a IA passa a vê-lo. Onde: Atendimento → Inbox."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Largura das colunas do Inbox ajustável",
+  "texto": "Arraste a divisória da lista de conversas e da ficha do contato em tablet e notebook; a escolha fica no navegador e o duplo clique volta ao padrão. Onde: Atendimento → Inbox → divisória."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Prévia do modelo aprovado com a janela fechada",
+  "texto": "Na conversa com a janela de 24 horas fechada, escolher um modelo aprovado mostra cabeçalho, corpo, rodapé e botões, atualizados enquanto você preenche. Onde: Atendimento → Inbox → modelo."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Aviso de mensagem para quem cuida",
+  "texto": "O aviso de mensagem recebida vai ao atendente e aos administradores; sem atendente mas com negócio aberto, ao dono e aos administradores; sem responsável, à equipe toda."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Selo do canal no inbox",
+  "texto": "A lista e o cabeçalho mostram por qual canal cada conversa entrou, com o nome dado em Conexões."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Menção com @ na nota",
+  "texto": "Digitar @ na nota interna lista atendentes e avisa só a pessoa escolhida. Onde: Atendimento → Inbox → nota interna."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Barra de abas no celular",
+  "texto": "No celular, abas fixas levam a Inbox, Funis, Agenda, Desempenho e Mais; aviso vai para baixo. Onde: Atendimento → Inbox → barra no celular."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Videochamada na conversa",
+  "texto": "O cabeçalho ganha botão de vídeo que cria sala Jitsi e envia o link. Onde: Atendimento → Inbox → botão Vídeo."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Texto do áudio no balão",
+  "texto": "A transcrição aparece no balão da conversa, abaixo do player. (avisa Transcrevendo enquanto gera)."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Caixa Acervo na conversa",
+  "texto": "O painel ganha caixa para perguntar ao material da empresa, com trechos e gráfico. Onde: Atendimento → Inbox → painel Acervo."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Anexo dentro da nota interna",
+  "texto": "A nota interna aceita imagem, documento, áudio ou vídeo só para o time. Onde: Atendimento → Inbox → nota interna."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Filtro por várias etiquetas",
+  "texto": "Dá para filtrar por todas (E) ou qualquer uma (OU) no Inbox, Funil e Contatos. Onde: Atendimento → Inbox → filtro de etiqueta."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Busca dentro da conversa",
+  "texto": "A lupa procura o termo nas mensagens da tela, marca bolhas e conta achados. Onde: Atendimento → Inbox → lupa."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Trocar etapa pela conversa",
+  "texto": "O painel ganha seletor de etapa para avançar o negócio sem sair da conversa. Onde: Atendimento → Inbox → Etapa do funil."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Rascunho sugerido expira",
+  "texto": "Rascunho de integração apagado 30 dias após vencer; prazo muda no .env. Onde: Atendimento → Inbox → rascunho."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Link direto da conversa",
+  "texto": "O endereço inclui o id; quem tem acesso abre o mesmo atendimento pelo link. Onde: Atendimento → Inbox → link."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Editar e apagar mensagem",
+  "texto": "Atendente edita ou apaga envio próprio; gestor oculta e restaura recebido. Onde: Atendimento → Inbox → menu da mensagem."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Localização vira mapa",
+  "texto": "O lugar compartilhado chega em cartão que abre o ponto no mapa. Onde: Atendimento → Inbox → cartão de mapa."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Transferir por outro número",
+  "texto": "O Transferir ganha aba Número para continuar no mesmo cliente em outro canal. Onde: Atendimento → Inbox → Transferir."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Enriquecimento na conversa",
+  "texto": "O painel mostra site, segmento e redes coletados na prospecção com fonte. Onde: Atendimento → Inbox → painel."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Logo do canal na conversa",
+  "texto": "Lista e cabeçalho mostram o logo da rede junto da identidade do contato. Onde: Atendimento → Inbox → logo."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Cartão de passagem no fio",
+  "texto": "A conversa mostra porquê, tentativas e aviso com botão Assumir e responder. Na 1.79.0 o fio volta a rolar até o fim quando o cartão chega antes das mensagens, e o \"Assumir e responder\" volta a ficar à vista ao abrir a conversa. Onde: Atendimento → Inbox → cartão."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Contexto ao assumir",
+  "texto": "Quem assume lê porquê e tentativas; aviso se fecha e repetido vira acréscimo. Onde: Atendimento → Inbox → cartão."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Botão Novo Lead",
+  "texto": "Botão Lead vira Novo Lead; existente segue em Leads recentes. Onde: Atendimento → Inbox → Novo Lead."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Arquivar conversa da fila",
+  "texto": "A conversa sai da fila para Arquivadas e volta sozinha se o cliente escrever. Onde: Atendimento → Inbox → Arquivar."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Ligar e atender no CRM",
+  "texto": "Botão Chamar na ficha; recebida toca o time, cala a IA e conta no relatório. Onde: Atendimento → Inbox → Chamar."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Balão diz a origem",
+  "texto": "Enviada mostra Celular, IA, Você ou Atendente em vez de só IA. Onde: Atendimento → Inbox → balão."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Demanda fora da conversa",
+  "texto": "Fechar difere de concluir; painel registra resultado e reabrir cria demanda. Onde: Atendimento → Inbox → demanda."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Inbox legível e dobrável",
+  "texto": "Busca em pílula, linhas fixas, grupos que recolhem e lembram estado."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Responder citando",
+  "texto": "Resposta sai pendurada na original; Contato vira cartão clicável. Onde: Atendimento → Inbox → responder."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Colar imagem no chat",
+  "texto": "Ctrl+V anexa a imagem direto no campo de resposta. Onde: Atendimento → Inbox → composer."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Inbox em três painéis",
+  "texto": "Lista, conversa e dados ao vivo em vários números pelo WAHA."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Mídia com transcrição",
+  "texto": "Arquivo abre por link temporário e áudio vira texto na conversa. Onde: Atendimento → Inbox → mídia."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "STOP bloqueia sozinho",
+  "texto": "Pedido de parar lido na entrada corta todo envio ao contato. Onde: Atendimento → Inbox → bloqueio."
+ },
+ {
+  "onde": "Atendimento → Inbox",
+  "titulo": "Fila com posição",
+  "texto": "Quem espera vê o lugar e o rodízio reparte sem combinar fora. Onde: Atendimento → Inbox → Fila."
+ },
+ {
+  "onde": "Atendimento → Assistente",
+  "titulo": "Assistente do CRM",
+  "texto": "A equipe escreve em português o que precisa. O assistente tira dúvida de uso e prepara automação, card, tarefa, agenda fechada e mensagem ou enquete no grupo. Ele mostra antes o que vai fazer, com o texto exato, e só segue depois do Confirmar; dá para mudar algo, usar a sugestão e desfazer em \"O que já mudei para você\". Atendente só tira dúvida. Só aparece se o administrador da instalação ligar o assistente na empresa. Onde: Atendimento → Assistente, ou a lâmpada no topo."
+ },
+ {
+  "onde": "Atendimento → Assistente",
+  "titulo": "Pedido sob medida ao time",
+  "texto": "O que o assistente não faz vira um pedido escrito; a resposta aparece na mesma conversa. Onde: Atendimento → Assistente."
+ },
+ {
+  "onde": "Atendimento → Radar",
+  "titulo": "Demandas de primeira classe",
+  "texto": "Nascem na entrada, aparecem no painel e o Radar cobra próximo passo. Onde: Atendimento → Radar → painel."
+ },
+ {
+  "onde": "Outros",
+  "titulo": "Sistema no celular",
+  "texto": "Barra vira gaveta e botão ganha alvo de dedo sem deslize lateral."
+ },
+ {
+  "onde": "CRM → Campanhas",
+  "titulo": "Campos do negócio na campanha",
+  "texto": "A mensagem aceita campos do negócio e do contato; sem dado, a pessoa sai da lista."
+ },
+ {
+  "onde": "CRM → Campanhas",
+  "titulo": "Campanhas com ritmo",
+  "texto": "Fale com um recorte no ritmo do número, com prévia, teste, pausa e prova de base."
+ },
+ {
+  "onde": "CRM → Chamadas",
+  "titulo": "Telefonia SIP com IA",
+  "texto": "Módulo liga voz por tronco SIP com IA, transcrição e tela de Chamadas. (credenciais do tronco em Organização → Trunk SIP) Onde: CRM → Chamadas → histórico."
+ },
+ {
+  "onde": "CRM → Comandas",
+  "titulo": "Comandas vira módulo",
+  "texto": "A tela só aparece se o módulo `financeiro` estiver ligado; instalação anterior a esta versão continua com Comandas ligada, instalação nova liga em Administração → Módulos. O caixa (contas, lançamentos, Faturamento) continua com ou sem o módulo, e os dados ficam como estão. Onde: CRM → Hub \"Ver tudo em CRM\" → Comandas (pré-requisito: Administração → Módulos → financeiro)."
+ },
+ {
+  "onde": "CRM → Comandas",
+  "titulo": "Comanda com comissão",
+  "texto": "Fechar comanda marca venda, comissão, entrada, ponto e conclui agendamento."
+ },
+ {
+  "onde": "CRM → Comandas",
+  "titulo": "Faturar atendimentos soltos",
+  "texto": "Lista mostra o feito e não cobrado; marque, pague e fature de uma vez. Onde: CRM → Comandas → sem comanda."
+ },
+ {
+  "onde": "CRM → Comandas",
+  "titulo": "Fidelidade com saldo",
+  "texto": "Saldo aparece na comanda; API devolve saldo e extrato; erro se corrige ao contrário. Onde: CRM → Comandas → pontos."
+ },
+ {
+  "onde": "CRM → Comandas",
+  "titulo": "Tela de comandas",
+  "texto": "Comandas abre, lança item, finaliza na forma e estorna com motivo."
+ },
+ {
+  "onde": "CRM → Contatos",
+  "titulo": "Carteira do cliente (vendedor dono)",
+  "texto": "O cliente pode ter um vendedor dono: o dono é avisado por tarefa quando o cliente escreve numa conversa que está com outro vendedor, e o negócio novo desse cliente nasce com ele. Por enquanto a carteira é definida pela API (gerente ou acima); o cartão na ficha do contato vem depois. Cliente sem carteira segue o rodízio de hoje. Onde: API `PATCH /api/v1/contacts/[id]/carteira`; o efeito aparece em CRM → Tarefas (aviso ao dono) e CRM → Funis (negócio nasce com o dono)."
+ },
+ {
+  "onde": "CRM → Contatos",
+  "titulo": "Escolha do número ao iniciar",
+  "texto": "Com mais de um número, iniciar conversa pelos contatos pergunta por qual número sai. Onde: CRM → Contatos → Iniciar conversa."
+ },
+ {
+  "onde": "CRM → Contatos",
+  "titulo": "Contato pessoal com toque",
+  "texto": "Dá para marcar contato como pessoal e tirá-lo do inbox, funil, IA e envios."
+ },
+ {
+  "onde": "CRM → Contatos",
+  "titulo": "Data de nascimento no contato",
+  "texto": "Ficha ganha o campo; o agente propõe a data ouvida para alguém confirmar. Onde: CRM → Contatos → ficha."
+ },
+ {
+  "onde": "CRM → Contatos",
+  "titulo": "Desbloquear contato",
+  "texto": "Administrador desfaz o bloqueio com confirmação e registro em auditoria. Onde: CRM → Contatos → Desbloquear."
+ },
+ {
+  "onde": "CRM → Contatos",
+  "titulo": "Origem completa na ficha",
+  "texto": "Linha Origem mostra fonte e níveis de campanha, conjunto, anúncio e posição. (nomes de campanha, conjunto e anúncio na 1.42.0). Onde: CRM → Contatos → ficha origem."
+ },
+ {
+  "onde": "CRM → Contatos",
+  "titulo": "Contatos filtram anúncio",
+  "texto": "Origens de anúncio entram na lista de filtros em dois idiomas. Onde: CRM → Contatos → filtro."
+ },
+ {
+  "onde": "CRM → Contatos",
+  "titulo": "Juntar duplicados",
+  "texto": "Botão Duplicados compara lado a lado e junta sem perder histórico nem recriar. Onde: CRM → Contatos → Duplicados."
+ },
+ {
+  "onde": "CRM → Contatos",
+  "titulo": "Campos do nicho no contato",
+  "texto": "Campos do funil aparecem no Editar contato e saem na anonimização. Onde: CRM → Contatos → Editar."
+ },
+ {
+  "onde": "CRM → Contatos",
+  "titulo": "Recusa vira evento",
+  "texto": "Não aceitar mensagens aparece na linha do tempo em vez de silêncio. Onde: CRM → Contatos → ficha."
+ },
+ {
+  "onde": "CRM → Contatos",
+  "titulo": "Importar contatos CSV",
+  "texto": "Botão sobe CSV com relatório por linha e até 500 por vez. Onde: CRM → Contatos → Importar."
+ },
+ {
+  "onde": "CRM → Contatos",
+  "titulo": "Origem do anúncio guardada",
+  "texto": "Ficha guarda campanha e negócio nasce etiquetado no primeiro toque. Onde: CRM → Contatos → origem."
+ },
+ {
+  "onde": "CRM → Contatos",
+  "titulo": "Contato abre conversa",
+  "texto": "Lista e ficha ganham botão que leva direto ao Inbox sem procurar. Onde: CRM → Contatos → conversa."
+ },
+ {
+  "onde": "CRM → Contatos",
+  "titulo": "Dado proposto espera",
+  "texto": "Telefone, e-mail e nome aguardam confirmação humana sem gravar. Onde: CRM → Contatos → proposta."
+ },
+ {
+  "onde": "CRM → Contatos",
+  "titulo": "Ficha 360 com timeline",
+  "texto": "Contato, etiquetas e história unida numa ficha só. Onde: CRM → Contatos → ficha."
+ },
+ {
+  "onde": "CRM → Contatos",
+  "titulo": "Aceite guardado em ata",
+  "texto": "Consentimento fica registrado com prova de quando e como. Onde: CRM → Contatos → aceite."
+ },
+ {
+  "onde": "CRM → Empresas",
+  "titulo": "CNPJ e gestão de empresas",
+  "texto": "Botão Consultar CNPJ, edição e exclusão de empresa na tela, com auditoria."
+ },
+ {
+  "onde": "CRM → Empresas",
+  "titulo": "Módulo de venda para empresas",
+  "texto": "Chave liga Empresas, Pessoas que decidem e importação de planilha no CRM."
+ },
+ {
+  "onde": "CRM → Etapas do funil",
+  "titulo": "Quem pula o funil no onboarding liga três etapas",
+  "texto": "Quem pula o passo do funil no onboarding já sai com Aguardando pagamento, Pago e Cancelado ligadas ao assistente, como no pacote \"Loja\". Empresas que já pularam ficam como estão; ligue em Configurações › Funis."
+ },
+ {
+  "onde": "CRM → Etapas do funil",
+  "titulo": "Ganhar negócio abre comanda",
+  "texto": "Por funil, dá para ligar a abertura automática de comanda com valor e contato ao ganhar."
+ },
+ {
+  "onde": "CRM → Etapas do funil",
+  "titulo": "Tempo parado na etapa",
+  "texto": "A tela de etapas mostra há quanto tempo cada negócio está na etapa agora."
+ },
+ {
+  "onde": "CRM → Etapas do funil",
+  "titulo": "Taxa de ganho sugere chance",
+  "texto": "A coluna mostra histórico de ganho e sugere a probabilidade; aceitar é manual."
+ },
+ {
+  "onde": "CRM → Etapas do funil",
+  "titulo": "Janela de esfriando editável",
+  "texto": "A janela de esfriando de cada etapa vira campo editável na tela de etapas."
+ },
+ {
+  "onde": "CRM → Etapas do funil",
+  "titulo": "Etapa avisa a Central",
+  "texto": "Cada etapa pode abrir aviso na Central quando um negócio entra nela."
+ },
+ {
+  "onde": "CRM → Etapas do funil",
+  "titulo": "Campos exigidos e motivo de ganho",
+  "texto": "Etapa pode exigir campos; motivo de ganho vira campo próprio e sai no webhook."
+ },
+ {
+  "onde": "CRM → Etapas do funil",
+  "titulo": "Perdas por motivo e categoria",
+  "texto": "Motivos ganham categoria; quadro filtra e Métricas ganha relatório de Perdas. Onde: CRM → Etapas do funil → motivos (+ Perdas em Desempenho)."
+ },
+ {
+  "onde": "CRM → Etapas do funil",
+  "titulo": "Chance e previsão do funil",
+  "texto": "Etapa ganha chance de 0 a 100; Métricas ganha Previsão ponderada por mês e moeda. Onde: CRM → Etapas do funil → chance (+ Previsão em Desempenho)."
+ },
+ {
+  "onde": "CRM → Etapas do funil",
+  "titulo": "IA escreve campos do funil",
+  "texto": "Agente grava nos até 50 campos com autor e linha do tempo. Onde: CRM → Etapas do funil → campos."
+ },
+ {
+  "onde": "CRM → Etapas do funil",
+  "titulo": "Vocabulário por funil",
+  "texto": "Cada funil fala a língua do nicho sem trocar o sistema."
+ },
+ {
+  "onde": "CRM → Funis",
+  "titulo": "Ficha mostra pessoas do negócio",
+  "texto": "A ficha lista as outras pessoas ligadas ao negócio, com papel de cada uma. Onde: CRM → Funis → ficha do negócio."
+ },
+ {
+  "onde": "CRM → Funis",
+  "titulo": "Abrir conversa no funil",
+  "texto": "Card e dossiê ganham botão que abre ou reabre a conversa e leva à Inbox."
+ },
+ {
+  "onde": "CRM → Funis",
+  "titulo": "Aviso de negócio duplicado",
+  "texto": "Criar negócio para contato com outro aberto no funil avisa com link, sem bloquear. Onde: CRM → Funis → novo negócio."
+ },
+ {
+  "onde": "CRM → Funis",
+  "titulo": "PARAR fecha o negócio",
+  "texto": "Quem responde PARAR tem o negócio aberto fechado com o motivo registrado."
+ },
+ {
+  "onde": "CRM → Funis",
+  "titulo": "Renomear etapa no quadro",
+  "texto": "Gerente renomeia a etapa no cabeçalho da coluna sem ir às Configurações. Onde: CRM → Funis → cabeçalho da etapa."
+ },
+ {
+  "onde": "CRM → Funis",
+  "titulo": "Perdido vira negócio novo",
+  "texto": "Por funil, negócio encerrado que volta pode nascer como lead novo ligado ao antigo. Onde: CRM → Funis → reabertura."
+ },
+ {
+  "onde": "CRM → Funis",
+  "titulo": "Contato no card do funil",
+  "texto": "Card mostra telefone, e-mail e links; painel ganha seção Contato com abas. Onde: CRM → Funis → card."
+ },
+ {
+  "onde": "CRM → Funis",
+  "titulo": "Funil arquivado volta",
+  "texto": "Gaveta mostra arquivados para tirar do arquivo ou excluir com regra. Onde: CRM → Funis → arquivados."
+ },
+ {
+  "onde": "CRM → Funis",
+  "titulo": "Filtro vê tags da conversa",
+  "texto": "Filtro do funil passa a achar marcador da conversa além do negócio e contato. Onde: CRM → Funis → filtro."
+ },
+ {
+  "onde": "CRM → Funis",
+  "titulo": "Novo Lead com contato",
+  "texto": "O diálogo ganha campo Contato com busca, criação e título automático. Onde: CRM → Funis → Novo Lead."
+ },
+ {
+  "onde": "CRM → Funis",
+  "titulo": "Seleção em lote no funil",
+  "texto": "Caixa por card e por etapa com Shift, barra de ações e troca de responsável. Onde: CRM → Funis → seleção."
+ },
+ {
+  "onde": "CRM → Funis",
+  "titulo": "Importar leads da planilha",
+  "texto": "Botão importa CSV para a primeira etapa com relatório por linha. Onde: CRM → Funis → Importar planilha."
+ },
+ {
+  "onde": "CRM → Funis",
+  "titulo": "Agenda move o lead sozinha",
+  "texto": "Marcar ou confirmar move para a etapa do slug sem arrastar. Onde: CRM → Funis → slugs."
+ },
+ {
+  "onde": "CRM → Funis",
+  "titulo": "Lead do Respondi triado",
+  "texto": "Cada envio ganha classe, desqualificado e revisão sem travar a entrada. Onde: CRM → Funis → triagem."
+ },
+ {
+  "onde": "CRM → Funis",
+  "titulo": "Funis em português",
+  "texto": "Menu tem Funis e Etapas do funil; onboarding sem código interno."
+ },
+ {
+  "onde": "CRM → Funis",
+  "titulo": "Conversa vira lead",
+  "texto": "Mensagem abre negócio sem transcrição manual de ninguém. Onde: CRM → Funis → entrada."
+ },
+ {
+  "onde": "CRM → Funis",
+  "titulo": "Funil com ordem própria",
+  "texto": "Quadro guarda a posição fracionada sem embaralhar no arrasto. Onde: CRM → Funis → quadro."
+ },
+ {
+  "onde": "CRM → Hub \"Ver tudo em CRM\"",
+  "titulo": "Hub Ver tudo em CRM",
+  "texto": "Visão geral lista as cinco; menu fica com Funis, Contatos e Tarefas."
+ },
+ {
+  "onde": "CRM → Planos de tarefa",
+  "titulo": "Planos de tarefa",
+  "texto": "Sequência de tarefas montada uma vez e aplicada a cada negócio por automação."
+ },
+ {
+  "onde": "CRM → Produtos",
+  "titulo": "Editar produto no catálogo",
+  "texto": "A tela Produtos ganha botão Editar; item de integração abre só leitura."
+ },
+ {
+  "onde": "CRM → Produtos",
+  "titulo": "Foto no produto e na resposta",
+  "texto": "Produto ganha até 5 fotos com capa; a IA manda a foto com o texto. Onde: CRM → Produtos → Fotos."
+ },
+ {
+  "onde": "CRM → Produtos",
+  "titulo": "Catálogo próprio com preço",
+  "texto": "Tela Produtos cadastra e importa planilha; IA responde preço exato."
+ },
+ {
+  "onde": "CRM → Propostas",
+  "titulo": "Propostas comerciais com IA",
+  "texto": "Tela nova: briefing com o cliente, rascunho revisado, modelos e PDF no WhatsApp."
+ },
+ {
+  "onde": "CRM → Prospecção",
+  "titulo": "Escolha da fila na prospecção",
+  "texto": "O operador escolhe quais empresas entram na fila antes de iniciar abordagens."
+ },
+ {
+  "onde": "CRM → Prospecção",
+  "titulo": "Ritmo da prospecção pausada",
+  "texto": "Dá para ajustar o ritmo de campanha de prospecção pausada."
+ },
+ {
+  "onde": "CRM → Prospecção",
+  "titulo": "Fila pausada editável",
+  "texto": "Na prospecção pausada dá para mexer na fila e excluir desmarcadas."
+ },
+ {
+  "onde": "CRM → Prospecção",
+  "titulo": "Empresa entra ao ser abordada",
+  "texto": "A empresa pode entrar no funil só quando for abordada; novas campanhas nascem assim."
+ },
+ {
+  "onde": "CRM → Prospecção",
+  "titulo": "Agente criado conversando",
+  "texto": "Descreva a oferta em conversa e a IA prepara oferta, funil e publicação. Onde: CRM → Prospecção → criar agente."
+ },
+ {
+  "onde": "CRM → Prospecção",
+  "titulo": "Prospecção com IA",
+  "texto": "Pesquise empresas, enriqueça e prepare campanhas com teto de gasto por busca."
+ },
+ {
+  "onde": "CRM → Tarefas",
+  "titulo": "Tarefas com prazo",
+  "texto": "Tela guarda combinados com prazo, calendário e vínculo com negócio."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "Passagem por assunto jurídico por agente",
+  "texto": "No cartão \"Passar para uma pessoa\", um interruptor novo (padrão ligado, só admin muda) desliga a passagem quando o cliente fala de assunto jurídico (Procon, advogado, processo) — para escritório onde esse é o vocabulário normal. O pedido explícito de pessoa e as palavras de passagem seguem valendo. Onde: Agente de IA → Agentes → Passar para uma pessoa."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "Teste diz quando o provedor bloqueia",
+  "texto": "A prévia do Teste do agente diz quando o provedor bloqueou o conteúdo, separado de saldo, credencial e veto de promessas. Onde: Agente de IA → Agentes → Teste."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "Agente pela assinatura fecha o turno",
+  "texto": "Com \"OpenAI pela assinatura (ChatGPT)\", a fita da resposta chega ao fechamento na prévia e no WhatsApp, e as sugestões com ferramenta (propostas, \"preencher com a conversa\") passam a funcionar. Onde: Agente de IA → Agentes → Teste."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "Modelos Gemini",
+  "texto": "O seletor de modelos do Google traz o Gemini 3.5 Flash-Lite, com ferramentas e visão (ampliada na 1.78.0: 3.1 Flash-Lite e 3.6, 3.7 e 3.8 Flash)."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "Bloqueio de afirmação clínica",
+  "texto": "Proteção que barra diagnóstico, remédio e garantia de resultado; abre caso se insistir. Onde: Agente de IA → Agentes → Segurança."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "Aviso fora do horário",
+  "texto": "Dá para configurar um texto de aviso para quem escreve fora do atendimento. Onde: Agente de IA → Agentes → gatilho de horário."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "Limiar de sentimento na tela",
+  "texto": "O agente ganha cartão de limiar; o medidor passa a medir hostilidade no atendimento."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "Promessa olha condições",
+  "texto": "A proteção contra promessas considera as condições comerciais consultadas. Onde: Agente de IA → Agentes → Segurança."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "Espera de rajada por agente",
+  "texto": "Dá para ajustar quanto o agente espera juntar mensagens em partes antes de responder. Onde: Agente de IA → Agentes → Freios."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "Trava de novos retornos",
+  "texto": "Cada agente pode impedir retornos novos sem desligar os acompanhamentos."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "Testar consulta banco externo",
+  "texto": "O Teste executa leitura do banco conectado como o atendimento real. Onde: Agente de IA → Agentes → Teste."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "Liga e desliga pelo celular",
+  "texto": "Atendente pausa e devolve o automático digitando #off e #on no celular. Onde: Agente de IA → Agentes → Comandos."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "Catálogo visual de ferramentas",
+  "texto": "O modal lista as telas em cards por categoria com filtro e busca. Onde: Agente de IA → Agentes → ferramentas."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "Banco externo no agente",
+  "texto": "O agente lê o banco conectado para responder com o dado real, só leitura. Onde: Agente de IA → Agentes → capacidades."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "Ajuste de travessão no envio",
+  "texto": "A empresa liga a troca determinística de travessões antes das verificações. Onde: Agente de IA → Agentes → estilo."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "Horário próprio de follow-up",
+  "texto": "Cada agente limita follow-ups a dias e horas sem calar as respostas. Onde: Agente de IA → Agentes → follow-up."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "Confere e marca junto",
+  "texto": "Ferramenta confere e marca na mesma chamada com reserva e aprovação. Onde: Agente de IA → Agentes → capacidade."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "Modelo digitável sem catálogo",
+  "texto": "Sem catálogo do provedor, o campo aceita o identificador digitado. Onde: Agente de IA → Agentes → Modelo."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "IA espera digitando",
+  "texto": "Primeira resposta acende digitando e espera conforme o tamanho. (também no número oficial desde 1.70.0). Onde: Agente de IA → Agentes → comportamento."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "Assistente sugere antes",
+  "texto": "Agente prepara rascunho para revisar, editar e aprovar sem aplicar nada. Onde: Agente de IA → Agentes → teste."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "Agente marca na conversa",
+  "texto": "Com capacidades ligadas, ele sabe a data, lista tipos e fecha horário. Onde: Agente de IA → Agentes → capacidades."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "Três papéis no agente",
+  "texto": "Conversador, Operador e Segurança com disparo imposto pelo sistema. Onde: Agente de IA → Agentes → papéis."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "Agente com lugar próprio",
+  "texto": "Publicado fica entre atendente e gerente com ida e volta na timeline. Onde: Agente de IA → Agentes → lugar."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "Capacidades declaradas",
+  "texto": "Você escolhe, vê uso e recebe aviso em vez de falha calada. Onde: Agente de IA → Agentes → capacidades."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "Escopo de funil no agente",
+  "texto": "Você marca os funis em que ele pode escrever e nada além. Onde: Agente de IA → Agentes → escopo."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "Clima medido na conversa",
+  "texto": "Cada mensagem ganha leitura de irritação para chamar gente. Onde: Agente de IA → Agentes → clima."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "IA sob as mesmas regras",
+  "texto": "O agente obedece fileira, permissão e auditoria como gente. Onde: Agente de IA → Agentes → regras."
+ },
+ {
+  "onde": "Agente de IA → Agentes",
+  "titulo": "Sete checagens no envio",
+  "texto": "Cada saída passa por descadastro, LGPD, ritmo, promessa e aviso. Na 1.79.0 o revisor passa a reconhecer ofertas com palavras acentuadas (matrícula, grátis, demonstração), a considerar o contexto (oferecer transferência não vira promessa) e a manter explícitas as gratuidades aprovadas na base; promessa sem respaldo segue vetada, sem nada a configurar. Onde: Agente de IA → Agentes → Segurança."
+ },
+ {
+  "onde": "Agente de IA → Alertas",
+  "titulo": "Pausa de conexão avisa equipe",
+  "texto": "Pausar uma conexão abre um aviso na Central com canal, quem pausou e quando; some ao retomar."
+ },
+ {
+  "onde": "Agente de IA → Alertas",
+  "titulo": "Pedido em áudio vira aviso",
+  "texto": "PARAR ou pedir humano em áudio abre aviso na Central após a transcrição."
+ },
+ {
+  "onde": "Agente de IA → Alertas",
+  "titulo": "Central ordena por gravidade",
+  "texto": "Abertos mostra críticos, atenção e informativos; resolvidos seguem por data. Onde: Agente de IA → Alertas → Abertos."
+ },
+ {
+  "onde": "Agente de IA → Alertas",
+  "titulo": "Aviso de processo desistido",
+  "texto": "Falha após cinco tentativas abre crítico na Central, no máximo dois."
+ },
+ {
+  "onde": "Agente de IA → Alertas",
+  "titulo": "Resolver tudo de uma vez",
+  "texto": "Abertos ganha Marcar todos resolvidos em lote com auditoria. Onde: Agente de IA → Alertas → Abertos."
+ },
+ {
+  "onde": "Agente de IA → Alertas",
+  "titulo": "Aviso abre o contexto",
+  "texto": "Central abre conversa, contato, negócio ou config sem link quebrado. Onde: Agente de IA → Alertas → contexto."
+ },
+ {
+  "onde": "Agente de IA → Alertas",
+  "titulo": "Aviso de presa na fila",
+  "texto": "Tarefa detecta enviando parado e abre aviso em vez de calar."
+ },
+ {
+  "onde": "Agente de IA → Aviso no WhatsApp",
+  "titulo": "Aviso no WhatsApp da equipe",
+  "texto": "Tela escolhe número, apelida, testa e lista entregas com motivo em português."
+ },
+ {
+  "onde": "Agente de IA → Casos",
+  "titulo": "Trechos do acervo nos casos",
+  "texto": "O chat de casos mostra os trechos do acervo ligados à pergunta, ao lado. Onde: Agente de IA → Casos → chat."
+ },
+ {
+  "onde": "Agente de IA → Casos",
+  "titulo": "Casos e Fila viram contadores",
+  "texto": "Casos entra no menu com número vermelho; Inbox ganha o da Fila; Roteadores vai ao hub. Onde: Agente de IA → Casos → contadores."
+ },
+ {
+  "onde": "Agente de IA → Casos",
+  "titulo": "Caso no sino na hora",
+  "texto": "O caso aberto pela IA aparece na Central na hora e sai sozinho ao fechar. Onde: Agente de IA → Casos → sino."
+ },
+ {
+  "onde": "Agente de IA → Casos",
+  "titulo": "Perguntar à IA sobre o caso",
+  "texto": "Dá para perguntar à IA do caso sem mover nada; a conversa fica guardada. Onde: Agente de IA → Casos → chat."
+ },
+ {
+  "onde": "Agente de IA → Casos",
+  "titulo": "Assunto na lista",
+  "texto": "Cada atendimento abre dizendo o assunto para triar a fila. Onde: Agente de IA → Casos → assunto."
+ },
+ {
+  "onde": "Agente de IA → Casos",
+  "titulo": "Espera cobra passagem",
+  "texto": "Atendimento parado um dia abre aviso na Central e no sino, até três. Onde: Agente de IA → Casos → espera."
+ },
+ {
+  "onde": "Agente de IA → Casos",
+  "titulo": "Parada manda para a fila",
+  "texto": "No limite, conversas vão ao humano com aviso e volta manual. Onde: Agente de IA → Casos → fila."
+ },
+ {
+  "onde": "Agente de IA → Casos",
+  "titulo": "Passagem com resumo",
+  "texto": "Trava vira caso com resumo auditado em vez de conversa crua."
+ },
+ {
+  "onde": "Agente de IA → Conhecimento",
+  "titulo": "Base preparada pelo Google",
+  "texto": "O acervo aceita chave Google para preparar e consultar; trocar refaz a base."
+ },
+ {
+  "onde": "Agente de IA → Conhecimento",
+  "titulo": "OpenRouter prepara o acervo",
+  "texto": "O acervo aceita chave OpenRouter para indexar e consultar quando não há OpenAI."
+ },
+ {
+  "onde": "Agente de IA → Conhecimento",
+  "titulo": "Base reprepara o que mudou",
+  "texto": "Botão Preparar tudo pula o que não mudou; cartão mostra prontos e falhas."
+ },
+ {
+  "onde": "Agente de IA → Conhecimento",
+  "titulo": "CSV no acervo",
+  "texto": "Acervo lê CSV linha a linha; Excel ganha mensagem que ensina exportar."
+ },
+ {
+  "onde": "Agente de IA → Conhecimento",
+  "titulo": "Quem consulta cada material",
+  "texto": "Documento sem leitor aparece marcado como gasto sem efeito."
+ },
+ {
+  "onde": "Agente de IA → Conhecimento",
+  "titulo": "Ver o que ele aprendeu",
+  "texto": "Botão mostra os trechos que o agente procura antes de responder."
+ },
+ {
+  "onde": "Agente de IA → Conhecimento",
+  "titulo": "Enviar arquivo ao acervo",
+  "texto": "PDF, Markdown ou texto até 20 MB ou texto colado direto. Onde: Agente de IA → Conhecimento → enviar."
+ },
+ {
+  "onde": "Agente de IA → Conhecimento",
+  "titulo": "Acervo da empresa",
+  "texto": "Material pertence à org; cada agente marca o que consulta."
+ },
+ {
+  "onde": "Agente de IA → Conhecimento",
+  "titulo": "Base que responde",
+  "texto": "Material vira resposta com análise de clima junto."
+ },
+ {
+  "onde": "Agente de IA → Execuções",
+  "titulo": "Tela de Execuções",
+  "texto": "Mostra o feito e, na falha, o que houve e o que fazer."
+ },
+ {
+  "onde": "Agente de IA → Execuções",
+  "titulo": "Falha de IA deixa rastro",
+  "texto": "Erro no caminho vira registro em vez de sumir no log."
+ },
+ {
+  "onde": "Agente de IA → Fluxos de atendimento",
+  "titulo": "Roteiro não recomeça sozinho",
+  "texto": "Roteiro concluído não recomeça; cada um pode ligar Pode recomeçar se quiser."
+ },
+ {
+  "onde": "Agente de IA → Fluxos de atendimento",
+  "titulo": "Roteiros ligáveis com editor",
+  "texto": "Módulo liga Fluxos com gatilhos, perguntas e respostas na ficha do cliente."
+ },
+ {
+  "onde": "Agente de IA → Follow-ups",
+  "titulo": "Texto fixo respeita janela e faixa",
+  "texto": "O follow-up de texto fixo respeita a janela de disparo do canal e a faixa do agente; fora delas, o envio espera a próxima abertura em vez de sair de madrugada. Onde: Agente de IA → Follow-ups."
+ },
+ {
+  "onde": "Agente de IA → Follow-ups",
+  "titulo": "Mover card e tag no follow-up",
+  "texto": "O editor ganha caixas de mover lead no funil e editar tag do lead. Onde: Agente de IA → Follow-ups → editor."
+ },
+ {
+  "onde": "Agente de IA → Follow-ups",
+  "titulo": "Silêncio espera para recomeçar",
+  "texto": "O fluxo de silêncio pode esperar antes de recomeçar para quem já passou por ele."
+ },
+ {
+  "onde": "Agente de IA → Follow-ups",
+  "titulo": "Pausa conta do último envio",
+  "texto": "A pausa do gatilho de silêncio pode contar a partir do último envio do fluxo."
+ },
+ {
+  "onde": "Agente de IA → Follow-ups",
+  "titulo": "Silêncio com prazo máximo",
+  "texto": "O gatilho aceita um máximo: o fluxo só começa com silêncio recente."
+ },
+ {
+  "onde": "Agente de IA → Follow-ups",
+  "titulo": "Lembrete interno e gatilhos",
+  "texto": "Automação ganha Criar tarefa; follow-up ganha nó interno e gatilhos por tempo. Onde: Agente de IA → Follow-ups → Lembrete interno."
+ },
+ {
+  "onde": "Agente de IA → Follow-ups",
+  "titulo": "Follow-up usa modelo aprovado",
+  "texto": "Passo de mensagem oferece modelos aprovados e usa como plano B fora da janela."
+ },
+ {
+  "onde": "Agente de IA → Follow-ups",
+  "titulo": "Gatilho Cliente voltou",
+  "texto": "Fluxo dispara quando o cliente volta após o tempo parado, com filtro de etiqueta."
+ },
+ {
+  "onde": "Agente de IA → Follow-ups",
+  "titulo": "Duplicar e renomear fluxo",
+  "texto": "Cada fluxo ganha Duplicar e Renomear; a cópia nasce rascunho sem publicar."
+ },
+ {
+  "onde": "Agente de IA → Follow-ups",
+  "titulo": "Gatilho Lead criado",
+  "texto": "Contato entra no fluxo quando o negócio nasce, menos importado de planilha."
+ },
+ {
+  "onde": "Agente de IA → Follow-ups",
+  "titulo": "Fluxo fixo sem agente",
+  "texto": "Fluxo só de texto fixo dispara sem agente publicado nem chave de modelo."
+ },
+ {
+  "onde": "Agente de IA → Follow-ups",
+  "titulo": "Aviso de follow-up parado",
+  "texto": "Central avisa fluxo publicado sem agente ligado e resolve sozinho ao ligar."
+ },
+ {
+  "onde": "Agente de IA → Follow-ups",
+  "titulo": "Modelos de follow-up de clínica",
+  "texto": "Começar de um modelo instala consulta, exame, cirurgia ou falta em rascunho. Onde: Agente de IA → Follow-ups → modelos."
+ },
+ {
+  "onde": "Agente de IA → Follow-ups",
+  "titulo": "Espera longa no fluxo",
+  "texto": "Espera de 24h ou mais tem opção de não encurtar e mostra Aguardando a data. Onde: Agente de IA → Follow-ups → espera."
+ },
+ {
+  "onde": "Agente de IA → Follow-ups",
+  "titulo": "Organizar e excluir no canvas",
+  "texto": "Editor ganha Organizar, Excluir nó e aresta e zoom no tema. Onde: Agente de IA → Follow-ups → editor."
+ },
+ {
+  "onde": "Agente de IA → Follow-ups",
+  "titulo": "Follow-up nasce sozinho",
+  "texto": "Etapa ou caso abre acompanhamento; fechar o caso o encerra."
+ },
+ {
+  "onde": "Agente de IA → Follow-ups",
+  "titulo": "Ramos nomeados no canvas",
+  "texto": "Publicar exige cobertura por ramo com o descoberto nomeado. Onde: Agente de IA → Follow-ups → canvas."
+ },
+ {
+  "onde": "Agente de IA → Follow-ups",
+  "titulo": "Pausar sem matar",
+  "texto": "Pausa, retoma, adia e pula o acompanhamento sem encerrar."
+ },
+ {
+  "onde": "Agente de IA → Follow-ups",
+  "titulo": "Tempo adaptativo",
+  "texto": "A IA escolhe o intervalo e a tela mostra valor e limite."
+ },
+ {
+  "onde": "Agente de IA → Follow-ups",
+  "titulo": "Dossiê do follow-up",
+  "texto": "Mostra o tentado com o que o motor fez, em português sem código. Onde: Agente de IA → Follow-ups → dossiê."
+ },
+ {
+  "onde": "Agente de IA → Roteadores",
+  "titulo": "Jev escolhe agente sozinho",
+  "texto": "Dá para deixar o Jev escolher o agente, com a IA de sempre só de reserva."
+ },
+ {
+  "onde": "Agente de IA → Roteadores",
+  "titulo": "Roteador leva ao funil",
+  "texto": "Cada intenção pode levar o negócio ao funil e etapa do time certo."
+ },
+ {
+  "onde": "Agente de IA → Roteadores",
+  "titulo": "Roteador por número",
+  "texto": "Um WhatsApp atende vários assuntos com modelo e provedor à escolha."
+ },
+ {
+  "onde": "Agente de IA → Skills",
+  "titulo": "Aviso de versão nova com diff",
+  "texto": "A cópia avisa quando o catálogo publica versão nova, mostra o que mudou e deixa adotar."
+ },
+ {
+  "onde": "Agente de IA → Skills",
+  "titulo": "Editar skill na tela",
+  "texto": "Skill ganha Editar com histórico e Restaurar; pacote com arquivos segue por zip."
+ },
+ {
+  "onde": "Agente de IA → Uso e orçamento",
+  "titulo": "Ligações do agente de voz em Uso de IA",
+  "texto": "Cada ligação grava tokens e duração; o custo em dinheiro ainda não é calculado e não entra no limite de gasto. Onde: Agente de IA → Uso e orçamento."
+ },
+ {
+  "onde": "Agente de IA → Uso e orçamento",
+  "titulo": "Gasto com foto e áudio no Uso",
+  "texto": "Descrever foto, ler vídeo e transcrever áudio passam a somar no gasto do mês."
+ },
+ {
+  "onde": "Agente de IA → Uso e orçamento",
+  "titulo": "Uso conta o período inteiro",
+  "texto": "A tela passa a somar todas as chamadas e separa chamadas de turnos, com cartões novos."
+ },
+ {
+  "onde": "Agente de IA → Uso e orçamento",
+  "titulo": "Teto que vale em etapas",
+  "texto": "Limite nasce desligado e só arma em Só acompanhar, Avisar e Parar."
+ },
+ {
+  "onde": "Agente de IA → Uso e orçamento",
+  "titulo": "Teto de gasto mensal",
+  "texto": "Organização limita quanto a IA pode gastar antes de calar."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Agendar pausa",
+  "texto": "A janela de manutenção pausa e retoma sozinha: escolha início, fim e uma conexão ou todas; a mensagem que chega durante a janela é guardada e volta à fila na retomada. Janelas podem ser listadas e canceladas; ainda não dá para editar uma. Onde: Canais → Conexões → Agendar pausa."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Modelos com parâmetros nomeados voltam a enviar",
+  "texto": "Templates oficiais do WhatsApp com parâmetros nomeados (parameter_format NAMED) voltam a ser enviados pelo Inbox e pela API sem o erro meta_100, sem reconfigurar nada. Onde: Canais → Conexões → Modelos."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Pausar e retomar todas",
+  "texto": "A Central de Conexões ganha pausa em lote de todos os números com contagem."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Desvincular perfil social",
+  "texto": "Dá para excluir canais órfãos e desvincular o perfil para trocar de conta. Onde: Canais → Conexões → Redes sociais."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Botão pausar canal",
+  "texto": "Cada número ganha Pausar e Retomar; pausado não entra na inbox nem envia nada."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Rede social sai do atendimento",
+  "texto": "Cada conta ganha Remover do atendimento e Desconectar, com confirmação. Onde: Canais → Conexões → Redes sociais."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Agenda do celular vira contato",
+  "texto": "Contato criado no app WhatsApp em coexistência nasce no CRM com o nome. Onde: Canais → Conexões → API oficial."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Tempo de pensar por número",
+  "texto": "Cada número ganha quatro campos de tempo de pensar do agente antes de responder. Onde: Canais → Conexões → Proteção de envio."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Janelas de resposta e disparo",
+  "texto": "Cada número ganha janela de resposta separada da janela de disparo em massa. Onde: Canais → Conexões → Proteção de envio."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Grupos de clientes no chat",
+  "texto": "Grupos do número entram no chat com etiqueta, fila própria e sem resposta da IA. Onde: Canais → Conexões → Grupos."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Modelos Graph editáveis",
+  "texto": "Modelos do canal Graph ganham Editar e Apagar por variante de idioma. Onde: Canais → Conexões → Modelos."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Modelos editáveis com prévia",
+  "texto": "Modelos do intermediado ganham Editar, Apagar e prévia como no WhatsApp. Onde: Canais → Conexões → Modelos."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Respostas do app no CRM",
+  "texto": "Mensagens do WhatsApp Business em coexistência entram como resposta humana. Onde: Canais → Conexões → API oficial."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Link do modelo sem enviar",
+  "texto": "Modelo com mídia ganha campo de link salvo direto, sem precisar disparar. Onde: Canais → Conexões → Templates da Meta."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Modelos do Datafy na tela",
+  "texto": "Aba do Datafy ganha Modelos para sincronizar e criar aprovados. Onde: Canais → Conexões → Modelos."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Canal oficial via Datafy",
+  "texto": "Conecte número oficial com token; liga com DATAFY_ENABLED no .env."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Dados para integrar",
+  "texto": "Painel Para integrar mostra endpoint, IDs e onde obter o token. Onde: Canais → Conexões → Para integrar."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Etiqueta de canal oficial",
+  "texto": "Número oficial aparece com etiqueta API oficial ao lado do nome."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Redes sociais nativas",
+  "texto": "Conexões ganha Redes sociais com Instagram e Facebook no Inbox e IA pausada. Onde: Canais → Conexões → Redes sociais."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Webhook oficial sozinho",
+  "texto": "Conectar inscreve o webhook na Meta com estado, motivo e tentar de novo. Onde: Canais → Conexões → oficial."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Parear por código",
+  "texto": "Escolha QR ou código digitado no celular; gerar não derruba sessão ativa. Onde: Canais → Conexões → parear."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Voz no WhatsApp com aviso",
+  "texto": "Pareia segundo aparelho com aceite de risco; desligar desconecta de verdade. (botão Chamar no cabeçalho desde 1.48.0). Onde: Canais → Conexões → voz."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Modo de teste do canal",
+  "texto": "Canais nascem em teste com lista de confiança; abrir exige confirmação. (aviso após 3 dias sem autorizado na 1.39.0). Onde: Canais → Conexões → teste."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "IA só em origem autorizada",
+  "texto": "Por canal, a IA cala por padrão e só assume conversa de origem elegível. Onde: Canais → Conexões → IA autorizada."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Oficial avisa antes",
+  "texto": "Tela diz das configs do servidor antes de buscar credencial na Meta. Onde: Canais → Conexões → oficial."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Domingo com IA",
+  "texto": "Domingo libera por padrão; desliga por número em Proteção de envio. Onde: Canais → Conexões → Proteção."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Desde quando o número",
+  "texto": "Declara a idade do número e pula o aquecimento de antigo. Onde: Canais → Conexões → Proteção."
+ },
+ {
+  "onde": "Canais → Conexões",
+  "titulo": "Proteção anti-banimento",
+  "texto": "Ritmo, teto, janela, aquecimento e variação guardam o número. Onde: Canais → Conexões → Proteção de envio."
+ },
+ {
+  "onde": "Canais → Nuvemshop",
+  "titulo": "Loja Nuvemshop ligada",
+  "texto": "Pedidos e clientes da loja entram no CRM sem digitação. (fora do menu desde 1.15.0, só pela busca)."
+ },
+ {
+  "onde": "Canais → Webhooks",
+  "titulo": "Automação de tempo com funil e etapa",
+  "texto": "\"Quando ficar N dias sem mensagem\" e \"Quando um lead ficar N dias na mesma etapa\" ganham seletores de funil e etapa, e salvar pela tela não apaga mais o recorte. Onde: Canais → Webhooks → regras."
+ },
+ {
+  "onde": "Canais → Webhooks",
+  "titulo": "Formulário próprio por fonte",
+  "texto": "Cada fonte de entrada gera um formulário com perguntas extras (listas, caixas, números, valores em reais), pode ser renomeada, e as respostas ficam no lead. Onde: Canais → Webhooks → Fontes."
+ },
+ {
+  "onde": "Canais → Webhooks",
+  "titulo": "Automação limitada a uma fonte",
+  "texto": "As automações de novos contatos podem valer só para uma fonte de entrada. Onde: Canais → Webhooks → regras."
+ },
+ {
+  "onde": "Canais → Webhooks",
+  "titulo": "Formulário autoriza IA",
+  "texto": "Fonte de formulário pode autorizar novos contatos para a IA com consentimento explícito. Onde: Canais → Webhooks → Fontes."
+ },
+ {
+  "onde": "Canais → Webhooks",
+  "titulo": "Webhook de ganho e perda",
+  "texto": "Saída ganha gatilhos de ganho, perda, reabertura e troca de responsável."
+ },
+ {
+  "onde": "Canais → Webhooks",
+  "titulo": "HMAC da fonte pela tela",
+  "texto": "Em Fontes, seção Assinatura HMAC: segredo aparece uma vez e passa a exigir assinatura. Onde: Canais → Webhooks → Fontes."
+ },
+ {
+  "onde": "Canais → Webhooks",
+  "titulo": "Cadastrar campo da captação",
+  "texto": "Em Leads recebidos, botão cadastra como campo do lead o que o formulário mandou. Onde: Canais → Webhooks → Leads recebidos."
+ },
+ {
+  "onde": "Canais → Webhooks",
+  "titulo": "Campos do formulário nas automações",
+  "texto": "Mensagens aceitam atalho de campo e campos do funil viram botões no WhatsApp. Onde: Canais → Webhooks → ação de WhatsApp."
+ },
+ {
+  "onde": "Canais → Webhooks",
+  "titulo": "Webhook com entrega assinada",
+  "texto": "A saída leva id de entrega, tentativa, carimbo e assinatura com guia de verificação. Onde: Canais → Webhooks → ação de webhook."
+ },
+ {
+  "onde": "Canais → Webhooks",
+  "titulo": "Webhook de compromisso completo",
+  "texto": "Gatilhos de agenda levam horário, tipo, local e negócios; comparecer e falta viram gatilho."
+ },
+ {
+  "onde": "Canais → Webhooks",
+  "titulo": "Aviso em data do funil",
+  "texto": "Automação dispara N dias antes ou depois de data do negócio, uma vez só. Onde: Canais → Webhooks → Nova automação."
+ },
+ {
+  "onde": "Canais → Webhooks",
+  "titulo": "Aniversário dispara regra",
+  "texto": "Gatilho manda WhatsApp às 9h no fuso, uma vez por pessoa. Onde: Canais → Webhooks → aniversário."
+ },
+ {
+  "onde": "Canais → Webhooks",
+  "titulo": "Gatilhos da agenda",
+  "texto": "Quatro gatilhos de horário com filtro de tipo e tags do contato. Onde: Canais → Webhooks → gatilhos."
+ },
+ {
+  "onde": "Canais → Webhooks",
+  "titulo": "Respondi vira lead",
+  "texto": "Formulário cria lead com respostas na ficha e telefone vira brasileiro. Onde: Canais → Webhooks → fontes."
+ },
+ {
+  "onde": "Canais → Webhooks",
+  "titulo": "Leads recebidos na tela",
+  "texto": "Aba lista quem chegou, quem não entrou e por quê, com atalho ao lead. Onde: Canais → Webhooks → Leads recebidos."
+ },
+ {
+  "onde": "Canais → Webhooks",
+  "titulo": "Mensagem escrita pela IA",
+  "texto": "Automação manda texto do agente publicado com instrução sobre os dados. Onde: Canais → Webhooks → ação de IA."
+ },
+ {
+  "onde": "Canais → Webhooks",
+  "titulo": "Entrada por formulário",
+  "texto": "Endereço público recebe lead de página e ferramenta externa. Onde: Canais → Webhooks → Fontes."
+ },
+ {
+  "onde": "Canais → Webhooks",
+  "titulo": "Regra que espera revisão",
+  "texto": "Automação nasce pausada e só age depois de alguém aprovar. Onde: Canais → Webhooks → regras."
+ },
+ {
+  "onde": "Canais → Webhooks",
+  "titulo": "Saída sem vazar rede",
+  "texto": "Webhook resolve o endereço de verdade antes de qualquer envio. Onde: Canais → Webhooks → saída."
+ },
+ {
+  "onde": "Análise → Atividades",
+  "titulo": "Aba Por etiqueta",
+  "texto": "Relatórios ganham aba com conversas, espera média e fatia por etiqueta no período. (API desde a 1.63.0). Onde: Análise → Atividades → Por etiqueta."
+ },
+ {
+  "onde": "Análise → Atividades",
+  "titulo": "Relatório de atividades",
+  "texto": "Atividades separa equipe, IA e automático em barras, rankings e lista."
+ },
+ {
+  "onde": "Análise → Desempenho",
+  "titulo": "Quadro Por canal",
+  "texto": "Métricas ganham linha por número com conversas, primeira resposta humana e sem resposta."
+ },
+ {
+  "onde": "Análise → Desempenho",
+  "titulo": "Número da automação",
+  "texto": "Atrito separa mensagens do agente das enviadas por automação com nome próprio. Onde: Análise → Desempenho → atrito."
+ },
+ {
+  "onde": "Análise → Desempenho",
+  "titulo": "Índice de Atrito",
+  "texto": "Desempenho mede o propósito do sistema com régua própria. Onde: Análise → Desempenho → atrito."
+ },
+ {
+  "onde": "Análise → Desempenho",
+  "titulo": "Perdas silenciosas contam",
+  "texto": "Abandono, repergunta e espera calada passam a ser medidos. Onde: Análise → Desempenho → atrito."
+ },
+ {
+  "onde": "Análise → Desempenho",
+  "titulo": "Números por atendente",
+  "texto": "Desempenho separa o feito de cada pessoa sem misturar."
+ },
+ {
+  "onde": "Análise → Faturamento",
+  "titulo": "Lançar fora da comanda",
+  "texto": "Dá para lançar entrada ou saída, pagar depois; pago só se desfaz ao contrário. Onde: Análise → Faturamento → lançar."
+ },
+ {
+  "onde": "Análise → Faturamento",
+  "titulo": "Relatório de faturamento",
+  "texto": "Faturamento responde entradas, saldo, ticket e comissão por pessoa e período."
+ },
+ {
+  "onde": "Análise → Faturamento",
+  "titulo": "Faturamento por serviço",
+  "texto": "Listas mostram os dez serviços e clientes que sustentam a casa. Onde: Análise → Faturamento → listas."
+ },
+ {
+  "onde": "Análise → Honorários",
+  "titulo": "Módulo de Honorários",
+  "texto": "Tela registra contrato e parcelas; a IA responde sobre cobrança e pagamento."
+ },
+ {
+  "onde": "Análise → Hub \"Ver tudo em Análise\"",
+  "titulo": "Hub Ver tudo em Análise",
+  "texto": "Visão geral lista as cinco com frase; menu fica com três semanais."
+ },
+ {
+  "onde": "Análise → Meta Ads",
+  "titulo": "Meta Ads no CRM",
+  "texto": "Tela lê campanhas com custo e alcance ao clicar Atualizar, sem guardar nada. (coluna Connect rate na 1.34.0)."
+ },
+ {
+  "onde": "Organização → Automações",
+  "titulo": "Freio do IA decide",
+  "texto": "Um interruptor desliga de uma vez todo passo a IA decide das automações."
+ },
+ {
+  "onde": "Organização → Conversões",
+  "titulo": "Etapa com evento que o canal não repassa vira pendência",
+  "texto": "A pendência diz o que fazer (escolher um evento que o canal repassa, ou conectar a Meta direto), em vez de pedir uma conexão que a instalação não tem. Onde: Organização → Conversões → Histórico."
+ },
+ {
+  "onde": "Organização → Conversões",
+  "titulo": "Venda de anúncio no pixel",
+  "texto": "Venda de quem veio de anúncio Meta é reportada ao pixel com valor da conversa."
+ },
+ {
+  "onde": "Organização → Conversões",
+  "titulo": "Etapa avisa a Meta",
+  "texto": "Cada etapa do funil pode avisar a Meta, configurado em Conversões."
+ },
+ {
+  "onde": "Organização → Conversões",
+  "titulo": "Venda pelo canal intermediado",
+  "texto": "Com chave ligada, a venda sai para a Meta pelo canal da conversa."
+ },
+ {
+  "onde": "Organização → Conversões",
+  "titulo": "Histórico das conversões",
+  "texto": "Conversões ganha histórico de envios e diagnóstico de falhas e pendências. Onde: Organização → Conversões → Histórico."
+ },
+ {
+  "onde": "Organização → Conversões",
+  "titulo": "Conversão do Google por etapa",
+  "texto": "Cada etapa pode enviar sua ação ao Google Ads, com botão de criar na conta."
+ },
+ {
+  "onde": "Organização → Conversões",
+  "titulo": "Links rastreáveis do site",
+  "texto": "Links de WhatsApp por campanha com script do site e contagem de cliques. Onde: Organização → Conversões → Links."
+ },
+ {
+  "onde": "Organização → Conversões",
+  "titulo": "Captura Google e qualificados",
+  "texto": "Conversões configura WhatsApp dos cliques e etapa de qualificação sem valor."
+ },
+ {
+  "onde": "Organização → Conversões",
+  "titulo": "Reprocessar conversões",
+  "texto": "Dá para verificar e tentar de novo cada venda pendente, com Data Manager."
+ },
+ {
+  "onde": "Organização → Conversões",
+  "titulo": "Rastreio de origem no site",
+  "texto": "Script do site preserva identificadores e liga o clique ao contato. Onde: Organização → Conversões → Links."
+ },
+ {
+  "onde": "Organização → Conversões",
+  "titulo": "Link com níveis do anúncio",
+  "texto": "Código de origem aceita conjunto, anúncio e posição além da campanha. (tela Endereço de captura na 1.42.0). Onde: Organização → Conversões → Endereço de captura."
+ },
+ {
+  "onde": "Organização → Conversões",
+  "titulo": "Envio ao Google Ads",
+  "texto": "Botão conecta a conta e ganho reporta o valor como já fazia para a Meta. Onde: Organização → Conversões → Google."
+ },
+ {
+  "onde": "Organização → Conversões",
+  "titulo": "Venda volta ao anúncio",
+  "texto": "Ganho reporta valor à plataforma com token, pausa e lista de falhas."
+ },
+ {
+  "onde": "Organização → Dados externos",
+  "titulo": "Coluna identifica cliente",
+  "texto": "Na conexão de banco externo, você escolhe a coluna que identifica o cliente na conversa."
+ },
+ {
+  "onde": "Organização → Dados externos",
+  "titulo": "Banco externo na tela",
+  "texto": "Cadastre e explore banco PostgreSQL de outro sistema, só leitura e cifrado."
+ },
+ {
+  "onde": "Organização → Distribuição de atendimento",
+  "titulo": "Nome de quem fala no balão",
+  "texto": "Dá para ligar o nome do atendente ou IA em negrito acima da mensagem enviada."
+ },
+ {
+  "onde": "Organização → Distribuição de atendimento",
+  "titulo": "Espera após resposta no celular",
+  "texto": "Cada empresa escolhe de 5 minutos a 24 horas quanto a IA espera após resposta manual."
+ },
+ {
+  "onde": "Organização → Distribuição de atendimento",
+  "titulo": "Distribuição por menor carga",
+  "texto": "O atendimento ganha o modo que distribui para quem tem menos carga."
+ },
+ {
+  "onde": "Organização → Distribuição de atendimento",
+  "titulo": "Conversa fica com quem atendeu",
+  "texto": "Opção faz quem responde virar responsável e calar a IA até devolverem."
+ },
+ {
+  "onde": "Organização → Distribuição de atendimento",
+  "titulo": "Volta sozinha ao agente",
+  "texto": "Prazo devolve conversa parada ao agente pelo caminho do botão Devolver. Onde: Organização → Distribuição de atendimento → devolver sozinho."
+ },
+ {
+  "onde": "Organização → Distribuição de atendimento",
+  "titulo": "Responsável por número",
+  "texto": "Atendimento escolhe responsáveis por número com fila e aviso ao vazio. Onde: Organização → Distribuição de atendimento → por número."
+ },
+ {
+  "onde": "Organização → Distribuição de atendimento",
+  "titulo": "Fila com rodízio",
+  "texto": "Distribuição vira porta na tela em vez de acerto por fora. Onde: Organização → Distribuição de atendimento → rodízio."
+ },
+ {
+  "onde": "Organização → Distribuição de atendimento",
+  "titulo": "Dono e fila com registro",
+  "texto": "Atribuir e transferir ficam gravados com quem fez e quando."
+ },
+ {
+  "onde": "Organização → Distribuição de atendimento",
+  "titulo": "Visão por papel",
+  "texto": "Cada papel enxerga só as conversas que lhe cabem, sem vazar. Onde: Organização → Distribuição de atendimento → visibilidade."
+ },
+ {
+  "onde": "Organização → Equipe",
+  "titulo": "Papéis no idioma da interface",
+  "texto": "A tela mostra Somente leitura, Atendente, Gerente e Administrador no lugar do código interno. Onde: Organização → Equipe."
+ },
+ {
+  "onde": "Organização → Equipe",
+  "titulo": "Copiar horários úteis",
+  "texto": "O editor copia as faixas de um dia para segunda a sexta e mostra o resumo salvo. Onde: Organização → Equipe → Atendimento."
+ },
+ {
+  "onde": "Organização → Equipe",
+  "titulo": "Presença do atendente",
+  "texto": "Aba aberta emite sinal a cada minuto; Equipe mostra selo e carimbo. Onde: Organização → Equipe → presença."
+ },
+ {
+  "onde": "Organização → Equipe",
+  "titulo": "Convites com estado",
+  "texto": "Membros mostra convites com status e ações de reenviar e revogar. Onde: Organização → Equipe → Convites."
+ },
+ {
+  "onde": "Organização → Equipe",
+  "titulo": "Áreas por pessoa",
+  "texto": "Admin escolhe interface por membro e atualiza sem fechar a tela. Onde: Organização → Equipe → interface."
+ },
+ {
+  "onde": "Organização → Equipe",
+  "titulo": "Quatro papéis na equipe",
+  "texto": "Leitor, atendente, gerente e admin com poderes cobrados no servidor. Onde: Organização → Equipe → papel."
+ },
+ {
+  "onde": "Organização → Equipe",
+  "titulo": "Entrada e convite de membro",
+  "texto": "Primeiro acesso monta a empresa; convite traz gente sem conta solta. Onde: Organização → Equipe → convites."
+ },
+ {
+  "onde": "Organização → Extensões",
+  "titulo": "Guia de IA do dia a dia",
+  "texto": "Um guia de IA orienta o uso diário do CRM pela interface."
+ },
+ {
+  "onde": "Organização → Extensões",
+  "titulo": "Extensão abre mais telas",
+  "texto": "Pacote pode pedir Tarefas, Conversas, Funil, Contatos, Agenda e Radar. Onde: Organização → Extensões → portas."
+ },
+ {
+  "onde": "Organização → Extensões",
+  "titulo": "Guias instaláveis",
+  "texto": "Instalação admite catálogo e cada empresa ativa guias sem rebuild."
+ },
+ {
+  "onde": "Organização → Financeiro",
+  "titulo": "Editar sem recadastrar",
+  "texto": "Contas, formas de pagamento, plano de contas, regras de comissão e lançamentos recorrentes ganham Editar, sem desativar e recadastrar. Editar regra de comissão deixa de dar erro; editar conta deixa de zerar o saldo inicial e de voltar a moeda para BRL. Lançamentos e comissões já gerados não mudam. Onde: Organização → Financeiro → Editar."
+ },
+ {
+  "onde": "Organização → Financeiro",
+  "titulo": "Financeiro com contas",
+  "texto": "Tela guarda contas, formas de pagamento e plano de contas sem movimentar nada."
+ },
+ {
+  "onde": "Organização → Financeiro",
+  "titulo": "Contas todo mês",
+  "texto": "Seção guarda molde de conta mensal que abre pendente no dia certo. Onde: Organização → Financeiro → Todo mês."
+ },
+ {
+  "onde": "Organização → Financeiro",
+  "titulo": "Regras de comissão",
+  "texto": "Lista define percentual por pessoa, serviço ou ambos, valendo a específica. Onde: Organização → Financeiro → Comissão."
+ },
+ {
+  "onde": "Organização → LGPD",
+  "titulo": "Arquivo de dados para o titular (Brasil)",
+  "texto": "Quem pede acesso aos próprios dados recebe também o arquivo com todas as mensagens e sem as anotações da equipe (LGPD, art. 18, II). Na 1.79.0 o arquivo passa a ser montado em partes e usa cerca de um terço da memória de antes; o conteúdo é o mesmo, e se a leitura falhar no meio o arquivo avisa que pode estar incompleto. Onde: Organização → LGPD."
+ },
+ {
+  "onde": "Organização → LGPD",
+  "titulo": "Relatório cita o país",
+  "texto": "Acesso cita a lei do país; sem revisão não cita nenhuma e conta feriado local. (alíneas do art. 15 para Portugal na 1.74.0). Onde: Organização → LGPD → relatório."
+ },
+ {
+  "onde": "Organização → LGPD",
+  "titulo": "Esquecer e exportar",
+  "texto": "Pedido apaga em cascata por worker; anonimizar vale mais que excluir."
+ },
+ {
+  "onde": "Organização → Marca",
+  "titulo": "Cor da marca no tema escuro",
+  "texto": "Campo opcional ao lado da cor principal, como o logo já tinha. Vazio, nada muda; preenchido, só o tema escuro usa essa cor (e-mails e tema claro seguem na principal). Na 1.79.0 o número do contraste no modo escuro passa a medir essa cor — é o do botão que aparece na tela. Onde: Organização → Marca e Administração → Marca → \"Cor da marca no tema escuro\"."
+ },
+ {
+  "onde": "Organização → Marca",
+  "titulo": "Dica em português de Portugal",
+  "texto": "Em Portugal a dica da tela Marca manda conferir a \"Denominação social\" e fala de RGPD; no Brasil o texto não muda."
+ },
+ {
+  "onde": "Organização → Marca",
+  "titulo": "Logo grande é ajustado",
+  "texto": "Logo acima de 512 KB é recortado e reduzido no navegador antes de enviar."
+ },
+ {
+  "onde": "Organização → Notificações",
+  "titulo": "Avisos chegam no celular",
+  "texto": "Três avisos passam ao push com CRM fechado; precisa do par VAPID no .env. Onde: Organização → Notificações → push."
+ },
+ {
+  "onde": "Organização → Notificações",
+  "titulo": "Som próprio por aviso",
+  "texto": "Dá para trocar o som de etapa que avisa e de pedido de pessoa, MP3 ou WAV. Onde: Organização → Notificações → sons."
+ },
+ {
+  "onde": "Organização → Notificações",
+  "titulo": "Aviso com aba fechada",
+  "texto": "Navegador avisa na bandeja com VAPID no .env; sem chave segue igual. Onde: Organização → Notificações → push."
+ },
+ {
+  "onde": "Organização → Organização",
+  "titulo": "Alíneas do art. 15.º pela tela",
+  "texto": "Para organização fora do Brasil, o cartão em Configurações › Empresa preenche as alíneas a), c) e d) que o relatório de acesso imprime. Onde: Organização → Organização."
+ },
+ {
+  "onde": "Organização → Organização",
+  "titulo": "Portugal como país",
+  "texto": "O seletor de país oferece Portugal, com NIF, telefone +351 e prazos do RGPD."
+ },
+ {
+  "onde": "Organização → Organização",
+  "titulo": "Retenção de mídia cumprida",
+  "texto": "Arquivos vencidos e órfãos saem do armazenamento todo dia; padrão 365 dias. (interruptor na 1.74.0; anexos de nota desde 1.76.0). Onde: Organização → Organização → retenção de mídia."
+ },
+ {
+  "onde": "Organização → Organização",
+  "titulo": "Menu por empresa",
+  "texto": "A empresa escolhe o recorte do menu; a pessoa só escolhe menos que isso. Onde: Organização → Organização → Menu lateral."
+ },
+ {
+  "onde": "Organização → Organização",
+  "titulo": "Lisboa nos fusos",
+  "texto": "Lisboa entra nas listas de fuso; padrão continua São Paulo sem mudar ninguém. Onde: Organização → Organização → fuso."
+ },
+ {
+  "onde": "Organização → Organização",
+  "titulo": "Zona de perigo",
+  "texto": "Apaga dados da empresa digitando o nome, com auditoria e sem refazer config. Onde: Organização → Organização → perigo."
+ },
+ {
+  "onde": "Organização → Organização",
+  "titulo": "Moeda da empresa",
+  "texto": "Organização ganha campo Moeda que vale para produto novo e importado. (kwanza e Luanda na 1.35.0; euro na 1.42.0). Onde: Organização → Organização → moeda."
+ },
+ {
+  "onde": "Organização → Perfil",
+  "titulo": "Sistema em espanhol",
+  "texto": "PT/ES no topo, na instalação e no perfil; datas acompanham o idioma. Na 1.79.0 a tela de erro fatal passa a aparecer em espanhol (tratando por \"tú\") para quem usa o navegador em espanhol; em português nada muda. Onde: Organização → Perfil → idioma."
+ },
+ {
+  "onde": "Organização → Recursos opcionais",
+  "titulo": "Tela de recursos opcionais",
+  "texto": "Um lugar lista tudo que liga e desliga, o estado e o botão Ajustar de cada um. Na 1.79.0 cada linha passa a mostrar o caminho completo de onde o recurso aparece (e diz quando não cria menu); empresa com o menu enxuto passa a ver a entrada do recurso ligado."
+ },
+ {
+  "onde": "Organização → Segurança",
+  "titulo": "Segundo fator por papel",
+  "texto": "Dá para exigir segundo fator por nível de papel, com carência de 0 a 30 dias."
+ },
+ {
+  "onde": "Organização → Segurança",
+  "titulo": "Segundo fator opcional",
+  "texto": "Admin decide em Segurança; padrão não exige de ninguém novo."
+ },
+ {
+  "onde": "Organização → Segurança",
+  "titulo": "Login com segundo fator",
+  "texto": "Entrar com senha e código do aplicativo para quem administra."
+ },
+ {
+  "onde": "Organização → Tags",
+  "titulo": "Tela de etiquetas",
+  "texto": "Tags ganham lista com alcance, renomear, juntar e excluir em transação. (cores na 1.39.0)."
+ },
+ {
+  "onde": "Organização → Tipos de agendamento",
+  "titulo": "Agenda da equipe opcional",
+  "texto": "Dá para limitar atendente à agenda dos compromissos dele; padrão mantém tudo."
+ },
+ {
+  "onde": "Organização → Tipos de agendamento",
+  "titulo": "Texto próprio no lembrete",
+  "texto": "Cada tipo ganha mensagem com nome, título, dia, hora e endereço.  Onde: Organização → Tipos de agendamento → lembrete."
+ },
+ {
+  "onde": "Organização → Tipos de agendamento",
+  "titulo": "Clientes pela agenda",
+  "texto": "Regra etiqueta como cliente quem tem horário e marca data e funil. Onde: Organização → Tipos de agendamento → clientes."
+ },
+ {
+  "onde": "Organização → Tipos de agendamento",
+  "titulo": "Lembrete mais de uma vez",
+  "texto": "Tipo ganha E de novo com até três avisos adicionais. Onde: Organização → Tipos de agendamento → lembrete."
+ },
+ {
+  "onde": "Organização → Tipos de agendamento",
+  "titulo": "Fechar dia na agenda",
+  "texto": "Dá para fechar o dia em Configurações sem falso compromisso. Onde: Organização → Tipos de agendamento → fechar dia."
+ },
+ {
+  "onde": "Organização → Tipos de agendamento",
+  "titulo": "Lembrete do compromisso",
+  "texto": "Tipo ganha aviso com minutos e lista mostra quem está ligado. Na 1.79.0 o lembrete não é mais dado como enviado quando o canal não pode entregá-lo: fora da janela de 24h ele tenta outro canal e, se nenhum pode, tenta de novo na próxima rodada. Onde: Organização → Tipos de agendamento → aviso."
+ },
+ {
+  "onde": "Outros",
+  "titulo": "Tela de atualização aponta log",
+  "texto": "Abaixo do resumo de disputa, a tela aponta o arquivo .update.log no servidor."
+ },
+ {
+  "onde": "Outros",
+  "titulo": "Botão Atualizar no topo",
+  "texto": "O Atualizar agora sobe para antes da lista O que muda na tela."
+ },
+ {
+  "onde": "Outros",
+  "titulo": "Disputa contada na tela",
+  "texto": "Atualização conta passadas de banco e aponta o .update.log quando há disputa."
+ },
+ {
+  "onde": "Outros",
+  "titulo": "Atualizar pela tela",
+  "texto": "Dono vê versão no rodapé e atualiza com backup e tempo avisado."
+ },
+ {
+  "onde": "Tela de entrada (fora do menu)",
+  "titulo": "Mostrar senha e força",
+  "texto": "Login e cadastro deixam mostrar a senha; o cadastro mostra a força sem mudar regras."
+ },
+ {
+  "onde": "Tela de entrada (fora do menu)",
+  "titulo": "Logo até 80 px na entrada",
+  "texto": "O logo da marca nas telas de acesso respeita o arquivo até 80 px de altura."
+ },
+ {
+  "onde": "Tela de entrada (fora do menu)",
+  "titulo": "Entrar com Google",
+  "texto": "Botão entra ou cria conta, respeita convite, bloqueio e segundo fator."
+ },
+ {
+  "onde": "Tela de entrada (fora do menu)",
+  "titulo": "Acesso entende o navegador",
+  "texto": "Login e cadastro sem conta usam o idioma do navegador antes do padrão."
+ },
+ {
+  "onde": "Tela de entrada (fora do menu)",
+  "titulo": "Marca com símbolo",
+  "texto": "Sem marca própria, menu e login mostram logotipo em vez de texto."
+ },
+ {
+  "onde": "Tela de entrada (fora do menu)",
+  "titulo": "Conta sem empresa termina",
+  "texto": "Quem confirmou e-mail sem empresa cai em tela que conclui o cadastro."
+ }
+]
