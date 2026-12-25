@@ -73,7 +73,13 @@ export function PedidoDoAssistente({
       ) : null}
 
       {esperando && d.alcance ? <p>{d.alcance}</p> : null}
-      {esperando && d.aviso ? <p className="rounded-lg bg-warning-bg p-3 text-sm text-warning-fg">{d.aviso}</p> : null}
+      {esperando && d.avisos.length > 0 ? (
+        <ul className="space-y-2 rounded-lg bg-warning-bg p-3 text-sm text-warning-fg" aria-label={t("Antes de confirmar")}>
+          {d.avisos.map((a) => (
+            <li key={a}>{a}</li>
+          ))}
+        </ul>
+      ) : null}
 
       {esperando && sugestao ? (
         <div className="space-y-2 rounded-lg border border-dashed p-3">

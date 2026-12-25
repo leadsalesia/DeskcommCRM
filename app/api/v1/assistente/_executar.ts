@@ -24,16 +24,17 @@ import { PATCH as mudarCard } from "@/app/api/v1/leads/[id]/route";
 import { DELETE as apagarTarefa } from "@/app/api/v1/tasks/[id]/route";
 import { POST as criarTarefa } from "@/app/api/v1/tasks/route";
 import type { AcaoPronta, CamposDoCard } from "@/lib/assistente/acoes";
+import { COLUNAS_DA_REGRA, retratoDaRegra } from "@/lib/assistente/contexto";
 import { audit } from "@/lib/audit";
 import { avisarDonosDaInstalacao } from "@/lib/cobranca/emails";
 import { midpoint } from "@/lib/kanban/fractional-indexing";
 
 export type Desfazer =
-  | { tipo: "ligar_automacao"; regra_id: string; ligar: boolean }
+  | { tipo: "ligar_automacao"; regra_id: string; ligar: boolean; retrato: string }
   | { tipo: "mover_card"; lead_id: string; de: string; para: string }
   | { tipo: "mudar_card"; lead_id: string; esperado: CamposDoCard; voltar: CamposDoCard }
-  | { tipo: "apagar_tarefa"; id: string }
-  | { tipo: "cancelar_postagem"; id: string }
+  | { tipo: "apagar_tarefa"; id: string; esperado: Record<string, unknown> }
+  | { tipo: "cancelar_postagem"; id: string; enquete?: string }
   | { tipo: "reabrir_agenda"; id: string };
 
 export type Resultado = { ok: true; desfazer: Desfazer | null } | { ok: false; erro: string };
@@ -123,6 +124,27 @@ async function mudar(admin: SupabaseClient, q: Quem, leadId: string, esperado: C
 const ligarRegra = (q: Quem, id: string, ligar: boolean) =>
   chamar(mudarRegra(pedido("PATCH", `automation-rules/${id}`, { is_active: ligar }), com({ id })), q.t);
 
+/** Liga ou desliga só se a regra ainda FAZ o que a prévia mostrou e ainda está no estado contrário. */
+async function ligarSeForAMesma(admin: SupabaseClient, q: Quem, id: string, ligar: boolean, retrato: string) {
+  const { data } = await admin.from("automation_rules").select(COLUNAS_DA_REGRA).eq("organization_id", q.orgId).eq("id", id).maybeSingle();
+  const regra = data as unknown as (Record<string, unknown> & { is_active: boolean }) | null;
+  if (!regra) return { ok: false as const, erro: q.t("Essa automação não existe mais.") };
+  if (retratoDaRegra(regra) !== retrato) return { ok: false as const, erro: q.t("A automação foi mudada depois da prévia. Nada foi feito. Peça de novo.") };
+  if (regra.is_active === ligar) return { ok: false as const, erro: ligar ? q.t("Ela já está ligada.") : q.t("Ela já está desligada.") };
+  return ligarRegra(q, id, ligar);
+}
+
+const CAMPOS_DA_TAREFA = ["title", "description", "due_date", "assigned_to", "status"] as const;
+async function lerTarefa(admin: SupabaseClient, orgId: string, id: string): Promise<Record<string, unknown> | null> {
+  const { data } = await admin.from("crm_tasks").select(CAMPOS_DA_TAREFA.join(", ")).eq("organization_id", orgId).eq("id", id).maybeSingle();
+  return data as unknown as Record<string, unknown> | null;
+}
+
+/** A enquete que o assistente criou e não vai mais ser usada. Só a dele: a da campanha nunca é tocada. */
+async function aposentarEnquete(admin: SupabaseClient, orgId: string, codigo: string): Promise<void> {
+  await admin.from("enquetes_do_grupo").update({ ativa: false }).eq("organization_id", orgId).eq("codigo", codigo).eq("so_postagem", true);
+}
+
 export async function executar(admin: SupabaseClient, acao: AcaoPronta, q: Quem): Promise<Resultado> {
   switch (acao.tipo) {
     case "criar_automacao": {
@@ -131,11 +153,11 @@ export async function executar(admin: SupabaseClient, acao: AcaoPronta, q: Quem)
       const id = String(criada.data.id);
       const ligada = await ligarRegra(q, id, true);
       if (!ligada.ok) return { ok: false, erro: `${q.t("Criei a automação, mas ela ficou desligada:")} ${ligada.erro}` };
-      return { ok: true, desfazer: { tipo: "ligar_automacao", regra_id: id, ligar: false } };
+      return { ok: true, desfazer: { tipo: "ligar_automacao", regra_id: id, ligar: false, retrato: retratoDaRegra(ligada.data) } };
     }
     case "ligar_automacao": {
-      const r = await ligarRegra(q, acao.regra_id, acao.ligar);
-      return r.ok ? { ok: true, desfazer: { tipo: "ligar_automacao", regra_id: acao.regra_id, ligar: !acao.ligar } } : r;
+      const r = await ligarSeForAMesma(admin, q, acao.regra_id, acao.ligar, acao.retrato);
+      return r.ok ? { ok: true, desfazer: { tipo: "ligar_automacao", regra_id: acao.regra_id, ligar: !acao.ligar, retrato: acao.retrato } } : r;
     }
     case "mover_card": {
       const r = await mover(admin, q, acao.lead_id, acao.de.id, acao.para.id);
@@ -147,18 +169,21 @@ export async function executar(admin: SupabaseClient, acao: AcaoPronta, q: Quem)
     }
     case "criar_tarefa": {
       const r = await chamar(criarTarefa(pedido("POST", "tasks", acao.corpo)), q.t);
-      return r.ok ? { ok: true, desfazer: { tipo: "apagar_tarefa", id: String((r.data.task as { id: string }).id) } } : r;
+      if (!r.ok) return r;
+      const id = String((r.data.task as { id: string }).id);
+      return { ok: true, desfazer: { tipo: "apagar_tarefa", id, esperado: (await lerTarefa(admin, q.orgId, id)) ?? {} } };
     }
     case "postar_no_grupo": {
       if (acao.enquete_nova) {
         if (!q.ehAdmin) return { ok: false, erro: q.t("Só o administrador do escritório cria enquete nova.") };
-        // Voto nesta enquete não chama ninguém: ela é uma postagem, não uma campanha.
+        // `so_postagem`: voto nesta enquete não chama nem tira ninguém da campanha.
         const { error } = await admin.from("enquetes_do_grupo").insert({
           organization_id: q.orgId,
           codigo: acao.enquete_nova.codigo,
           pergunta: acao.enquete_nova.pergunta,
           opcoes: acao.enquete_nova.opcoes.map((valor) => ({ valor, significado: "", chamar: false })),
           ativa: true,
+          so_postagem: true,
         });
         // 23505: um "Confirmar" anterior já a criou e a postagem é que falhou.
         if (error && error.code !== "23505") return { ok: false, erro: q.t("Não consegui guardar a enquete. Nada foi programado.") };
@@ -175,9 +200,12 @@ export async function executar(admin: SupabaseClient, acao: AcaoPronta, q: Quem)
         }
       }
       const r = await chamar(programarPostagem(pedido("POST", "agenda-dos-grupos/postagens", acao.corpo)), q.t);
-      if (!r.ok) return r;
+      if (!r.ok) {
+        if (acao.enquete_nova) await aposentarEnquete(admin, q.orgId, acao.enquete_nova.codigo);
+        return r;
+      }
       const primeira = (r.data.postagens as Array<{ id: string }> | undefined)?.[0];
-      return { ok: true, desfazer: primeira ? { tipo: "cancelar_postagem", id: primeira.id } : null };
+      return { ok: true, desfazer: primeira ? { tipo: "cancelar_postagem", id: primeira.id, ...(acao.enquete_nova ? { enquete: acao.enquete_nova.codigo } : {}) } : null };
     }
     case "fechar_agenda": {
       const r = await chamar(criarBloqueio(pedido("POST", "agenda/excecoes", { ...acao.corpo, is_unavailable: true })), q.t);
@@ -197,16 +225,20 @@ export async function executar(admin: SupabaseClient, acao: AcaoPronta, q: Quem)
 export async function desfazer(admin: SupabaseClient, d: Desfazer, q: Quem): Promise<{ ok: true } | { ok: false; erro: string }> {
   switch (d.tipo) {
     case "ligar_automacao":
-      return ligarRegra(q, d.regra_id, d.ligar);
+      return ligarSeForAMesma(admin, q, d.regra_id, d.ligar, d.retrato);
     case "mover_card":
       return mover(admin, q, d.lead_id, d.de, d.para);
     case "mudar_card":
       return mudar(admin, q, d.lead_id, d.esperado, d.voltar);
     case "apagar_tarefa":
+      if (!igual(await lerTarefa(admin, q.orgId, d.id), d.esperado)) {
+        return { ok: false, erro: q.t("A tarefa já foi mudada depois de criada. Se quiser mesmo apagar, faça na tela de tarefas.") };
+      }
       return chamar(apagarTarefa(pedido("DELETE", `tasks/${d.id}`), com({ id: d.id })), q.t);
     case "cancelar_postagem": {
       const r = await chamar(cancelarPostagem(pedido("DELETE", `agenda-dos-grupos/postagens/${d.id}?serie=1`), com({ id: d.id })), q.t);
       if (r.ok && Number(r.data.canceladas ?? 0) === 0) return { ok: false, erro: q.t("Já foi enviada. O que saiu não volta.") };
+      if (r.ok && d.enquete) await aposentarEnquete(admin, q.orgId, d.enquete);
       return r;
     }
     case "reabrir_agenda":

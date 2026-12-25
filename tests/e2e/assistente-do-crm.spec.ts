@@ -111,7 +111,7 @@ test("⭐ lê a prévia, confirma, o card anda, e o Desfazer volta", async ({ pa
       lead_id: lead,
       card: `Card do assistente ${SUFIXO}`,
       de: { id: etapas[0]!, nome: "Novo" },
-      para: { id: etapas[1]!, nome: "Agendado" },
+      para: { id: etapas[1]!, nome: "Agendado", fecha: null },
     },
     { texto: "Quer que eu também crie uma tarefa para ligar?", pedido: "crie também uma tarefa" },
   );
@@ -142,6 +142,7 @@ test("⭐ no celular a porta está na barra de baixo, e o texto que vai ao grupo
     grupos: ["Grupo de teste"],
     quando: "terça, 05/01, às 10h",
     repete: null,
+    chamam: [],
     texto: "Bom dia, pessoal! A reunião de hoje é às 15h.",
     marcar_todos: false,
   });

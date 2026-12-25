@@ -6,7 +6,7 @@
  * `scripts/gerar-ajuda-do-assistente.ts`). Tela que o papel não abre não aparece:
  * mandar a pessoa para uma porta fechada é pior que dizer que não sabe.
  */
-import type { NavMetadata } from "@/lib/navigation/catalogo";
+import { NAV_CATALOG, type NavMetadata } from "@/lib/navigation/catalogo";
 
 import GUIA from "./ajuda-do-produto.json";
 
@@ -41,8 +41,21 @@ export interface Ajuda {
   recursos: Array<{ onde: string; titulo: string; texto: string }>;
 }
 
+/** Assunto de quem cuida do servidor. A pessoa do escritório não mexe nisso, e o assistente não fala disso. */
+const DO_SERVIDOR = /\.env|\bvps\b|\bapi\b|webhook|token|\bchaves?\b|docker|supabase|\bcron\b|migration|instala[cç][aã]o/i;
+const simples = (s: string) => palavras(s).join(" ");
+
+/** O recurso mora numa tela que ESTA pessoa não abre? (`onde` = "Atendimento → Agenda".) */
+function moraEmTelaFechada(onde: string, abertas: ReadonlySet<string>): boolean {
+  const partes = onde.split(/[→›>]/).map(simples).filter(Boolean);
+  const telas = NAV_CATALOG.map((d) => simples(d.label)).filter((n) => partes.includes(n));
+  return telas.length > 0 && !telas.some((n) => abertas.has(n));
+}
+
 export function buscarAjuda(assunto: string, telasVisiveis: readonly NavMetadata[]): Ajuda {
   const busca = palavras(assunto);
+  const abertas = new Set(telasVisiveis.map((d) => simples(d.label)));
+  const doEscritorio = GUIA.filter((g) => !DO_SERVIDOR.test(`${g.onde} ${g.titulo} ${g.texto}`) && !moraEmTelaFechada(g.onde, abertas));
   const melhores = <X,>(itens: readonly X[], nota: (x: X) => number, quantos: number) =>
     itens
       .map((x) => ({ x, n: nota(x) }))
@@ -56,6 +69,6 @@ export function buscarAjuda(assunto: string, telasVisiveis: readonly NavMetadata
       caminho: d.href,
       serve_para: d.description,
     })),
-    recursos: melhores(GUIA, (g) => pontos(busca, [[g.titulo, 3], [g.onde, 2], [g.texto, 1]]), 6),
+    recursos: melhores(doEscritorio, (g) => pontos(busca, [[g.titulo, 3], [g.onde, 2], [g.texto, 1]]), 6),
   };
 }

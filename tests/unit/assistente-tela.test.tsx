@@ -30,7 +30,7 @@ const PEDIDO = {
     mensagens: ["Bom dia, pessoal!"],
     opcoes: [],
     alcance: null,
-    aviso: null,
+    avisos: ["Aviso A", "Aviso B"],
     pergunta: "Vou mandar esta mensagem no grupo, você confirma?",
     da_para_desfazer: true,
   },

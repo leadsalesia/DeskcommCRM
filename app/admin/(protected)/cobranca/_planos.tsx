@@ -218,7 +218,7 @@ export function PlanosDaInstalacao({ planos }: { planos: readonly PlanoDaTela[] 
             <Label htmlFor="plano-assistente">{t("Parte da franquia para o assistente do CRM (%)")}</Label>
             <Input id="plano-assistente" inputMode="numeric" {...campo("assistente_pct")} />
             <p className="text-xs text-muted-foreground">
-              {t("Quanto a equipe pode gastar pedindo mudanças ao assistente, de 0 a 50. Tirar dúvida não conta nesta parte. Quando ela acaba, a IA que atende os clientes continua.")}
+              {t("Quanto a equipe pode gastar pedindo mudanças ao assistente, de 0 a 50. As dúvidas têm um limite separado, do mesmo tamanho. Quando acaba, a IA que atende os clientes continua.")}
             </p>
           </div>
         )}

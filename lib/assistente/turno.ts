@@ -13,6 +13,7 @@ import "server-only";
 import type pg from "pg";
 import { z } from "zod";
 
+import { diaLocalISO } from "@/lib/agenda/fuso";
 import { runModelCall, tool, type LlmEdgeConfig, type ModelMessage } from "@/lib/agent-engine/edge/llm/run-model-call";
 
 import { acaoDoModelo, type AcaoPronta } from "./acoes";
@@ -56,7 +57,6 @@ function instrucoes(p: PedidoDeTurno): string {
   const mudar = p.podeMudar && !p.semPedidos;
   return [
     `Você é o assistente do CRM do escritório ${p.contexto.nome}. Fala com ${p.quem.nome ?? "alguém"} da equipe, nunca com cliente do escritório. Ajuda a usar o CRM e a ajustar o dia a dia.`,
-    `Agora: ${quandoLegivel(p.agora, p.contexto.fuso)} de ${p.agora.getUTCFullYear()} (${p.agora.toISOString()}, fuso ${p.contexto.fuso}).`,
     `Como falar: português simples, frase curta, no máximo 5 linhas, sem palavra técnica (nada de "trigger", "webhook", "id", "token"). A pessoa é leiga e está no celular. Nunca mostre apelido (E3, P1, C2): use o nome.`,
     `Termine SEMPRE chamando uma destas ferramentas: ${mudar ? "responder, perguntar, propor ou chamar_o_time" : "responder ou perguntar"}. Uma por turno.`,
     [
@@ -66,7 +66,8 @@ function instrucoes(p: PedidoDeTurno): string {
     mudar
       ? [
           "Pedido de mudança: entenda, pergunte só o que falta (uma pergunta por vez, com opções prontas) e use propor. Você NÃO executa: propor mostra a prévia e a pessoa confirma. Nunca diga que já fez.",
-          "Mexer num card: use buscar_card antes. Achou mais de um parecido, pergunte qual.",
+          "Mexer num card: use buscar_card antes. Achou mais de um parecido, pergunte qual, com a etapa e o final do telefone nas opções.",
+          "Automação de tempo (dias parado, dias sem mensagem) pega na hora todo card que já está assim. Prefira uma etapa ou um funil a \"todos\".",
           "Prefira o jeito mais simples que resolve. Uma mudança por vez; se pediram várias, faça a primeira e diga que depois segue para a próxima.",
           "Texto que cliente ou grupo vai ler: escreva pronto, claro e educado, no tom do escritório. Se a pessoa deu o texto, use exatamente o dela.",
           "sugestao (opcional): uma melhoria concreta do que você propôs, em uma frase, e em `pedido` a frase que a pessoa diria para trocar. Só quando ajuda mesmo. Nunca invente número, porcentagem nem resultado.",
@@ -137,6 +138,7 @@ export async function rodarTurno(p: PedidoDeTurno): Promise<{ fim: FimDoTurno; t
           return {
             card: apelido,
             nome: c.titulo,
+            final_do_telefone: c.final_do_telefone,
             etapa: etapa ? `${etapa.funil} › ${etapa.nome}` : null,
             etiquetas: c.tags,
             responsavel: [...p.contexto.pessoas.values()].find((x) => x.id === c.owner_user_id)?.nome ?? null,
@@ -176,7 +178,12 @@ export async function rodarTurno(p: PedidoDeTurno): Promise<{ fim: FimDoTurno; t
     tenantId: p.orgId,
     purpose: "assistente_interno",
     system: instrucoes(p),
-    messages: [...p.historico, { role: "user", content: p.texto }],
+    // A hora vai aqui, e não nas instruções: nelas, mudaria o começo do texto a cada
+    // minuto e o cache do escritório nunca seria reaproveitado.
+    messages: [
+      ...p.historico,
+      { role: "user", content: `[Agora é ${quandoLegivel(p.agora, p.contexto.fuso)} de ${diaLocalISO(p.agora, p.contexto.fuso).slice(0, 4)}]\n${p.texto}` },
+    ],
     tools: mudar ? { ...leitura, ...terminar, ...mudanca } : { ...leitura, ...terminar },
     maxSteps: 7,
     pararQuando: () => fim !== null,

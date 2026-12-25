@@ -70,7 +70,7 @@ const tradutor = (tel: string | null = `+${TEL}`) => vi.fn(async (_lid: string) 
 
 describe("o aviso poll.vote (puro)", () => {
   it("lê grupo, quem votou e a opção", () => {
-    expect(lerVoto(aviso(["Quero"]))).toEqual({ grupo: GRUPO, quem: `${LID}@lid`, opcoes: ["Quero"] });
+    expect(lerVoto(aviso(["Quero"]))).toEqual({ grupo: GRUPO, quem: `${LID}@lid`, opcoes: ["Quero"], mensagem: `true_${GRUPO}_y` });
   });
 
   it("`participant` vence `from` quando vem", () => {
@@ -173,6 +173,43 @@ describe("o voto entra na fila da abordagem", () => {
     const d = await registrarVotoNaEnquete(b.admin, SESSAO, aviso(["Quero"]), { agora: AGORA, segredo: S, resolverLid: tradutor() });
     expect(d).toEqual({ status: "ignorado", motivo: "sem_enquete" });
     expect(b.tabelas.abordagens_de_grupo).toHaveLength(0);
+  });
+
+  // PC-107 — o assistente do CRM cria enquetes que são só postagem.
+  const postada = (codigo: string, mensagem_id: string | null) => ({
+    organization_id: ORG, group_chat_id: GRUPO, tipo: "enquete", status: "enviada", enquete_codigo: codigo, mensagem_id, enviada_em: "2026-12-14T12:00:00Z",
+  });
+  const soPostagem = enquete({
+    id: "enq-2",
+    codigo: "horario",
+    so_postagem: true,
+    created_at: "2026-11-01T00:00:00Z",
+    opcoes: ["Quero", "Agora não"].map((valor) => ({ valor, significado: "", chamar: false })),
+  });
+
+  it.each([
+    ["Quero"],
+    ["Agora não"],
+  ])("⭐ voto “%s” na enquete que é só postagem não chama nem tira da fila, mesmo com a campanha ativa", async (opcao) => {
+    const naFila = { id: "l1", organization_id: ORG, telefone_hash: hashDoTelefone(TEL, S), telefone: TEL, group_chat_id: GRUPO, estado: "pendente", toques: 0 };
+    for (const mensagem of ["y", null]) {
+      const b = cenario({ enquetes_do_grupo: [soPostagem, enquete()], agenda_grupos_postagens: [postada("horario", mensagem)], abordagens_de_grupo: [naFila] });
+      const d = await registrarVotoNaEnquete(b.admin, SESSAO, aviso([opcao]), { agora: AGORA, segredo: S, resolverLid: tradutor() });
+      expect(d, String(mensagem)).toEqual({ status: "ignorado", motivo: "sem_enquete" });
+      expect(b.tabelas.abordagens_de_grupo).toEqual([naFila]);
+    }
+  });
+
+  it("⭐ voto na enquete da campanha continua chamando, com uma de postagem igual ao lado", async () => {
+    const b = cenario({ enquetes_do_grupo: [soPostagem, enquete()], agenda_grupos_postagens: [postada("horario", "outra"), postada("interesse", "y")] });
+    const d = await registrarVotoNaEnquete(b.admin, SESSAO, aviso(["Quero"]), { agora: AGORA, segredo: S, resolverLid: tradutor() });
+    expect(d).toEqual({ status: "na_fila", novas: 1 });
+  });
+
+  it("campanha postada à mão (sem postagem na agenda) segue achada pelo texto da opção", async () => {
+    const b = cenario({ enquetes_do_grupo: [soPostagem, enquete()], agenda_grupos_postagens: [postada("horario", "outra")] });
+    const d = await registrarVotoNaEnquete(b.admin, SESSAO, aviso(["Quero"]), { agora: AGORA, segredo: S, resolverLid: tradutor() });
+    expect(d).toEqual({ status: "na_fila", novas: 1 });
   });
 
   it("enquete de OUTRA organização não vale", async () => {

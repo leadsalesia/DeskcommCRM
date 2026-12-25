@@ -23,7 +23,7 @@ export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: strin
   if (e instanceof Response) return e;
   const { t } = e.quem;
 
-  const pego = await trocarEstado<{ tipo: string; desfazer: Desfazer | null }>(e, "feito", { status: "desfazendo" }, "tipo, desfazer");
+  const pego = await trocarEstado<{ tipo: string; desfazer: Desfazer | null }>(e, "feito", { status: "desfazendo", desfeito_em: new Date().toISOString() }, "tipo, desfazer");
   if (!pego) return fail("conflict", t("Não há o que desfazer aqui."), 409, { requestId: e.requestId });
 
   let r: { ok: true } | { ok: false; erro: string };
@@ -36,7 +36,7 @@ export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: strin
   const pedido = await trocarEstado(
     e,
     "desfazendo",
-    r.ok ? { status: "desfeito", desfeito_em: new Date().toISOString(), erro: null } : { status: "feito", erro: r.erro.slice(0, 500) },
+    r.ok ? { status: "desfeito", desfeito_em: new Date().toISOString(), erro: null } : { status: "feito", desfeito_em: null, erro: r.erro.slice(0, 500) },
     COLUNAS_DO_PEDIDO,
   );
   void audit({

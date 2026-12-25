@@ -8,7 +8,7 @@
  * PC-107. Atendente tira dúvida; gerente e administrador também pedem mudança. A
  * organização e a pessoa vêm da sessão. A trava de gasto fora do atendimento
  * (PC-104) não vale aqui: o assistente tem franquia própria, e quem o liga é quem
- * paga a IA. O texto entra no banco só quando a resposta existe, e vence em 45 dias.
+ * paga a IA. O texto entra no banco só quando a resposta existe, e some em 15 dias.
  */
 import { randomUUID } from "node:crypto";
 
@@ -36,6 +36,7 @@ import {
   lerInicio,
   lerMeuDia,
   medir,
+  soltarPresos,
   usoDoCiclo,
   type ConteudoDaMensagem,
   type PedidoGuardado,
@@ -71,6 +72,7 @@ export async function GET(): Promise<Response> {
   const admin = createAdminClient();
   try {
     if (!(await assistenteLigado(admin, authz.org.orgId))) return ok({ ligado: false }, { requestId });
+    await soltarPresos(admin, authz.org.orgId, authz.user.id, new Date(), t);
     const [conversa, uso, inicio] = await Promise.all([
       lerConversa(admin, authz.org.orgId, authz.user.id),
       usoDoCiclo(admin, authz.org.orgId),
@@ -121,6 +123,16 @@ export async function POST(req: NextRequest): Promise<Response> {
       modulosLigados(admin),
       capacidadesDaOrganizacao(admin, orgId),
     ]);
+    if (uso.parado) {
+      return fail(
+        "validation_failed",
+        uso.parado === "duvidas"
+          ? t("O assistente chegou ao limite deste mês. Ele volta no próximo ciclo. A IA que atende os clientes continua normal.")
+          : t("O assistente precisa do plano em tokens. Fale com quem cuida do seu CRM."),
+        422,
+        { requestId },
+      );
+    }
     const telas = permitidos(false, org.role, modulos, capacidades);
 
     const { fim, tokens } = await rodarTurno({
@@ -146,15 +158,18 @@ export async function POST(req: NextRequest): Promise<Response> {
     let pedido: PedidoGuardado | null = null;
     let conteudo: ConteudoDaMensagem;
     if (fim.tipo === "pedido") {
-      const { acao, vezes } = await medir(admin, orgId, fim.acao, contexto, agora);
-      const { data, error } = await admin
-        .from("assistente_pedidos")
-        .insert({ organization_id: orgId, user_id: user.id, tipo: acao.tipo, acao, desenho: desenhar(acao, t, { vezes }) })
-        .select(COLUNAS_DO_PEDIDO)
-        .single();
-      if (error) throw new Error(`pedido não guardado (${error.code})`);
-      pedido = data as unknown as PedidoGuardado;
-      conteudo = { tipo: "pedido", sugestao: fim.sugestao };
+      const { acao, medido, recusa } = await medir(admin, orgId, fim.acao, contexto, agora, t);
+      if (recusa) conteudo = { tipo: "resposta", texto: recusa, link: null };
+      else {
+        const { data, error } = await admin
+          .from("assistente_pedidos")
+          .insert({ organization_id: orgId, user_id: user.id, tipo: acao.tipo, acao, desenho: desenhar(acao, t, medido) })
+          .select(COLUNAS_DO_PEDIDO)
+          .single();
+        if (error) throw new Error(`pedido não guardado (${error.code})`);
+        pedido = data as unknown as PedidoGuardado;
+        conteudo = { tipo: "pedido", sugestao: fim.sugestao };
+      }
     } else if (fim.tipo === "resposta") {
       // Só link de tela que esta pessoa abre: a IA pode errar o caminho.
       const caminho = fim.link;

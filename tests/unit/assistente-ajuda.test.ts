@@ -17,6 +17,16 @@ describe("ajuda do assistente", () => {
     expect(GUIA.filter((g) => /API Tokens|Credenciais|Provedores|Audit Log/i.test(g.onde))).toEqual([]);
   });
 
+  it("⭐ nem o que é do servidor, nem recurso que mora em tela fechada para o papel", () => {
+    const doAdmin = permitidos(false, "admin", []);
+    for (const p of ["chave api token", "webhook", "instalação servidor env", "supabase"]) {
+      expect(JSON.stringify(buscarAjuda(p, doAdmin).recursos)).not.toMatch(/\.env|supabase|webhook|\bAPI\b/i);
+    }
+    const recursos = (papel: "agent" | "admin") => buscarAjuda("agentes de IA instruções testar versão", permitidos(false, papel, [])).recursos.map((r) => r.onde);
+    expect(recursos("admin").length).toBeGreaterThan(0);
+    expect(recursos("agent").filter((o) => /Agentes/.test(o))).toEqual([]);
+  });
+
   it("acha a tela pelo jeito que a pessoa pergunta", () => {
     const telas = permitidos(false, "admin", []);
     const caminhos = (p: string) => buscarAjuda(p, telas).telas.map((x) => x.caminho);

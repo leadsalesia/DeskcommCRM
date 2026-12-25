@@ -283,3 +283,25 @@ export function semDigitosLongos(texto: string): string {
 export function numeroPostaNaAgenda(provider: string | null | undefined): boolean {
   return provider === "waha";
 }
+
+/**
+ * As opções que a enquete mostra no grupo. O cadastro pode ter a MESMA opção em
+ * várias grafias (com e sem emoji), para o voto casar com qualquer uma; no
+ * grupo vai só a primeira de cada (comparada só pelas letras e números).
+ */
+export function opcoesParaOGrupo(e: { opcoes: ReadonlyArray<{ valor: string }> }): string[] {
+  const vistas = new Set<string>();
+  const saida: string[] = [];
+  for (const o of e.opcoes) {
+    const chave = o.valor
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim();
+    if (!chave || vistas.has(chave)) continue;
+    vistas.add(chave);
+    saida.push(o.valor.trim());
+  }
+  return saida.slice(0, 12);
+}

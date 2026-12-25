@@ -35,13 +35,14 @@ vi.mock("@/lib/agent-engine/edge/llm/run-model-call", async (original) => ({
 }));
 const { rodarTurno } = await import("@/lib/assistente/turno");
 
-const CARD = { id: "card-1", titulo: "Ana", pipeline_id: "f", stage_id: "id-da-etapa-1", tags: [], owner_user_id: null, custom_fields: {} };
+const CARD = { id: "card-1", titulo: "Ana", pipeline_id: "f", stage_id: "id-da-etapa-1", tags: [], owner_user_id: null, custom_fields: {}, final_do_telefone: "4321" };
 const contexto = (): ContextoDoEscritorio => ({
   fuso: "America/Sao_Paulo",
   nome: "Escritório X",
+  funis: new Map([["F1", { id: "id-do-funil", nome: "Vendas" }]]),
   etapas: new Map([
-    ["E1", { id: "id-da-etapa-1", nome: "Novo", pipeline_id: "f", funil: "Vendas" }],
-    ["E2", { id: "id-da-etapa-2", nome: "Agendado", pipeline_id: "f", funil: "Vendas" }],
+    ["E1", { id: "id-da-etapa-1", nome: "Novo", pipeline_id: "f", funil: "Vendas", fecha: null }],
+    ["E2", { id: "id-da-etapa-2", nome: "Agendado", pipeline_id: "f", funil: "Vendas", fecha: null }],
   ]),
   campos: new Map(),
   pessoas: new Map(),
@@ -87,7 +88,16 @@ describe("turno do assistente", () => {
     expect(JSON.stringify(modelo.devolucoes[0])).toContain("C1");
     expect(JSON.stringify(modelo.devolucoes[0])).not.toContain("card-1");
     expect(modelo.pedido?.system).toContain("E1 Vendas › Novo");
-    expect(modelo.pedido?.system).not.toContain("id-da-etapa");
+    expect(modelo.pedido?.system).not.toMatch(/id-d[ao]-/);
+  });
+
+  it("⭐ a hora vai na mensagem: as instruções são as mesmas de um minuto para o outro (cache)", async () => {
+    modelo.roteiro = [["responder", { texto: "ok" }]];
+    await turno();
+    const antes = modelo.pedido!.system;
+    expect(JSON.stringify(modelo.pedido!.messages)).toContain("[Agora é segunda, 04/01, às 10h de 2027]");
+    await turno({ agora: new Date("2027-01-04T15:31:00Z") });
+    expect(modelo.pedido!.system).toBe(antes);
   });
 
   it("ação recusada volta como erro para o modelo corrigir, e não vira prévia", async () => {

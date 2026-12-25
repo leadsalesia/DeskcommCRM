@@ -55,7 +55,8 @@ export async function GET(): Promise<NextResponse> {
         ligada: config?.ligada ?? false,
         campo_do_voto: config?.campoDoVoto ?? null,
         campos_vistos: config?.camposVistos ?? [],
-        enquetes: enquetes.map(({ codigo, pergunta, opcoes, ativa }) => ({ codigo, pergunta, opcoes, ativa })),
+        // A que é só postagem (PC-107) não é da campanha e não ocupa o limite da lista.
+        enquetes: enquetes.filter((e) => !e.so_postagem).map(({ codigo, pergunta, opcoes, ativa }) => ({ codigo, pergunta, opcoes, ativa })),
       },
       { requestId },
     );
@@ -99,7 +100,7 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
     if (error) return fail("internal_error", "Não foi possível salvar as enquetes.", 500, { requestId });
   }
   // Enquete que saiu da lista é apagada (os votos dela vão junto, em cascata).
-  let apagar = admin.from("enquetes_do_grupo").delete().eq("organization_id", orgId);
+  let apagar = admin.from("enquetes_do_grupo").delete().eq("organization_id", orgId).eq("so_postagem", false);
   if (codigos.length > 0) apagar = apagar.not("codigo", "in", `(${codigos.map((c) => `"${c}"`).join(",")})`);
   const { error: erroApagar } = await apagar;
   if (erroApagar) return fail("internal_error", "Não foi possível tirar as enquetes removidas.", 500, { requestId });

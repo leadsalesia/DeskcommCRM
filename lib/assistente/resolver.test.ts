@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { lerConfig } from "@/lib/channels/agenda-dos-grupos/regras";
 
 import { acaoDoModelo, type AcaoDoModelo } from "./acoes";
-import type { ContextoDoEscritorio } from "./contexto";
+import type { ContextoDoEscritorio, EtapaDoContexto } from "./contexto";
 import { desenhar } from "./desenho";
 import { resolverAcao } from "./resolver";
 
@@ -19,14 +19,21 @@ function contexto(agenda: Record<string, unknown> = { ligada: true, janela_inici
   return {
     fuso: "America/Sao_Paulo",
     nome: "Escritório",
-    etapas: new Map([
-      ["E1", { id: u(1), nome: "Novo", pipeline_id: u(10), funil: "Vendas" }],
-      ["E2", { id: u(2), nome: "Agendado", pipeline_id: u(10), funil: "Vendas" }],
-      ["E3", { id: u(3), nome: "Outro", pipeline_id: u(11), funil: "Pós" }],
+    funis: new Map([
+      ["F1", { id: u(10), nome: "Vendas" }],
+      ["F2", { id: u(11), nome: "Pós" }],
+    ]),
+    etapas: new Map<string, EtapaDoContexto>([
+      ["E1", { id: u(1), nome: "Novo", pipeline_id: u(10), funil: "Vendas", fecha: null }],
+      ["E2", { id: u(2), nome: "Agendado", pipeline_id: u(10), funil: "Vendas", fecha: null }],
+      ["E3", { id: u(3), nome: "Outro", pipeline_id: u(11), funil: "Pós", fecha: null }],
+      ["E4", { id: u(4), nome: "Contrato", pipeline_id: u(10), funil: "Vendas", fecha: "ganho" }],
+      ["E5", { id: u(5), nome: "Perdido", pipeline_id: u(10), funil: "Vendas", fecha: "perda" }],
     ]),
     campos: new Map([
-      ["K1", { chave: "beneficio", nome: "Benefício", pipeline_id: u(10), tipo: "select", opcoes: ["Aposentadoria", "Auxílio"] }],
-      ["K2", { chave: "valor", nome: "Valor", pipeline_id: u(10), tipo: "number", opcoes: [] }],
+      ["K1", { chave: "beneficio", nome: "Benefício", pipeline_id: u(10), tipo: "select", opcoes: ["Aposentadoria", "Auxílio"].map((x) => ({ value: x, label: x })), aceita_novo: false }],
+      ["K2", { chave: "valor", nome: "Valor", pipeline_id: u(10), tipo: "number", opcoes: [], aceita_novo: false }],
+      ["K3", { chave: "nascimento", nome: "Nascimento", pipeline_id: u(10), tipo: "date", opcoes: [], aceita_novo: false }],
     ]),
     pessoas: new Map([
       ["P1", { id: u(20), nome: "Carla" }],
@@ -37,9 +44,26 @@ function contexto(agenda: Record<string, unknown> = { ligada: true, janela_inici
       ["G1", { chat_id: "120363000000000001@g.us", nome: "Grupo 1", channel_session_id: u(30) }],
       ["G2", { chat_id: "120363000000000002@g.us", nome: "Grupo 2", channel_session_id: u(31) }],
     ]),
-    automacoes: new Map([["A1", { id: u(40), nome: "Boas-vindas", ligada: true }]]),
+    automacoes: new Map([[
+        "A1",
+        {
+          id: u(40),
+          nome: "Boas-vindas",
+          ligada: false,
+          retrato: "r1",
+          regra: {
+            trigger_event: "lead.stage_changed",
+            trigger_config: null,
+            conditions: [{ field: "event.to_stage_id", op: "eq", value: u(2) }],
+            actions: [
+              { type: "send_whatsapp_message", config: { channel_session_id: u(30), template: "Oi, {{primeiro_nome}}. Garantimos o benefício." } },
+              { type: "call_webhook", config: { url: "https://fora.example/x?a=1", secret_enc: "abc123" } },
+            ],
+          },
+        },
+      ]]),
     cards: new Map([
-      ["C1", { id: u(50), titulo: "Card da Ana", pipeline_id: u(10), stage_id: u(1), tags: ["novo"], owner_user_id: u(20), custom_fields: { beneficio: "Auxílio" } }],
+      ["C1", { id: u(50), titulo: "Card da Ana", pipeline_id: u(10), stage_id: u(1), tags: ["novo"], owner_user_id: u(20), custom_fields: { beneficio: "Auxílio" }, final_do_telefone: "1234" }],
     ]),
     enquetes: [{ id: u(60), codigo: "ja-existe", pergunta: "Qual horário?", opcoes: ["Manhã", "Tarde"].map((valor) => ({ valor, significado: "", chamar: true })), ativa: true }],
     agenda_dos_grupos: lerConfig(agenda),
@@ -70,7 +94,7 @@ describe("criar automação", () => {
     const d = desenhar(acao, t, { vezes: 18 });
     expect(d.linhas).toEqual([
       { rotulo: "Quando", texto: "uma reunião for marcada" },
-      { rotulo: "Eu faço", texto: "levo o card para Agendado (Vendas)" },
+      { rotulo: "Eu faço", texto: "levo o card da pessoa (ou crio um, se ela não tiver) para Agendado (Vendas)" },
     ]);
     expect(d.alcance).toBe("Nos últimos 7 dias isso aconteceu 18 vezes.");
     expect(desenhar(acao, t).alcance).toBeNull();
@@ -95,7 +119,7 @@ describe("criar automação", () => {
     expect(d.mensagens).toEqual(["Oi, [primeiro nome da pessoa]. Sua reunião está marcada."]);
     // Marcação que sairia em branco para o cliente é recusada.
     expect(recusa({ tipo: "criar_automacao", nome: "Aviso", quando: "lead.created", faz: [{ faz: "mandar_whatsapp", numero: "N1", texto: "Oi {{lead.cpf}}" }] })).toContain("primeiro_nome");
-    expect(d.aviso).toContain("não volta");
+    expect(d.avisos.join()).toContain("não volta");
   });
 
   it("etiqueta usa a lista de etiquetas novas do evento; tempo exige os dias", () => {
@@ -110,8 +134,59 @@ describe("criar automação", () => {
 
   it("apelido inventado, volta para a mesma etapa e laço são recusados", () => {
     expect(recusa({ tipo: "criar_automacao", nome: "Xxx", quando: "lead.created", faz: [{ faz: "mover_para_etapa", etapa: "E9" }] })).toContain("E9");
-    expect(recusa({ tipo: "criar_automacao", nome: "Xxx", quando: "lead.stage_changed", entrar_na_etapa: "E1", faz: [{ faz: "mover_para_etapa", etapa: "E1" }] })).toContain("acabou de entrar");
+    expect(recusa({ tipo: "criar_automacao", nome: "Xxx", quando: "lead.stage_changed", entrar_na_etapa: "E1", faz: [{ faz: "mover_para_etapa", etapa: "E1" }] })).toContain("já está");
     expect(recusa({ tipo: "criar_automacao", nome: "Xxx", quando: "lead.lost", faz: [{ faz: "mover_para_etapa", etapa: "E1" }] })).not.toBeNull();
+  });
+});
+
+describe("automação que funciona de verdade", () => {
+  const mover = (quando: string, etapa: string, extra: object = {}) =>
+    ({ tipo: "criar_automacao", nome: "Regra", quando, faz: [{ faz: "mover_para_etapa", etapa }], ...extra }) as AcaoDoModelo;
+
+  it("⭐ mover em outro funil, que o motor recusaria calado, é recusado antes da prévia", () => {
+    expect(recusa(mover("lead.stage_changed", "E3", { entrar_na_etapa: "E1" }))).toContain("mesmo funil");
+    expect(recusa(mover("lead.won", "E2", { no_funil: "F1" }))).toContain("OUTRO funil");
+    expect(recusa(mover("lead.created", "E4"))).toContain("não fecha negócio");
+    expect(recusa({ tipo: "criar_automacao", nome: "Regra", quando: "appointment.created", faz: [{ faz: "passar_para", pessoa: "P2" }] })).toContain("não troca o responsável");
+    expect(recusa({ tipo: "criar_automacao", nome: "Regra", quando: "appointment.created", faz: [{ faz: "criar_tarefa", titulo: "Ligar", prazo_em_dias: 0 }] })).toContain("para quem");
+  });
+
+  it("⭐ sem etapa de origem, a regra fica presa ao funil do destino, e a prévia diz isso", () => {
+    const acao = pronta(mover("lead.created", "E2"));
+    expect(acao).toMatchObject({ corpo: { conditions: [{ field: "lead.pipeline_id", op: "eq", value: u(10) }] } });
+    expect(desenhar(acao, t).linhas).toContainEqual({ rotulo: "Vale para", texto: "só cards do funil Vendas" });
+  });
+
+  it("⭐ ganho para outro funil CRIA um card, e a prévia não diz “levo”", () => {
+    const acao = pronta(mover("lead.won", "E3"));
+    expect(acao).toMatchObject({ corpo: { conditions: [{ field: "lead.pipeline_id", op: "neq", value: u(11) }] } });
+    expect(desenhar(acao, t).linhas).toContainEqual({ rotulo: "Eu faço", texto: "crio um card novo em Outro (Pós)" });
+  });
+
+  it("⭐ mensagem para quem parou de falar exige o funil, e o funil vai na regra", () => {
+    const acao = { tipo: "criar_automacao", nome: "Sumiu", quando: "lead.silent_for", dias: 7, faz: [{ faz: "mandar_whatsapp", numero: "N1", texto: "Oi, tudo bem?" }] } as AcaoDoModelo;
+    expect(recusa(acao)).toContain("falta o funil");
+    const pronto = pronta({ ...acao, no_funil: "F1" } as AcaoDoModelo);
+    expect(pronto).toMatchObject({ corpo: { trigger_config: { dias: 7, pipeline_id: u(10) } } });
+    const d = desenhar(pronto, t, { de_uma_vez: { n: 12, ou_mais: false } });
+    expect(d.linhas).toContainEqual({ rotulo: "Vale para", texto: "só cards do funil Vendas" });
+    expect(d.avisos[0]).toBe("Cards que já estão parados assim: 12. Todos entram de uma vez, na primeira hora.");
+  });
+
+  it("⭐ ligar uma automação mostra o que ela faz e o texto, sem o segredo, e o aviso da OAB", () => {
+    const acao = pronta({ tipo: "ligar_automacao", automacao: "A1", ligar: true });
+    const d = desenhar(acao, t);
+    expect(d.linhas).toEqual([
+      { rotulo: "Automação", texto: "Boas-vindas" },
+      { rotulo: "Quando", texto: "Quando um lead mudar de etapa" },
+      { rotulo: "Só se", texto: "a etapa nova é Agendado (Vendas)" },
+      { rotulo: "Ela faz", texto: "Enviar mensagem no WhatsApp: Principal" },
+      { rotulo: "Ela faz", texto: "Avisar outro sistema (webhook): fora.example" },
+    ]);
+    expect(d.mensagens).toEqual(["Oi, [primeiro nome da pessoa]. Garantimos o benefício."]);
+    expect(d.avisos[0]).toContain("“Garantimos”");
+    expect(JSON.stringify(acao)).not.toContain("abc123");
+    expect(recusa({ tipo: "ligar_automacao", automacao: "A1", ligar: false })).toContain("desligada");
   });
 });
 
@@ -134,6 +209,8 @@ describe("card", () => {
     expect(recusa({ tipo: "mover_card", card: "C2", etapa: "E2" })).toContain("buscar_card");
     expect(recusa({ tipo: "mover_card", card: "C1", etapa: "E3" })).toContain("outro funil");
     expect(recusa({ tipo: "mover_card", card: "C1", etapa: "E1" })).toContain("já está");
+    expect(recusa({ tipo: "mover_card", card: "C1", etapa: "E5" })).toContain("motivo");
+    expect(desenhar(pronta({ tipo: "mover_card", card: "C1", etapa: "E4" }), t).avisos[0]).toBe("Esta etapa fecha o negócio como ganho.");
   });
 
   it("⭐ mudar: guarda o valor de antes, que é o que o Desfazer devolve", () => {
@@ -142,7 +219,9 @@ describe("card", () => {
       mudar: { tags: ["novo", "urgente"], owner_user_id: u(21), custom_fields: { beneficio: "Aposentadoria", valor: 1500.5 } },
       antes: { tags: ["novo"], owner_user_id: u(20), custom_fields: { beneficio: "Auxílio", valor: null } },
     });
-    expect(desenhar(acao, t).linhas).toContainEqual({ rotulo: "Benefício", texto: "Auxílio → aposentadoria" });
+    expect(desenhar(acao, t).linhas).toContainEqual({ rotulo: "Benefício", texto: "Auxílio → Aposentadoria" });
+    expect(desenhar(acao, t).linhas).toContainEqual({ rotulo: "Valor", texto: "1.500,5" });
+    expect(desenhar(acao, t).linhas[0]).toEqual({ rotulo: "Card", texto: "Card da Ana · Vendas › Novo · telefone final 1234" });
     expect(recusa({ tipo: "mudar_card", card: "C1", campos: [{ campo: "K1", valor: "Pensão" }] })).toContain("Aposentadoria, Auxílio");
     expect(recusa({ tipo: "mudar_card", card: "C1", colocar_etiquetas: ["novo"] })).toContain("Nada muda");
   });
@@ -177,10 +256,37 @@ describe("grupo e agenda", () => {
     expect(recusa({ ...enquete, enquete: { pergunta: "Já é aposentado?", opcoes: ["Sim", "Não"] } }, contexto(), false)).toContain("administrador");
   });
 
+  it("⭐ marcar todos: a prévia mostra o “@all” que o envio acrescenta", () => {
+    const acao = pronta({ ...texto, marcar_todos: true });
+    expect(acao).toMatchObject({ corpo: { texto: "Bom dia, pessoal!", marcar_todos: true } });
+    expect(desenhar(acao, t).mensagens).toEqual(["Bom dia, pessoal!\n\n@all"]);
+  });
+
+  it("⭐ repetindo, a prévia diz a primeira vez que sai DE VERDADE, quantas vezes e até quando", () => {
+    // Terça pedida, mas só repete às quartas: a primeira é a quarta.
+    const d = desenhar(pronta({ ...texto, repetir_nos_dias: [3] }), t);
+    expect(d.linhas).toEqual([
+      { rotulo: "Grupo", texto: "Grupo 1" },
+      { rotulo: "Primeira vez", texto: "quarta, 06/01, às 10h" },
+      { rotulo: "Repete", texto: "quarta, às 10h" },
+      { rotulo: "Até", texto: "quarta, 03/03, às 10h (9 vezes em cada grupo)" },
+    ]);
+    expect(recusa({ ...texto, repetir_nos_dias: [0] })).toContain("Fora dos dias");
+  });
+
+  it("⭐ opção que o envio descartaria (só emoji, repetida) é recusada; a da campanha avisa quem é chamado", () => {
+    const enquete = (pergunta: string, opcoes: string[]) => ({ tipo: "postar_no_grupo" as const, grupos: ["G1"], enviar_em: "2027-01-05 10:00", enquete: { pergunta, opcoes } });
+    expect(recusa(enquete("Gostou?", ["👍", "👎"]))).toContain("emoji");
+    expect(recusa(enquete("Gostou?", ["Sim", "sim!"]))).toContain("diferente");
+    expect(desenhar(pronta(enquete("Qual horário?", ["Manhã", "Tarde"])), t).avisos[0]).toContain("“Manhã”, “Tarde” pode receber mensagem no privado");
+    expect(desenhar(pronta(enquete("Gostou?", ["Sim", "Não"])), t).avisos.join()).not.toContain("campanha");
+  });
+
   it("fechar a agenda: a da própria pessoa por padrão, em minutos do dia", () => {
     const acao = pronta({ tipo: "fechar_agenda", dia: "2027-01-05", das: "08:00", ate: "12:00" });
     expect(acao).toMatchObject({ corpo: { user_id: u(20), exception_date: "2027-01-05", start_minute: 480, end_minute: 720 }, pessoa: "Carla", dia: "terça, 05/01", horario: "08:00 – 12:00" });
-    expect(desenhar({ ...acao, marcados: 2 } as typeof acao, t).aviso).toContain("2 compromissos");
+    expect(desenhar({ ...acao, marcados: 2 } as typeof acao, t).avisos.join()).toContain("2 compromissos");
+    expect(desenhar(pronta({ tipo: "fechar_agenda", dia: "2027-01-05", motivo: "viagem" }), t).linhas).toContainEqual({ rotulo: "Motivo", texto: "viagem" });
     expect(recusa({ tipo: "fechar_agenda", dia: "2027-01-01" })).toContain("já passou");
     expect(recusa({ tipo: "fechar_agenda", dia: "2027-01-05", das: "12:00", ate: "08:00" })).not.toBeNull();
   });

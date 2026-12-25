@@ -33,7 +33,7 @@ import { lerEnquetes, type EnqueteCadastrada } from "../atendimento-externo/enqu
 import { canalDesativado } from "../desativado";
 import { fusoValido } from "@/lib/tempo/fusos";
 import { assinarParaEnvio, caminhoDaOrganizacao } from "./midia";
-import { comArrobaAll, dentroDaJanelaDaAgenda, FUSO_PADRAO, ENVIANDO_PRESO_MIN, lerConfig, numeroPostaNaAgenda, podeMarcarTodos, semDigitosLongos } from "./regras";
+import { comArrobaAll, dentroDaJanelaDaAgenda, FUSO_PADRAO, ENVIANDO_PRESO_MIN, lerConfig, numeroPostaNaAgenda, podeMarcarTodos, opcoesParaOGrupo, semDigitosLongos } from "./regras";
 
 const TABELA = "agenda_grupos_postagens";
 /** Postagens ENVIADAS por rodada (o cron roda a cada minuto, com 45 s). */
@@ -113,28 +113,6 @@ export function idCurto(id: string): string {
 }
 
 const KIND_DO_TIPO: Record<string, string> = { audio: "audio", imagem: "image", video: "video", documento: "file" };
-
-/**
- * As opções que a enquete mostra no grupo. O cadastro pode ter a MESMA opção em
- * várias grafias (com e sem emoji), para o voto casar com qualquer uma; no
- * grupo vai só a primeira de cada (comparada só pelas letras e números).
- */
-export function opcoesParaOGrupo(e: Pick<EnqueteCadastrada, "opcoes">): string[] {
-  const vistas = new Set<string>();
-  const saida: string[] = [];
-  for (const o of e.opcoes) {
-    const chave = o.valor
-      .normalize("NFD")
-      .replace(/\p{M}/gu, "")
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}]+/gu, " ")
-      .trim();
-    if (!chave || vistas.has(chave)) continue;
-    vistas.add(chave);
-    saida.push(o.valor.trim());
-  }
-  return saida.slice(0, 12);
-}
 
 async function terminar(
   admin: SupabaseClient,

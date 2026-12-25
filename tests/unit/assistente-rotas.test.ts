@@ -20,6 +20,9 @@ const banco = vi.hoisted(() => ({
   settings: {} as Record<string, unknown>,
   pedido: {} as Record<string, unknown>,
   card: {} as Record<string, unknown>,
+  regra: {} as Record<string, unknown>,
+  tarefa: {} as Record<string, unknown>,
+  enquetes: [] as Array<{ patch: unknown; filtros: unknown }>,
   inseridos: [] as Array<{ tabela: string; linha: unknown }>,
   papel: "manager" as string,
 }));
@@ -30,6 +33,8 @@ const rotas = vi.hoisted(() => ({
   mudarRegra: vi.fn(),
   programar: vi.fn(),
   cancelar: vi.fn(),
+  criarTarefa: vi.fn(),
+  apagarTarefa: vi.fn(),
   turno: vi.fn(),
   email: vi.fn(async () => undefined),
 }));
@@ -49,7 +54,7 @@ vi.mock("@/lib/supabase/admin", () => ({
     from: (tabela: string) => {
       const filtros: Array<[string, unknown]> = [];
       let patch: Linha | null = null;
-      const alvo = () => (tabela === "organizations" ? { settings: banco.settings } : tabela === "crm_leads" ? banco.card : banco.pedido);
+      const alvo = () => (tabela === "organizations" ? { settings: banco.settings } : tabela === "crm_leads" ? banco.card : tabela === "automation_rules" ? banco.regra : tabela === "crm_tasks" ? banco.tarefa : banco.pedido);
       const q: Record<string, unknown> = {};
       const mesmo = () => q;
       Object.assign(q, {
@@ -59,6 +64,8 @@ vi.mock("@/lib/supabase/admin", () => ({
         gte: (c: string, v: string) => (filtros.push([`>=${c}`, v]), q),
         eq: (c: string, v: unknown) => (filtros.push([c, v]), q),
         update: (p: Linha) => ((patch = p), q),
+        // Update esperado direto (sem ler de volta): só a enquete aposentada faz isso.
+        then: (ok: (r: { error: null }) => void) => (tabela === "enquetes_do_grupo" && patch && banco.enquetes.push({ patch, filtros }), ok({ error: null })),
         insert: async (linha: unknown) => (banco.inseridos.push({ tabela, linha }), { error: null }),
         maybeSingle: async () => {
           const l = alvo();
@@ -79,9 +86,12 @@ vi.mock("@/app/api/v1/automation-rules/route", () => ({ POST: rotas.criarRegra }
 vi.mock("@/app/api/v1/automation-rules/[id]/route", () => ({ PATCH: rotas.mudarRegra }));
 vi.mock("@/app/api/v1/agenda-dos-grupos/postagens/route", () => ({ POST: rotas.programar }));
 vi.mock("@/app/api/v1/agenda-dos-grupos/postagens/[id]/route", () => ({ DELETE: rotas.cancelar }));
+vi.mock("@/app/api/v1/tasks/route", () => ({ POST: rotas.criarTarefa }));
+vi.mock("@/app/api/v1/tasks/[id]/route", () => ({ DELETE: rotas.apagarTarefa }));
 vi.mock("@/lib/cobranca/emails", () => ({ avisarDonosDaInstalacao: rotas.email }));
 vi.mock("@/lib/assistente/turno", () => ({ rodarTurno: rotas.turno }));
 
+const { retratoDaRegra } = await import("@/lib/assistente/contexto");
 const { POST: confirmar } = await import("@/app/api/v1/assistente/pedidos/[id]/confirmar/route");
 const { POST: desfazer } = await import("@/app/api/v1/assistente/pedidos/[id]/desfazer/route");
 const { POST: escrever } = await import("@/app/api/v1/assistente/mensagens/route");
@@ -98,6 +108,8 @@ beforeEach(() => {
   banco.papel = "manager";
   banco.settings = { assistente_interno: { ligado: true } };
   banco.inseridos = [];
+  banco.enquetes = [];
+  banco.regra = { id: "regra-1", name: "Regra", is_active: false, trigger_event: "lead.created", trigger_config: {}, conditions: [], actions: [{ type: "add_tag", config: { tags: ["a"] } }] };
   banco.card = { stage_id: NOVO, updated_at: "2027-01-04T10:00:00Z", tags: ["novo"], owner_user_id: null, custom_fields: {} };
   banco.pedido = { id: PEDIDO, organization_id: ORG, user_id: EU, status: "proposto", acao: moverAcao, desfazer: null, tipo: "mover_card", created_at: new Date().toISOString() };
   rotas.mover.mockImplementation(async (req: NextRequest) => {
@@ -152,10 +164,10 @@ describe("confirmar", () => {
   it("⭐ automação: cria e liga; se não ligou, diz que ficou desligada", async () => {
     banco.pedido.acao = { tipo: "criar_automacao", corpo: { name: "Regra" }, rotulos: {} };
     rotas.criarRegra.mockResolvedValue(ok({ id: "regra-1", is_active: false }, {}));
-    rotas.mudarRegra.mockResolvedValue(ok({ id: "regra-1" }, {}));
+    rotas.mudarRegra.mockResolvedValue(ok({ ...banco.regra, is_active: true }, {}));
     await ir(confirmar);
     expect(await corpoDe(rotas.mudarRegra)).toEqual({ is_active: true });
-    expect(banco.pedido).toMatchObject({ status: "feito", desfazer: { tipo: "ligar_automacao", regra_id: "regra-1", ligar: false } });
+    expect(banco.pedido).toMatchObject({ status: "feito", desfazer: { tipo: "ligar_automacao", regra_id: "regra-1", ligar: false, retrato: retratoDaRegra(banco.regra) } });
 
     Object.assign(banco.pedido, { status: "proposto" });
     rotas.mudarRegra.mockResolvedValue(fail("forbidden", "Sem número.", 403, {}));
@@ -170,8 +182,50 @@ describe("confirmar", () => {
     banco.papel = "admin";
     banco.pedido.status = "proposto";
     await ir(confirmar);
-    expect(banco.inseridos[0]).toMatchObject({ tabela: "enquetes_do_grupo", linha: { organization_id: ORG, opcoes: [{ valor: "A", chamar: false }, { valor: "B", chamar: false }] } });
-    expect(banco.pedido).toMatchObject({ status: "feito", desfazer: { tipo: "cancelar_postagem", id: "p1" } });
+    expect(banco.inseridos[0]).toMatchObject({ tabela: "enquetes_do_grupo", linha: { organization_id: ORG, so_postagem: true, opcoes: [{ valor: "A", chamar: false }, { valor: "B", chamar: false }] } });
+    expect(banco.pedido).toMatchObject({ status: "feito", desfazer: { tipo: "cancelar_postagem", id: "p1", enquete: "x-1" } });
+
+    // Desfazer tira a postagem E aposenta a enquete que nasceu com ela.
+    rotas.cancelar.mockResolvedValue(ok({ canceladas: 1 }, {}));
+    await ir(desfazer);
+    expect(banco.pedido.status).toBe("desfeito");
+    expect(banco.enquetes).toEqual([{ patch: { ativa: false }, filtros: expect.arrayContaining([["organization_id", ORG], ["codigo", "x-1"], ["so_postagem", true]]) }]);
+  });
+
+  it("⭐ ligar automação: se ela foi mudada depois da prévia, não liga; e o Desfazer também confere", async () => {
+    rotas.mudarRegra.mockImplementation(async () => ((banco.regra.is_active = !banco.regra.is_active), ok({ ...banco.regra }, {})));
+    const acao = { tipo: "ligar_automacao", regra_id: "regra-1", nome: "Regra", ligar: true, retrato: retratoDaRegra(banco.regra) };
+    banco.pedido.acao = acao;
+    const texto = banco.regra.actions;
+    banco.regra.actions = [{ type: "send_whatsapp_message", config: { template: "outro texto" } }];
+    expect((await ir(confirmar)).corpo.data!.pedido).toMatchObject({ status: "falhou", erro: expect.stringContaining("foi mudada depois da prévia") });
+    expect(rotas.mudarRegra).not.toHaveBeenCalled();
+
+    banco.regra.actions = texto;
+    banco.pedido.status = "proposto";
+    await ir(confirmar);
+    expect(banco.regra.is_active).toBe(true);
+    banco.regra.conditions = [{ field: "lead.pipeline_id", op: "eq", value: "x" }];
+    expect((await ir(desfazer)).corpo.data!.pedido).toMatchObject({ status: "feito", erro: expect.stringContaining("foi mudada depois da prévia") });
+    banco.regra.conditions = [];
+    await ir(desfazer);
+    expect(banco.pedido.status).toBe("desfeito");
+    expect(banco.regra.is_active).toBe(false);
+  });
+
+  it("⭐ tarefa que alguém já mudou não é apagada pelo Desfazer", async () => {
+    banco.pedido.acao = { tipo: "criar_tarefa", corpo: { title: "Ligar" }, para: "Carla" };
+    banco.tarefa = { title: "Ligar", description: null, due_date: null, assigned_to: EU, status: "pending" };
+    rotas.criarTarefa.mockResolvedValue(ok({ task: { id: "t1" } }, {}));
+    rotas.apagarTarefa.mockImplementation(async () => ok({}, {}));
+    await ir(confirmar);
+    banco.tarefa.status = "done";
+    expect((await ir(desfazer)).corpo.data!.pedido).toMatchObject({ status: "feito", erro: expect.stringContaining("já foi mudada") });
+    expect(rotas.apagarTarefa).not.toHaveBeenCalled();
+    banco.tarefa.status = "pending";
+    await ir(desfazer);
+    expect(rotas.apagarTarefa).toHaveBeenCalledTimes(1);
+    expect(banco.pedido.status).toBe("desfeito");
   });
 
   it("pedido sob medida vira `enviado` e avisa sem levar o texto do pedido no e-mail", async () => {
@@ -179,6 +233,12 @@ describe("confirmar", () => {
     await ir(confirmar);
     expect(banco.pedido.status).toBe("enviado");
     expect(JSON.stringify(rotas.email.mock.calls)).not.toContain("texto do escritório");
+
+    // O e-mail falhou: o pedido já está na lista de quem responde.
+    banco.pedido.status = "proposto";
+    rotas.email.mockRejectedValueOnce(new Error("sem smtp"));
+    expect((await ir(confirmar)).status).toBe(200);
+    expect(banco.pedido.status).toBe("enviado");
   });
 });
 

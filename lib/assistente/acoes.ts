@@ -16,6 +16,8 @@ import { z } from "zod";
 
 import type { CreateAutomationRuleInput } from "@/lib/schemas/webhooks";
 
+import type { RegraDescrita } from "./descrever-regra";
+
 /** Os gatilhos oferecidos. Os que faltam pedem configuração que não cabe numa conversa curta. */
 export const GATILHOS = [
   "lead.created",
@@ -45,7 +47,7 @@ const passo = z.discriminatedUnion("faz", [
     faz: z.literal("criar_tarefa"),
     titulo: z.string().trim().min(1).max(200),
     prazo_em_dias: z.number().int().min(0).max(365),
-    para: apelido("P", "da pessoa").optional().describe("Sem isto, vai para o responsável do card."),
+    para: apelido("P", "da pessoa").optional().describe("Sem isto, vai para o responsável do card. Obrigatório nos gatilhos de reunião."),
   }),
   z.object({ faz: z.literal("passar_para"), pessoa: apelido("P", "da pessoa") }),
   z.object({
@@ -66,6 +68,7 @@ export const acaoDoModelo = z.discriminatedUnion("tipo", [
     nome: z.string().trim().min(3).max(80),
     quando: z.enum(GATILHOS),
     entrar_na_etapa: apelido("E", "da etapa").optional().describe("Só com lead.stage_changed ou lead.stage_stale: qual etapa."),
+    no_funil: apelido("F", "do funil").optional().describe("Só cards deste funil. Obrigatório com lead.silent_for quando manda WhatsApp."),
     com_a_etiqueta: z.string().trim().min(1).max(60).optional().describe("Só com lead.tag_added: qual etiqueta."),
     dias: z.number().int().min(1).max(365).optional().describe("Obrigatório com lead.stage_stale e lead.silent_for."),
     faz: z.array(passo).min(1).max(5),
@@ -78,7 +81,7 @@ export const acaoDoModelo = z.discriminatedUnion("tipo", [
     colocar_etiquetas: z.array(z.string().trim().min(1).max(60)).max(5).optional(),
     tirar_etiquetas: z.array(z.string().trim().min(1).max(60)).max(5).optional(),
     responsavel: apelido("P", "da pessoa").optional(),
-    campos: z.array(z.object({ campo: apelido("K", "do campo"), valor: z.string().trim().max(500) })).max(6).optional(),
+    campos: z.array(z.object({ campo: apelido("K", "do campo"), valor: z.string().trim().max(500).describe("No formato que a lista de campos diz. Vazio limpa o campo.") })).max(6).optional(),
   }),
   z.object({
     tipo: z.literal("criar_tarefa"),
@@ -111,9 +114,9 @@ export const acaoDoModelo = z.discriminatedUnion("tipo", [
 export type AcaoDoModelo = z.infer<typeof acaoDoModelo>;
 
 export type AcaoPronta =
-  | { tipo: "criar_automacao"; corpo: CreateAutomationRuleInput; rotulos: { quando: string; faz: PassoDescrito[] } }
-  | { tipo: "ligar_automacao"; regra_id: string; nome: string; ligar: boolean }
-  | { tipo: "mover_card"; lead_id: string; card: string; de: { id: string; nome: string }; para: { id: string; nome: string } }
+  | { tipo: "criar_automacao"; corpo: CreateAutomationRuleInput; rotulos: { quando: string; vale_para: string | null; faz: PassoDescrito[] } }
+  | { tipo: "ligar_automacao"; regra_id: string; nome: string; ligar: boolean; retrato: string; regra: GatilhoDaRegra; descricao: RegraDescrita }
+  | { tipo: "mover_card"; lead_id: string; card: string; de: { id: string; nome: string }; para: { id: string; nome: string; fecha: "ganho" | null } }
   | { tipo: "mudar_card"; lead_id: string; card: string; mudar: CamposDoCard; antes: CamposDoCard; linhas: Array<{ campo: string; de: string; para: string }> }
   | { tipo: "criar_tarefa"; corpo: { title: string; description?: string; due_date?: string; assigned_to?: string; lead_id?: string }; para: string; card?: string; prazo?: string }
   | {
@@ -123,14 +126,22 @@ export type AcaoPronta =
       enquete_nova?: { codigo: string; pergunta: string; opcoes: string[] };
       grupos: string[];
       quando: string;
-      repete: string | null;
+      /** Só com repetição: os dias, a hora, quantas vezes sai e até quando. */
+      repete: { dias: string; vezes: number; ate: string } | null;
+      /** O texto como sai, já com o "@all" que o envio acrescenta. */
       texto?: string;
       enquete?: { pergunta: string; opcoes: string[] };
+      /** As opções de uma enquete de campanha que põem quem vota na fila de contato no privado. */
+      chamam: string[];
       marcar_todos: boolean;
     }
   | { tipo: "fechar_agenda"; corpo: { exception_date: string; user_id: string; start_minute: number; end_minute: number; reason?: string }; pessoa: string; dia: string; horario: string; marcados: number }
   | { tipo: "chamar_o_time"; resumo: string; time_faz: string; eu_faco: string | null; escritorio: string };
 
+export interface GatilhoDaRegra {
+  trigger_event: string;
+  trigger_config: Record<string, unknown> | null;
+}
 export type TipoDeAcao = AcaoPronta["tipo"];
 export interface CamposDoCard {
   tags?: string[];
