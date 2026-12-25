@@ -77,7 +77,7 @@ describe("criar automação", () => {
   });
 
   it("⭐ mensagem no WhatsApp: a prévia mostra o texto exato que vai na regra", () => {
-    const texto = "Oi, {{contact.name}}. Sua reunião está marcada.";
+    const texto = "Oi, {{primeiro_nome}}. Sua reunião está marcada.";
     const acao = pronta({
       tipo: "criar_automacao",
       nome: "Aviso",
@@ -92,7 +92,9 @@ describe("criar automação", () => {
       },
     });
     const d = desenhar(acao, t);
-    expect(d.mensagens).toEqual([texto]);
+    expect(d.mensagens).toEqual(["Oi, [primeiro nome da pessoa]. Sua reunião está marcada."]);
+    // Marcação que sairia em branco para o cliente é recusada.
+    expect(recusa({ tipo: "criar_automacao", nome: "Aviso", quando: "lead.created", faz: [{ faz: "mandar_whatsapp", numero: "N1", texto: "Oi {{lead.cpf}}" }] })).toContain("primeiro_nome");
     expect(d.aviso).toContain("não volta");
   });
 

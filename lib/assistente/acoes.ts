@@ -51,7 +51,7 @@ const passo = z.discriminatedUnion("faz", [
   z.object({
     faz: z.literal("mandar_whatsapp"),
     numero: apelido("N", "do número"),
-    texto: z.string().trim().min(1).max(2000).describe("O texto EXATO que o cliente recebe. {{contact.name}} vira o nome."),
+    texto: z.string().trim().min(1).max(2000).describe("O texto EXATO que o cliente recebe. {{primeiro_nome}} vira o primeiro nome dele; é a única marcação aceita, além de {{nome}}."),
   }),
 ]);
 

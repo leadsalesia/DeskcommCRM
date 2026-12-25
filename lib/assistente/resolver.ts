@@ -117,6 +117,8 @@ export function resolverAcao(a: AcaoDoModelo, c: ContextoDoEscritorio, quem: { i
             break;
           }
           case "mandar_whatsapp": {
+            // Marcação desconhecida sairia em branco para o cliente.
+            if (/[{}]/.test(p.texto.replace(/\{\{(primeiro_nome|nome)\}\}/g, ""))) return nao("No texto, só {{primeiro_nome}} e {{nome}} são aceitos.");
             const n = c.numeros.get(p.numero);
             if (!n) return nao(`Não existe o número ${p.numero}.`);
             actions.push({ type: "send_whatsapp_message", config: { channel_session_id: n.id, template: p.texto } });
@@ -232,6 +234,7 @@ export function resolverAcao(a: AcaoDoModelo, c: ContextoDoEscritorio, quem: { i
     }
     case "postar_no_grupo": {
       if (!c.agenda_dos_grupos.ligada) return nao("A postagem em grupo está desligada neste escritório. Use chamar_o_time para pedir a ligação.");
+      if (/[{}]/.test(`${a.texto ?? ""}${JSON.stringify(a.enquete ?? "").slice(1, -1)}`)) return nao("Mensagem de grupo não troca marcação por nome. Escreva o texto pronto.");
       if (!!a.texto === !!a.enquete) return nao("Mande texto OU enquete, um dos dois.");
       const grupos = a.grupos.map((g) => c.grupos.get(g));
       if (grupos.some((g) => !g)) return nao("Um dos grupos não existe na lista.");

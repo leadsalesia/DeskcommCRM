@@ -18506,6 +18506,8 @@ export const DICIONARIO: Traducoes = {
   "Trocar a resposta": { es: "Cambiar la respuesta" },
   "Usar a sugestão": { es: "Usar la sugerencia" },
   "Vai funcionar assim": { es: "Va a funcionar así" },
+  "[primeiro nome da pessoa]": { es: "[primer nombre de la persona]" },
+  "[nome da pessoa]": { es: "[nombre de la persona]" },
   "Vai sair escrito assim:": { es: "Va a salir escrito así:" },
   "Valor, prazo e o que você precisa deles": { es: "Precio, plazo y lo que necesitas de ellos" },
   "Vendo isso para você…": { es: "Viéndolo para ti…" },

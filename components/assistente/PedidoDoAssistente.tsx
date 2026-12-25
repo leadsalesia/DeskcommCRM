@@ -72,8 +72,8 @@ export function PedidoDoAssistente({
         </div>
       ) : null}
 
-      {d.alcance ? <p>{d.alcance}</p> : null}
-      {d.aviso ? <p className="rounded-lg bg-warning-bg p-3 text-sm text-warning-fg">{d.aviso}</p> : null}
+      {esperando && d.alcance ? <p>{d.alcance}</p> : null}
+      {esperando && d.aviso ? <p className="rounded-lg bg-warning-bg p-3 text-sm text-warning-fg">{d.aviso}</p> : null}
 
       {esperando && sugestao ? (
         <div className="space-y-2 rounded-lg border border-dashed p-3">

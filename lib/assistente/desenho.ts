@@ -23,6 +23,10 @@ export interface Desenho {
 
 type T = (texto: string) => string;
 
+/** `{{nome}}` não diz nada a um leigo: a prévia mostra onde o nome entra. */
+const comNome = (texto: string, t: T) =>
+  texto.replaceAll("{{primeiro_nome}}", t("[primeiro nome da pessoa]")).replaceAll("{{nome}}", t("[nome da pessoa]"));
+
 export function desenhar(acao: AcaoPronta, t: T, medido: { vezes?: number | null } = {}): Desenho {
   const base: Pick<Desenho, "mensagens" | "opcoes" | "alcance" | "aviso" | "da_para_desfazer"> = {
     mensagens: [],
@@ -33,7 +37,7 @@ export function desenhar(acao: AcaoPronta, t: T, medido: { vezes?: number | null
   };
   switch (acao.tipo) {
     case "criar_automacao": {
-      const mensagens = acao.rotulos.faz.flatMap((p) => (p.mensagem ? [p.mensagem] : []));
+      const mensagens = acao.rotulos.faz.flatMap((p) => (p.mensagem ? [comNome(p.mensagem, t)] : []));
       return {
         ...base,
         titulo: t("Vai funcionar assim"),

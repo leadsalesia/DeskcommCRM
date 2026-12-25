@@ -3637,3 +3637,19 @@ mudada pela IA.
 Achado: até a v1.87.100 nenhum código era aceito, porque o cadastro gravava o hash num formato
 que o login não lia. O onboarding fresco já mostrava os dez códigos na tela, mas nenhum caso
 usava um deles.
+
+### J51 — A equipe pede um ajuste ao assistente do CRM `[P1]` (PC-107)
+
+| caso | o que se faz | o que se espera | estado |
+|---|---|---|---|
+| J51.1 | abre o Assistente pelo menu ou pela lâmpada do topo, pela primeira vez | exemplos para tocar e a conta de pedidos do mês | **E2E** — `tests/e2e/assistente-do-crm.spec.ts` |
+| J51.2 | lê a prévia de mover um card, confirma e desfaz | nada muda antes do Confirmar; o card anda pela rota da tela; o Desfazer devolve | **E2E** (mesmo arquivo) |
+| J51.3 | no celular, abre pela barra de baixo uma mensagem de grupo | o texto exato que vai sair aparece inteiro, sem rolagem lateral | **E2E** (mesmo arquivo) |
+| J51.4 | empresa com a chave desligada (o padrão) | nenhuma porta no menu, no topo ou no celular | **E2E** (mesmo arquivo) |
+| J51.5 | confirma duas vezes, confirma pedido de outra pessoa ou vencido, card que andou depois da prévia | uma vez só; recusado; não mexe e diz por quê | **UNIT** — `tests/unit/assistente-rotas.test.ts` |
+| J51.6 | a IA propõe algo fora da lista, com etapa inventada ou sugestão com porcentagem | recusado antes da prévia; a sugestão some | **UNIT** — `lib/assistente/resolver.test.ts`, `tests/unit/assistente-turno.test.ts` |
+| J51.7 | as duas tabelas pela sessão do usuário | sem leitura nem escrita | **DB** — `tests/invariants/assistente-interno.test.ts` |
+
+Não provado: a conversa com o modelo de verdade (o CI não tem chave de IA, e os testes usam um
+modelo dublado). O desenho das telas, com dados fictícios, está em
+`evidence/assistente-do-crm/telas-com-dados-ficticios.png`.

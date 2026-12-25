@@ -44,6 +44,13 @@ export interface ContextoDoEscritorio {
 
 const MAX = 60;
 
+/** O nome da conexão, ou o final do número: a pessoa precisa saber por onde a mensagem sai. */
+function nomeDoNumero(s: { display_name: string | null; phone_number: string | null }): string {
+  const nome = s.display_name?.trim();
+  if (nome) return nome;
+  return s.phone_number ? `WhatsApp final ${s.phone_number.slice(-4)}` : "WhatsApp";
+}
+
 export async function lerContexto(admin: SupabaseClient, orgId: string): Promise<ContextoDoEscritorio> {
   const [org, funis, etapas, membros, sessoes, grupos, regras, agenda, enquetes] = await Promise.all([
     admin.from("organizations").select("display_name, timezone").eq("id", orgId).maybeSingle(),
@@ -92,7 +99,7 @@ export async function lerContexto(admin: SupabaseClient, orgId: string): Promise
       ),
     ),
     pessoas: comApelido("P", ids.map((id) => ({ id, nome: nomes.get(id) ?? "Pessoa sem nome" }))),
-    numeros: comApelido("N", linhasDeSessao.map((s) => ({ id: s.id, nome: s.display_name ?? s.phone_number ?? "WhatsApp" }))),
+    numeros: comApelido("N", linhasDeSessao.map((s) => ({ id: s.id, nome: nomeDoNumero(s) }))),
     grupos: comApelido(
       "G",
       ((grupos.data ?? []) as Array<{ group_chat_id: string; subject: string | null; channel_session_id: string }>)

@@ -9,6 +9,7 @@ Para consultar na hora, veja a seção 'Como consultar na hora' do SKILL.md.
 | Tela | Caminho | Serve para | Quem vê | Observação |
 |---|---|---|---|---|
 | Inbox | Atendimento → Inbox `/app/inbox` | As conversas de WhatsApp, com você e a IA atendendo lado a lado. | todos | Mostra quantas conversas esperam uma pessoa (aba Fila). |
+| Assistente | Atendimento → Assistente `/app/assistente` | Pergunte como usar o CRM ou peça um ajuste: automação, card, tarefa, agenda e mensagem no grupo. | atendente ou acima | Só aparece se o assistente estiver ligado na empresa. |
 | Radar | Atendimento → Radar `/app/radar` | Quem esfriou e ainda está aberto — o que corre risco de morrer sem resposta. | todos |  |
 | Agenda | Atendimento → Agenda `/app/agenda` | O que está marcado, com quem, e quem atende — seu e da equipe. | todos |  |
 | Respostas rápidas | Atendimento → Respostas rápidas `/app/templates` | Scripts salvos para responder mais rápido, seus ou da equipe. | todos |  |
