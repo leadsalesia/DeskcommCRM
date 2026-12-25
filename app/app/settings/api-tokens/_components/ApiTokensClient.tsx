@@ -10,6 +10,7 @@ import {
   useRevokeApiToken,
   type CreatedApiToken,
 } from "@/hooks/team/useApiTokens";
+import { ESCOPOS_DO_ESCRITORIO, MAX_DIAS_DA_CHAVE_DO_ESCRITORIO } from "@/lib/api-tokens/limite-do-escritorio";
 import { copyToClipboard } from "@/lib/clipboard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -71,7 +72,12 @@ const SCOPES: { id: string; label: string }[] = [
   { id: "audit:read", label: "Ler o log de auditoria" },
 ];
 
-export function ApiTokensClient() {
+const DO_ESCRITORIO = SCOPES.filter((s) => (ESCOPOS_DO_ESCRITORIO as readonly string[]).includes(s.id));
+
+/** `semLimite`: quem administra a instalação. O escritório vê só o que pode dar (PC-105). */
+export function ApiTokensClient({ semLimite }: { semLimite: boolean }) {
+  const opcoes = semLimite ? SCOPES : DO_ESCRITORIO;
+  const validadeInicial = semLimite ? "" : String(MAX_DIAS_DA_CHAVE_DO_ESCRITORIO);
   const tagDoIdioma = useTagDeIdioma();
   const t = useT();
   const { data, isLoading } = useApiTokens();
@@ -81,7 +87,7 @@ export function ApiTokensClient() {
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<string[]>([]);
-  const [expiresInDays, setExpiresInDays] = useState<string>("");
+  const [expiresInDays, setExpiresInDays] = useState<string>(validadeInicial);
   const [created, setCreated] = useState<CreatedApiToken | null>(null);
 
   const tokens = data?.data ?? [];
@@ -101,7 +107,7 @@ export function ApiTokensClient() {
       setCreated(res.data);
       setName("");
       setScopes([]);
-      setExpiresInDays("");
+      setExpiresInDays(validadeInicial);
       setCreateOpen(false);
     } catch {
       /* noop */
@@ -208,8 +214,15 @@ export function ApiTokensClient() {
             </div>
             <div className="space-y-2">
               <Label>{t("Escopos")}</Label>
+              {semLimite ? null : (
+                <p className="text-sm text-muted-foreground">
+                  {t(
+                    "A chave trabalha como um atendente. Ela não mexe na IA, na equipe nem nas configurações. Para uma integração com mais acesso, fale com quem administra o sistema.",
+                  )}
+                </p>
+              )}
               <div className="flex flex-wrap gap-2">
-                {SCOPES.map((s) => (
+                {opcoes.map((s) => (
                   <button
                     type="button"
                     key={s.id}
@@ -227,15 +240,18 @@ export function ApiTokensClient() {
               </div>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="t-exp">{t("Expira em (dias) — opcional")}</Label>
+              <Label htmlFor="t-exp">
+                {semLimite ? t("Expira em (dias) — opcional") : t("Vale por quantos dias (no máximo 90)")}
+              </Label>
               <Input
                 id="t-exp"
                 type="number"
                 min={1}
-                max={365}
+                max={semLimite ? 365 : MAX_DIAS_DA_CHAVE_DO_ESCRITORIO}
+                required={!semLimite}
                 value={expiresInDays}
                 onChange={(e) => setExpiresInDays(e.target.value)}
-                placeholder="365"
+                placeholder={semLimite ? "365" : "90"}
               />
             </div>
             <DialogFooter>

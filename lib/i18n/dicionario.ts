@@ -7657,6 +7657,14 @@ export const DICIONARIO: Traducoes = {
   },
   "Worker de import": { es: "Worker de import" },
   "Expira em (dias) — opcional": { es: "Expira en (días) — opcional" },
+  "Vale por quantos dias (no máximo 90)": { es: "Vale por cuántos días (máximo 90)" },
+  "Escolha a validade da chave: de 1 a 90 dias.": { es: "Elige la validez de la clave: de 1 a 90 días." },
+  "A chave trabalha como um atendente. Ela não mexe na IA, na equipe nem nas configurações. Para uma integração com mais acesso, fale com quem administra o sistema.": {
+    es: "La clave trabaja como un agente. No modifica la IA, el equipo ni la configuración. Para una integración con más acceso, habla con quien administra el sistema.",
+  },
+  "Esta chave pediu mais acesso do que o escritório pode dar. Ela trabalha como atendente; para uma integração com mais acesso, fale com quem administra o sistema.": {
+    es: "Esta clave pidió más acceso del que la oficina puede dar. Trabaja como agente; para una integración con más acceso, habla con quien administra el sistema.",
+  },
   Criar: { es: "Crear" },
   "Token criado": { es: "Token creado" },
   "Copie e guarde agora — não conseguiremos exibir novamente.": {

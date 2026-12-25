@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 
+import { administraAInstalacao } from "@/lib/auth/administra-a-instalacao";
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { ROLE_RANK } from "@/lib/auth/types";
 import { ApiTokensClient } from "./_components/ApiTokensClient";
@@ -25,7 +26,7 @@ export default async function ApiTokensPage() {
           {traduzir("na criação.", idioma)}
         </p>
       </header>
-      <ApiTokensClient />
+      <ApiTokensClient semLimite={administraAInstalacao(user)} />
     </div>
   );
 }
