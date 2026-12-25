@@ -20,14 +20,16 @@ export function TokensDoCicloCard({ ciclo, idioma, fuso }: { ciclo: TokensDoCicl
   const desde = formatadorDeData(idioma, fuso, { dateStyle: "short" }).format(new Date(ciclo.ciclo_desde));
   const total = ciclo.franquia + ciclo.credito;
   const pct = total > 0 ? Math.min(100, Math.round((ciclo.usados / total) * 100)) : 100;
-  const acabou = ciclo.restantes <= 0;
+  const acabou = ciclo.para_no_limite && ciclo.restantes <= 0;
 
   return (
     <Card className="flex flex-col gap-3 p-5" data-testid="tokens-do-ciclo-uso">
       <div>
         <h2 className="text-lg font-semibold">{t("Tokens de IA do ciclo")}</h2>
         <p className="text-sm text-muted-foreground">
-          {t("Ciclo desde")} {desde}. {t("Quando os tokens do ciclo acabam, as conversas vão para a equipe até a recarga.")}
+          {t("Ciclo desde")} {desde}. {ciclo.para_no_limite
+            ? t("Quando os tokens do ciclo acabam, as conversas vão para a equipe até a recarga.")
+            : t("A IA continua atendendo quando os tokens do ciclo acabam. O que passar da franquia é cobrado à parte.")}
         </p>
       </div>
       <div
@@ -57,6 +59,14 @@ export function TokensDoCicloCard({ ciclo, idioma, fuso }: { ciclo: TokensDoCicl
         <dd className="text-right font-medium tabular-nums" data-testid="uso-tokens-restantes">
           {tokens(ciclo.restantes)}
         </dd>
+        {!ciclo.para_no_limite && ciclo.excedente > 0 && (
+          <>
+            <dt className="font-medium">{t("Além da franquia")}</dt>
+            <dd className="text-right font-medium tabular-nums" data-testid="uso-tokens-excedente">
+              {tokens(ciclo.excedente)}
+            </dd>
+          </>
+        )}
       </dl>
       <Link href="/app/settings/billing" className="text-sm font-medium text-primary underline-offset-4 hover:underline">
         {t("Recarregar em Plano e cobrança")}

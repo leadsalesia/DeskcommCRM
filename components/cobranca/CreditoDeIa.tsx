@@ -89,7 +89,9 @@ export function CreditoDeIa({ extrato, fuso }: { extrato: ExtratoDeCredito; fuso
       <header>
         <h2 className="text-sm font-semibold">{t("Crédito de IA extra")}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          {extrato.tokens
+          {extrato.tokens && !extrato.tokens.para_no_limite
+            ? t("A IA continua atendendo quando os tokens do ciclo acabam. O que passar da franquia é cobrado à parte, e os tokens comprados cobrem o que passou neste ciclo. O que sobrar vale até o fim do ciclo seguinte.")
+            : extrato.tokens
             ? t("Quando os tokens de IA do ciclo acabam, as conversas vão para a equipe. Os tokens comprados liberam a IA de novo na hora em que o pagamento é confirmado. O que sobrar vale até o fim do ciclo seguinte.")
             : t("Quando o uso de IA incluído no plano acaba, as conversas vão para a equipe. O crédito comprado libera a IA de novo na hora em que o pagamento é confirmado. O que sobrar vale até o fim do mês seguinte.")}
         </p>
@@ -111,6 +113,12 @@ export function CreditoDeIa({ extrato, fuso }: { extrato: ExtratoDeCredito; fuso
           <dd className="text-right tabular-nums" data-testid="tokens-usados">{tokens(extrato.tokens.usados)}</dd>
           <dt className="font-medium">{t("Tokens restantes")}</dt>
           <dd className="text-right font-medium tabular-nums" data-testid="tokens-restantes">{tokens(extrato.tokens.restantes)}</dd>
+          {!extrato.tokens.para_no_limite && extrato.tokens.excedente > 0 && (
+            <>
+              <dt className="font-medium">{t("Além da franquia neste ciclo")}</dt>
+              <dd className="text-right font-medium tabular-nums" data-testid="tokens-excedente">{tokens(extrato.tokens.excedente)}</dd>
+            </>
+          )}
         </dl>
       )}
 

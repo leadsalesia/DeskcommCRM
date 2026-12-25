@@ -63,10 +63,12 @@ export interface PacoteDeCredito {
   ia_usd_cents: number | null;
   /** Migration 9054: tokens do pacote (para planos em tokens); nulo = pacote em dólar. */
   tokens: number | null;
+  /** Migration 9067: o plano dono do pacote; nulo = todo plano que não tem pacote próprio. */
+  plano_id?: string | null;
   arquivado_em: string | null;
 }
 
-export const COLUNAS_DO_PACOTE = "id, nome, preco_cents, ia_usd_cents, tokens, arquivado_em, created_at, updated_at";
+export const COLUNAS_DO_PACOTE = "id, nome, preco_cents, ia_usd_cents, tokens, plano_id, arquivado_em, created_at, updated_at";
 
 /** Por que a empresa não vê a compra. `null` = vê. */
 export type MotivoSemOferta =
@@ -125,6 +127,10 @@ export interface ExtratoDeCredito {
     usados: number;
     credito: number;
     restantes: number;
+    /** O que passou da franquia e do crédito no ciclo (migration 9067). */
+    excedente: number;
+    /** Falso: a IA continua atendendo depois da franquia (migration 9067). */
+    para_no_limite: boolean;
     ciclo_desde: string;
   } | null;
   /** Em PORCENTAGEM (nunca dólar nem custo). `null` quando o plano não tem teto de IA. */
@@ -164,7 +170,12 @@ async function lerAssinatura(admin: SupabaseClient, orgId: string): Promise<Assi
   return (data as Assinatura | null) ?? null;
 }
 
-async function pacotesAtivos(admin: SupabaseClient, emTokens: boolean): Promise<PacoteDeCredito[]> {
+/**
+ * Os pacotes à venda para ESTE plano: os dele, quando existem; senão, os que não
+ * têm dono (migration 9067). O preço por token muda de empresa para empresa, e o
+ * pacote de uma não pode aparecer para a outra.
+ */
+async function pacotesAtivos(admin: SupabaseClient, emTokens: boolean, planoId: string): Promise<PacoteDeCredito[]> {
   const { data, error } = await admin
     .from("cobranca_pacotes_credito_ia")
     .select(COLUNAS_DO_PACOTE)
@@ -172,7 +183,9 @@ async function pacotesAtivos(admin: SupabaseClient, emTokens: boolean): Promise<
     .order("preco_cents", { ascending: true });
   if (error) throw new Error(`credito_ia: pacotes ilegíveis (${error.code ?? "sem_codigo"})`);
   // Plano em tokens só vê pacote em tokens; plano em dólar, só pacote em dólar.
-  return ((data ?? []) as PacoteDeCredito[]).filter((p) => ((p.tokens ?? null) !== null) === emTokens);
+  const daUnidade = ((data ?? []) as PacoteDeCredito[]).filter((p) => ((p.tokens ?? null) !== null) === emTokens);
+  const doPlano = daUnidade.filter((p) => p.plano_id === planoId);
+  return doPlano.length > 0 ? doPlano : daUnidade.filter((p) => (p.plano_id ?? null) === null);
 }
 
 /**
@@ -211,7 +224,7 @@ async function lerOferta(
   const base = { assinatura, tetoUsd, franquiaTokens };
   if (tetoUsd === null && franquiaTokens === null) return { motivo: "sem_teto", ...base, pacotes: [] };
   if (p?.oferece_credito_ia !== true) return { motivo: "plano_sem_oferta", ...base, pacotes: [] };
-  const pacotes = await pacotesAtivos(admin, franquiaTokens !== null);
+  const pacotes = await pacotesAtivos(admin, franquiaTokens !== null, assinatura.plano_id);
   if (pacotes.length === 0) return { motivo: "sem_pacote", ...base, pacotes };
   // Teste grátis com o 1º pagamento pendente: a cobrança avulsa paga não pode
   // ser lida como "já pagou" pela leitura da assinatura (e virar suspensão).
@@ -238,12 +251,23 @@ export type TokensDoCiclo = NonNullable<ExtratoDeCredito["tokens"]>;
 
 /** A conta de tokens do ciclo pago (9054): franquia + crédito − usados. Nunca custo. */
 async function contaDeTokensDoCiclo(admin: SupabaseClient, orgId: string, franquia: number): Promise<TokensDoCiclo> {
-  const [usados, credito, desde] = await Promise.all([
+  const [usados, credito, desde, para] = await Promise.all([
     numeroDaRpc(admin, "fn_tokens_de_ia_do_ciclo", orgId),
     numeroDaRpc(admin, "fn_credito_em_tokens_disponivel", orgId),
     textoDaRpc(admin, "fn_inicio_do_ciclo_de_ia", orgId),
+    admin.rpc("fn_ia_para_no_limite", { p_org: orgId }),
   ]);
-  return { franquia, usados, credito, restantes: Math.max(0, franquia + credito - usados), ciclo_desde: desde };
+  if (para.error) throw new Error(`credito_ia: fn_ia_para_no_limite falhou (${para.error.code ?? "sem_codigo"})`);
+  const saldo = franquia + credito - usados;
+  return {
+    franquia,
+    usados,
+    credito,
+    restantes: Math.max(0, saldo),
+    excedente: Math.max(0, -saldo),
+    para_no_limite: para.data !== false,
+    ciclo_desde: desde,
+  };
 }
 
 /**

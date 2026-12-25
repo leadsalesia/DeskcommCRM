@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 import { fail, ok } from '@/lib/api/wrappers';
 import { requireRole } from '@/lib/auth/require-role';
 import { roleAtLeast } from '@/lib/auth/types';
+import { empresaVeIaSoEmTokens } from '@/lib/cobranca/so-tokens';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 export const dynamic = 'force-dynamic';
@@ -68,6 +69,8 @@ export async function GET(req: NextRequest): Promise<Response> {
     arr.push(c);
     porJob.set(c.job_id, arr);
   }
+  // Empresa em plano com franquia em tokens não recebe custo em dinheiro (9054).
+  const soTokens = await empresaVeIaSoEmTokens(db, authz.org.orgId);
   const casos = linhas.map((l) => {
     const observacao = l.message_id ? porMensagem.get(l.message_id) : null;
     const custos = l.job_id ? porJob.get(l.job_id) ?? [] : [];
@@ -86,8 +89,8 @@ export async function GET(req: NextRequest): Promise<Response> {
       destino_jev: observacao?.rotulo_jev ?? null,
       destino_tradicional: observacao?.rotulo_atual ?? null,
       concordou_destino: observacao?.concordou ?? null,
-      custo_jev_cents: custoJev,
-      custo_tradicional_cents: custoTradicional,
+      custo_jev_cents: soTokens ? null : custoJev,
+      custo_tradicional_cents: soTokens ? null : custoTradicional,
       custo_incompleto: custoJev === null || custoTradicional === null,
     };
   }).filter((l) => !filtro.modelo || l.modelo_jev === filtro.modelo);
@@ -105,7 +108,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       sem_reserva: casos.filter((l) => l.modo === 'jev_sob_demanda' && l.origem === 'jev').length,
       reservas: casos.filter((l) => l.origem === 'reserva').length,
       motivos_reserva: Object.fromEntries(['falha_jev','baixa_confianca','sem_intencao','intencao_invalida'].map((m) => [m, casos.filter((l) => l.motivo_reserva === m).length])),
-      custo_total_cents: custosConhecidos.reduce((s, l) => s + Number(l.custo_jev_cents ?? 0) + Number(l.custo_tradicional_cents ?? 0), 0),
+      custo_total_cents: soTokens ? null : custosConhecidos.reduce((s, l) => s + Number(l.custo_jev_cents ?? 0) + Number(l.custo_tradicional_cents ?? 0), 0),
       custos_incompletos: casos.length - custosConhecidos.length,
       mediana_ms: quantil(tempos, .5), p95_ms: quantil(tempos, .95),
       comparacoes_destino: pares.length,

@@ -11,6 +11,7 @@ import { traduzir } from "@/lib/i18n/dicionario";
 import { normalizarIdioma } from "@/lib/i18n/idiomas";
 import { moduloLigado } from "@/lib/instalacao/modulos";
 import { COLUNAS_DO_PACOTE } from "@/lib/cobranca/credito-ia";
+import { lerConsumoDosClientes } from "@/lib/cobranca/consumo-dos-clientes";
 import { COLUNAS_DO_PLANO } from "@/lib/schemas/cobranca-plano";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -81,6 +82,15 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
   const data = new Intl.DateTimeFormat(idioma, { dateStyle: "short" });
   const quando = (v: string | null) => (v ? data.format(new Date(v)) : "—");
   const agora = new Date();
+  // Migration 9067: quem está em tokens e quanto passou da franquia, no ciclo
+  // atual e no que fechou — é o número que o dono cobra à parte.
+  const emTokens = new Set(lista.filter((p) => p.franquia_tokens !== null).map((p) => p.id));
+  const consumo = await lerConsumoDosClientes(
+    admin,
+    pagantes.filter((c) => emTokens.has(c.cobranca_assinaturas.plano_id)).map((c) => c.id),
+  );
+  const mi = new Intl.NumberFormat(idioma, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const milhoes = (n: number) => `${mi.format(n / 1_000_000)} ${t("mi")}`;
 
   const clientesDaTela =
     pagantes.length === 0 ? (
@@ -94,6 +104,8 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
               <th className="pr-4 font-medium">{t("Plano")}</th>
               <th className="pr-4 font-medium">{t("Situação")}</th>
               <th className="pr-4 font-medium">{t("Próximo vencimento")}</th>
+              <th className="pr-4 font-medium">{t("Tokens no ciclo")}</th>
+              <th className="pr-4 font-medium">{t("Além da franquia: agora / ciclo anterior")}</th>
               <th className="pr-4 font-medium">{t("Em atraso desde")}</th>
               <th className="pr-4 font-medium">{t("Última leitura")}</th>
               <th className="pr-4 font-medium">{t("Problema")}</th>
@@ -103,6 +115,7 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
           <tbody>
             {pagantes.map((c) => {
               const a = c.cobranca_assinaturas;
+              const uso = consumo.get(c.id);
               const atrasada = a.provedor !== null && leituraAtrasada(a.relida_em, agora, 26);
               return (
                 <tr key={c.id} className="border-t">
@@ -113,6 +126,8 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
                   </td>
                   <td className="pr-4">{t(ROTULO_DO_ESTADO[a.estado])}</td>
                   <td className="pr-4">{quando(a.estado === "trial" ? a.trial_ate : a.proximo_vencimento)}</td>
+                  <td className="pr-4 tabular-nums">{uso ? `${milhoes(uso.usados)} / ${milhoes(uso.franquia)}` : "—"}</td>
+                  <td className="pr-4 tabular-nums">{uso ? `${milhoes(uso.excedente)} / ${milhoes(uso.excedenteAnterior)}` : "—"}</td>
                   <td className={a.estado === "em_atraso" ? "pr-4 text-error-fg" : "pr-4"}>{a.estado === "em_atraso" ? quando(a.vencida_desde) : "—"}</td>
                   <td className={atrasada ? "pr-4 text-error-fg" : "pr-4"}>{a.provedor ? quando(a.relida_em) : "—"}</td>
                   <td className="pr-4">{a.ultimo_erro ? t(ROTULO_DO_ERRO[a.ultimo_erro]) : "—"}</td>
@@ -151,6 +166,16 @@ export default async function CobrancaPage({ searchParams }: { searchParams: Pro
               <CreditosDeIaDaInstalacao
                 pacotes={(pacotes.data ?? []) as PacoteDaTela[]}
                 empresas={pagantes.map((c) => ({ id: c.id, nome: c.display_name }))}
+                planos={lista
+                  .filter((p) => p.arquivado_em === null)
+                  .map((p) => ({
+                    id: p.id,
+                    nome: p.nome,
+                    empresas: pagantes
+                      .filter((c) => c.cobranca_assinaturas.plano_id === p.id)
+                      .map((c) => c.display_name)
+                      .join(", "),
+                  }))}
               />
             </>
           ),

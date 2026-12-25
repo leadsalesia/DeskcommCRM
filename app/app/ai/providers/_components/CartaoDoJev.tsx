@@ -82,6 +82,8 @@ export interface DadosDoJev {
     custo_cents: number | null;
     /** Alguma medição veio de uma versão sem preço na tabela: a soma é parcial. */
     custo_incompleto: boolean;
+    /** Empresa em plano com franquia em tokens: a tela não mostra custo. */
+    custo_oculto?: boolean;
     latencia_media_ms: number | null;
     reservas: number;
     /** Conversas em que a nota do Jev ficou abaixo do corte da passagem para humano. */
@@ -1292,10 +1294,12 @@ function Ligado({
               do cliente rende uma resposta por tarefa. */}
           <Numero rotulo={t("Respostas do Jev")} valor={inteiro.format(n.decisoes)} />
           <Numero rotulo={t("Clientes irritados percebidos")} valor={inteiro.format(n.irritados)} />
-          <Numero
-            rotulo={t("Custo")}
-            valor={n.custo_cents === null ? "—" : usd.format(n.custo_cents / 100)}
-          />
+          {!n.custo_oculto && (
+            <Numero
+              rotulo={t("Custo")}
+              valor={n.custo_cents === null ? "—" : usd.format(n.custo_cents / 100)}
+            />
+          )}
           <Numero
             rotulo={t("Tempo médio")}
             valor={n.latencia_media_ms === null ? "—" : `${segundos.format(n.latencia_media_ms / 1000)} s`}

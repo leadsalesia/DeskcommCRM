@@ -90,6 +90,7 @@ import { roleAtLeast } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { logger } from "@/lib/logger";
 import { aiDispatchModeSchema } from "@/lib/schemas/settings";
+import { empresaVeIaSoEmTokens } from "@/lib/cobranca/so-tokens";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { env } from "@/lib/env";
@@ -560,6 +561,7 @@ export async function GET(): Promise<Response> {
 
   const config = lerConfigDoJev(orgRes.data?.settings);
   const { numeros, ultima_falha } = numerosDaSemana(semana.linhas);
+  const soTokens = await empresaVeIaSoEmTokens(createAdminClient(), org.orgId);
   // A ORIGEM é a primeira coisa que se resolve: ela escolhe qual credencial é
   // "a chave do Jev" e qual bloco de provedor o cartão mostra.
   const origem = config.origem;
@@ -632,6 +634,8 @@ export async function GET(): Promise<Response> {
       roteador_tem_ia_de_sempre: roteadorTemIaDeSempre,
       numeros: {
         ...numeros,
+        // Empresa em plano com franquia em tokens não recebe custo em dinheiro (9054).
+        ...(soTokens ? { custo_cents: null, custo_incompleto: false, custo_oculto: true } : {}),
         irritados: irritadosPercebidos(percebidasRes.data ?? []),
         observacao: doClima,
       },
