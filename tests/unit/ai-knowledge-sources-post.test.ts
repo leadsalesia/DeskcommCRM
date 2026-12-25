@@ -29,6 +29,9 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { AuthUser } from "@/lib/auth/types";
 
+vi.mock("@/lib/ai/gasto-fora-do-atendimento/servidor", () => ({
+  recusaDeGastoForaDoAtendimento: vi.fn(async () => null),
+}));
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/auth/server", () => ({
   loadAuthUser: vi.fn(),
