@@ -61227,6 +61227,163 @@ comment on function public.fn_fechar_conversas_paradas(uuid, integer, text[], in
 
 notify pgrst, 'reload schema';
 
+-- ---- chave de API do escritório tem limite (migration 9066) ----
+-- Pela sessão de quem não administra a instalação: só permissões de atendente e
+-- validade de até 90 dias. Vale na criação; chave antiga não muda.
+create or replace function public.fn_api_tokens_limite_do_escritorio()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_fora text;
+begin
+  -- Sem pessoa na sessão é o servidor (service_role): a chave efêmera da IA, a da
+  -- integração e a da agência nascem por ele, cada uma com a sua regra.
+  if auth.uid() is null or public.fn_is_platform_admin_full() then
+    return new;
+  end if;
+
+  if tg_op = 'UPDATE' then
+    -- Pela sessão do escritório, a chave só se renomeia e se revoga.
+    if new.scopes is distinct from old.scopes
+       or new.expires_at is distinct from old.expires_at
+       or new.token_hash is distinct from old.token_hash
+       or new.organization_id is distinct from old.organization_id
+       or new.created_by is distinct from old.created_by
+       or new.ips_permitidos is distinct from old.ips_permitidos then
+      raise exception 'Esta chave não pode ser alterada. Revogue e crie outra.'
+        using errcode = '42501';
+    end if;
+    if old.revoked_at is not null and new.revoked_at is null then
+      raise exception 'Chave revogada não volta. Crie outra.' using errcode = '42501';
+    end if;
+    return new;
+  end if;
+
+  if jsonb_typeof(new.scopes) is distinct from 'array' then
+    raise exception 'A lista de permissões da chave é inválida.' using errcode = '42501';
+  end if;
+  select s into v_fora
+    from jsonb_array_elements_text(new.scopes) s
+   where s not in ('mcp:read', 'mcp:write', 'contacts:read', 'contacts:write',
+                   'leads:read', 'leads:write', 'messages:read', 'messages:write')
+   limit 1;
+  if v_fora is not null then
+    raise exception 'A permissão % só é concedida por quem administra a instalação.', v_fora
+      using errcode = '42501';
+  end if;
+  -- Uma hora de folga: o relógio da rota e o do banco não são o mesmo.
+  if new.expires_at is null or new.expires_at > now() + interval '90 days 1 hour' then
+    raise exception 'A chave precisa de validade de no máximo 90 dias.' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+revoke execute on function public.fn_api_tokens_limite_do_escritorio() from public, anon, authenticated;
+
+drop trigger if exists trg_api_tokens_limite_do_escritorio on public.api_tokens;
+create trigger trg_api_tokens_limite_do_escritorio
+  before insert or update on public.api_tokens
+  for each row execute function public.fn_api_tokens_limite_do_escritorio();
+
+-- ---- plano em tokens sem travar a IA e pacote por plano (migration 9067) ----
+-- Verdadeiro é o de hoje: acabou a franquia (e o crédito), a IA para. Falso: a IA
+-- continua atendendo e o que passar da franquia aparece como excedente. Só vale
+-- para plano com franquia em TOKENS; o teto em dólar não muda.
+alter table public.cobranca_planos
+  add column if not exists ia_para_no_limite boolean not null default true;
+
+-- Pacote de um plano: quem está nele vê só os pacotes dele. Nulo é o de hoje: o
+-- pacote vale para todo plano que não tem pacote próprio. Plano com pacote não se
+-- apaga (o pacote viraria de todos, com o preço de um): arquiva-se.
+alter table public.cobranca_pacotes_credito_ia
+  add column if not exists plano_id uuid references public.cobranca_planos(id) on delete restrict;
+create index if not exists idx_pacotes_credito_ia_plano
+  on public.cobranca_pacotes_credito_ia (plano_id) where plano_id is not null;
+
+create or replace function public.fn_ia_para_no_limite(p_org uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $$
+  select coalesce(
+    (select p.ia_para_no_limite or p.franquia_tokens is null
+       from public.cobranca_assinaturas a
+       join public.cobranca_planos p on p.id = a.plano_id
+      where a.organization_id = p_org),
+    true);
+$$;
+
+-- Quanto passou da franquia e do crédito em tokens num ciclo: 0 é o atual, 1 o
+-- anterior. É a mesma conta de `fn_credito_em_tokens_disponivel` (o excesso come
+-- primeiro o crédito que vence no ciclo, depois o comprado nele), parada no ciclo
+-- pedido. Nulo quando o plano não é em tokens.
+create or replace function public.fn_excedente_de_tokens_do_ciclo(p_org uuid, p_ciclos_atras integer default 0)
+returns bigint
+language plpgsql
+stable
+set search_path to 'public', 'pg_temp'
+as $$
+declare
+  v_franquia bigint := public.fn_franquia_de_tokens_do_plano(p_org);
+  v_atual    timestamptz;
+  v_primeiro timestamptz;
+  v_alvo     integer := greatest(0, least(coalesce(p_ciclos_atras, 0), 12));
+  v_k        integer;
+  v_ini      timestamptz;
+  v_fim      timestamptz;
+  v_sobra    bigint := 0;
+  v_novos    bigint;
+  v_usados   bigint;
+  v_excesso  bigint;
+begin
+  if v_franquia is null then
+    return null;
+  end if;
+  v_atual := public.fn_inicio_do_ciclo_de_ia(p_org);
+  select min(c.pago_em) into v_primeiro
+    from public.ia_creditos c
+   where c.organization_id = p_org and c.status = 'pago' and c.tokens is not null;
+  v_k := v_alvo;
+  if v_primeiro is not null then
+    while v_atual - make_interval(months => v_k) > v_primeiro and v_k < 120 loop
+      v_k := v_k + 1;
+    end loop;
+  end if;
+
+  loop
+    v_ini := v_atual - make_interval(months => v_k);
+    v_fim := case when v_k = 0 then 'infinity'::timestamptz
+                  else v_atual - make_interval(months => v_k - 1) end;
+    select coalesce(sum(c.tokens), 0) into v_novos
+      from public.ia_creditos c
+     where c.organization_id = p_org and c.status = 'pago' and c.tokens is not null
+       and c.pago_em >= v_ini and c.pago_em < v_fim;
+    select coalesce(sum(coalesce(l.input_tokens, 0) + coalesce(l.output_tokens, 0)), 0) into v_usados
+      from public.llm_calls l
+     where l.organization_id = p_org and l.created_at >= v_ini and l.created_at < v_fim;
+    v_excesso := greatest(0, v_usados - v_franquia);
+    if v_k = v_alvo then
+      return greatest(0, v_excesso - v_sobra - v_novos);
+    end if;
+    v_sobra := greatest(0, v_novos - greatest(0, v_excesso - v_sobra));
+    v_k := v_k - 1;
+  end loop;
+end;
+$$;
+
+revoke execute on function public.fn_ia_para_no_limite(uuid) from public, anon, authenticated;
+revoke execute on function public.fn_excedente_de_tokens_do_ciclo(uuid, integer) from public, anon, authenticated;
+grant execute on function public.fn_ia_para_no_limite(uuid) to service_role;
+grant execute on function public.fn_excedente_de_tokens_do_ciclo(uuid, integer) to service_role;
+
+notify pgrst, 'reload schema';
+
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
 -- ⚠️ DE PROPÓSITO, NENHUMA FUNÇÃO É CRIADA DEPOIS DESTE BLOCO. Apêndice que cria
@@ -65238,162 +65395,5 @@ revoke all on table public.user_recovery_codes from anon, authenticated;
 -- marcado), e só vira verdadeiro quando quem programa pede.
 alter table public.agenda_grupos_postagens
   add column if not exists marcar_todos boolean not null default false;
-
-notify pgrst, 'reload schema';
-
--- ---- chave de API do escritório tem limite (migration 9066) ----
--- Pela sessão de quem não administra a instalação: só permissões de atendente e
--- validade de até 90 dias. Vale na criação; chave antiga não muda.
-create or replace function public.fn_api_tokens_limite_do_escritorio()
-returns trigger
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  v_fora text;
-begin
-  -- Sem pessoa na sessão é o servidor (service_role): a chave efêmera da IA, a da
-  -- integração e a da agência nascem por ele, cada uma com a sua regra.
-  if auth.uid() is null or public.fn_is_platform_admin_full() then
-    return new;
-  end if;
-
-  if tg_op = 'UPDATE' then
-    -- Pela sessão do escritório, a chave só se renomeia e se revoga.
-    if new.scopes is distinct from old.scopes
-       or new.expires_at is distinct from old.expires_at
-       or new.token_hash is distinct from old.token_hash
-       or new.organization_id is distinct from old.organization_id
-       or new.created_by is distinct from old.created_by
-       or new.ips_permitidos is distinct from old.ips_permitidos then
-      raise exception 'Esta chave não pode ser alterada. Revogue e crie outra.'
-        using errcode = '42501';
-    end if;
-    if old.revoked_at is not null and new.revoked_at is null then
-      raise exception 'Chave revogada não volta. Crie outra.' using errcode = '42501';
-    end if;
-    return new;
-  end if;
-
-  if jsonb_typeof(new.scopes) is distinct from 'array' then
-    raise exception 'A lista de permissões da chave é inválida.' using errcode = '42501';
-  end if;
-  select s into v_fora
-    from jsonb_array_elements_text(new.scopes) s
-   where s not in ('mcp:read', 'mcp:write', 'contacts:read', 'contacts:write',
-                   'leads:read', 'leads:write', 'messages:read', 'messages:write')
-   limit 1;
-  if v_fora is not null then
-    raise exception 'A permissão % só é concedida por quem administra a instalação.', v_fora
-      using errcode = '42501';
-  end if;
-  -- Uma hora de folga: o relógio da rota e o do banco não são o mesmo.
-  if new.expires_at is null or new.expires_at > now() + interval '90 days 1 hour' then
-    raise exception 'A chave precisa de validade de no máximo 90 dias.' using errcode = '42501';
-  end if;
-  return new;
-end;
-$$;
-
-revoke execute on function public.fn_api_tokens_limite_do_escritorio() from public, anon, authenticated;
-
-drop trigger if exists trg_api_tokens_limite_do_escritorio on public.api_tokens;
-create trigger trg_api_tokens_limite_do_escritorio
-  before insert or update on public.api_tokens
-  for each row execute function public.fn_api_tokens_limite_do_escritorio();
-
--- ---- plano em tokens sem travar a IA e pacote por plano (migration 9067) ----
--- Verdadeiro é o de hoje: acabou a franquia (e o crédito), a IA para. Falso: a IA
--- continua atendendo e o que passar da franquia aparece como excedente. Só vale
--- para plano com franquia em TOKENS; o teto em dólar não muda.
-alter table public.cobranca_planos
-  add column if not exists ia_para_no_limite boolean not null default true;
-
--- Pacote de um plano: quem está nele vê só os pacotes dele. Nulo é o de hoje: o
--- pacote vale para todo plano que não tem pacote próprio. Plano com pacote não se
--- apaga (o pacote viraria de todos, com o preço de um): arquiva-se.
-alter table public.cobranca_pacotes_credito_ia
-  add column if not exists plano_id uuid references public.cobranca_planos(id) on delete restrict;
-create index if not exists idx_pacotes_credito_ia_plano
-  on public.cobranca_pacotes_credito_ia (plano_id) where plano_id is not null;
-
-create or replace function public.fn_ia_para_no_limite(p_org uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path to ''
-as $$
-  select coalesce(
-    (select p.ia_para_no_limite or p.franquia_tokens is null
-       from public.cobranca_assinaturas a
-       join public.cobranca_planos p on p.id = a.plano_id
-      where a.organization_id = p_org),
-    true);
-$$;
-
--- Quanto passou da franquia e do crédito em tokens num ciclo: 0 é o atual, 1 o
--- anterior. É a mesma conta de `fn_credito_em_tokens_disponivel` (o excesso come
--- primeiro o crédito que vence no ciclo, depois o comprado nele), parada no ciclo
--- pedido. Nulo quando o plano não é em tokens.
-create or replace function public.fn_excedente_de_tokens_do_ciclo(p_org uuid, p_ciclos_atras integer default 0)
-returns bigint
-language plpgsql
-stable
-set search_path to 'public', 'pg_temp'
-as $$
-declare
-  v_franquia bigint := public.fn_franquia_de_tokens_do_plano(p_org);
-  v_atual    timestamptz;
-  v_primeiro timestamptz;
-  v_alvo     integer := greatest(0, least(coalesce(p_ciclos_atras, 0), 12));
-  v_k        integer;
-  v_ini      timestamptz;
-  v_fim      timestamptz;
-  v_sobra    bigint := 0;
-  v_novos    bigint;
-  v_usados   bigint;
-  v_excesso  bigint;
-begin
-  if v_franquia is null then
-    return null;
-  end if;
-  v_atual := public.fn_inicio_do_ciclo_de_ia(p_org);
-  select min(c.pago_em) into v_primeiro
-    from public.ia_creditos c
-   where c.organization_id = p_org and c.status = 'pago' and c.tokens is not null;
-  v_k := v_alvo;
-  if v_primeiro is not null then
-    while v_atual - make_interval(months => v_k) > v_primeiro and v_k < 120 loop
-      v_k := v_k + 1;
-    end loop;
-  end if;
-
-  loop
-    v_ini := v_atual - make_interval(months => v_k);
-    v_fim := case when v_k = 0 then 'infinity'::timestamptz
-                  else v_atual - make_interval(months => v_k - 1) end;
-    select coalesce(sum(c.tokens), 0) into v_novos
-      from public.ia_creditos c
-     where c.organization_id = p_org and c.status = 'pago' and c.tokens is not null
-       and c.pago_em >= v_ini and c.pago_em < v_fim;
-    select coalesce(sum(coalesce(l.input_tokens, 0) + coalesce(l.output_tokens, 0)), 0) into v_usados
-      from public.llm_calls l
-     where l.organization_id = p_org and l.created_at >= v_ini and l.created_at < v_fim;
-    v_excesso := greatest(0, v_usados - v_franquia);
-    if v_k = v_alvo then
-      return greatest(0, v_excesso - v_sobra - v_novos);
-    end if;
-    v_sobra := greatest(0, v_novos - greatest(0, v_excesso - v_sobra));
-    v_k := v_k - 1;
-  end loop;
-end;
-$$;
-
-revoke execute on function public.fn_ia_para_no_limite(uuid) from public, anon, authenticated;
-revoke execute on function public.fn_excedente_de_tokens_do_ciclo(uuid, integer) from public, anon, authenticated;
-grant execute on function public.fn_ia_para_no_limite(uuid) to service_role;
-grant execute on function public.fn_excedente_de_tokens_do_ciclo(uuid, integer) to service_role;
 
 notify pgrst, 'reload schema';
