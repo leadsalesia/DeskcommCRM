@@ -13,6 +13,7 @@ import type { NextRequest } from "next/server";
 
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 
+import { gastoSoDaAgenciaLigado } from "@/lib/ai/gasto-fora-do-atendimento/servidor";
 import { createMcpServer } from "@/lib/mcp/server";
 import { McpAuthError, validateBearerToken } from "@/lib/mcp/auth";
 import { modulosLigados } from "@/lib/instalacao/modulos";
@@ -67,6 +68,7 @@ async function handle(req: NextRequest): Promise<Response> {
     await modulosLigados(admin),
     await capacidadesDaOrganizacao(admin, auth.organizationId),
     idempotencyKey ?? undefined,
+    await gastoSoDaAgenciaLigado(auth.organizationId),
   );
 
   try {

@@ -15,6 +15,8 @@ import { montarTranscricao, sugerirValoresDaConversa } from "@/lib/propostas/pre
 import { orcamentoDeIaDisponivel } from "@/lib/propostas/orcamento-de-ia-disponivel";
 import { sePropostasDesligadas } from "@/lib/propostas/porta";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { ehAdminDaInstalacao } from "@/lib/ai/ajustes-pela-conversa/permissao";
+import { recusaDeGastoForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/servidor";
 import { traduzir } from "@/lib/i18n/dicionario";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +34,13 @@ export async function POST(_req: NextRequest, ctx: Ctx): Promise<Response> {
   const desligada = await sePropostasDesligadas(authz.org.orgId, requestId);
   if (desligada) return desligada;
   const t = (texto: string) => traduzir(texto, authz.user.idioma);
+  const recusa = await recusaDeGastoForaDoAtendimento({
+    organizationId: authz.org.orgId,
+    adminDaInstalacao: ehAdminDaInstalacao(authz.user),
+    requestId,
+    t,
+  });
+  if (recusa) return recusa;
   const { id } = await ctx.params;
   const admin = createAdminClient();
 

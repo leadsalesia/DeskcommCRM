@@ -7,6 +7,11 @@ import { createClient } from "@/lib/supabase/server";
 import { gerarMudancas } from "@/lib/propostas/assistente";
 import { LlmBudgetExceededError, LlmProviderUnknownError, LlmModelNotEnabledError } from "@/lib/agent-engine/edge/llm/run-model-call";
 
+// PC-104: a trava do gasto fora do atendimento tem teste próprio
+// (tests/unit/gasto-de-ia-so-da-agencia.test.ts); aqui ela está desligada.
+vi.mock("@/lib/ai/gasto-fora-do-atendimento/servidor", () => ({
+  recusaDeGastoForaDoAtendimento: vi.fn(async () => null),
+}));
 vi.mock("@/lib/propostas/porta", () => ({ sePropostasDesligadas: vi.fn(async () => null) }));
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: vi.fn() }));

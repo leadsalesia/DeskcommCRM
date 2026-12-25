@@ -31,6 +31,11 @@ import { resolverPersona } from "@/lib/agent-engine/agent/conversa-do-caso/perso
 import type { ResultadoDaBusca } from "@/lib/ai/knowledge/busca";
 import type { Citation } from "@/lib/ai/citations/types";
 
+// PC-104: a trava do gasto fora do atendimento tem teste próprio
+// (tests/unit/gasto-de-ia-so-da-agencia.test.ts); aqui ela está desligada.
+vi.mock("@/lib/ai/gasto-fora-do-atendimento/servidor", () => ({
+  recusaDeGastoForaDoAtendimento: vi.fn(async () => null),
+}));
 vi.mock("@/lib/auth/require-role", () => ({ requireRole: vi.fn() }));
 vi.mock("@/lib/impersonate/support", () => ({ requireSupportWrite: vi.fn(async () => null) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));

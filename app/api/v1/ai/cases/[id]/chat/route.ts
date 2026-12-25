@@ -80,6 +80,8 @@ import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 import { conversasVisiveisDosCasos } from "@/lib/escalacao/chamados";
+import { ehAdminDaInstalacao } from "@/lib/ai/ajustes-pela-conversa/permissao";
+import { recusaDeGastoForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/servidor";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { logger } from "@/lib/logger";
@@ -130,6 +132,8 @@ interface ContextoDaRota {
   requestId: string;
   orgId: string;
   userId: string;
+  /** PC-104: quem pode gastar IA fora do atendimento com a chave ligada. */
+  adminDaInstalacao: boolean;
   t: (texto: string) => string;
   caseId: string;
   db: Awaited<ReturnType<typeof createClient>>;
@@ -214,7 +218,15 @@ async function contexto(ctx: Ctx, requestId: string): Promise<{ response: Respon
     return { response: fail("not_found", t("Caso não encontrado."), 404, { requestId }) };
   }
 
-  return { requestId, orgId: authz.org.orgId, userId: authz.user.id, t, caseId, db };
+  return {
+    requestId,
+    orgId: authz.org.orgId,
+    userId: authz.user.id,
+    adminDaInstalacao: ehAdminDaInstalacao(authz.user),
+    t,
+    caseId,
+    db,
+  };
 }
 
 /** A persona de AGORA, recalculada a cada requisição (a coluna é histórico). */
@@ -426,6 +438,14 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
     });
   }
   const { turn_id: turnId, pergunta } = parsed.data;
+
+  const recusa = await recusaDeGastoForaDoAtendimento({
+    organizationId: c.orgId,
+    adminDaInstalacao: c.adminDaInstalacao,
+    requestId,
+    t: c.t,
+  });
+  if (recusa) return recusa;
 
   const porUsuario = await checkRateLimit(`caso-chat:${c.userId}`, TETO_POR_USUARIO, JANELA_SEGUNDOS);
   const porOrganizacao = await checkRateLimit(

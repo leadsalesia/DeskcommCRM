@@ -34,6 +34,8 @@ import { configConversaParada } from "@/lib/atendimento/conversa-parada";
 import { configFunilPorEtapa } from "@/lib/kanban/funil-por-etapa";
 import { configClienteQueVolta } from "@/lib/leads/cliente-que-volta-config";
 import { AjustePelaConversaForm } from "./_ajuste-pela-conversa-form";
+import { GastoForaDoAtendimentoForm } from "./_gasto-fora-do-atendimento-form";
+import { configGastoSoDaAgencia } from "@/lib/ai/gasto-fora-do-atendimento/config";
 import { configAjustePelaConversa } from "@/lib/ai/ajustes-pela-conversa/config";
 import { ehAdminDaInstalacao } from "@/lib/ai/ajustes-pela-conversa/permissao";
 import { PadroesDeRespostaForm, type AgenteDaTela } from "./_padroes-de-resposta-form";
@@ -148,6 +150,8 @@ export default async function AtendimentoSettingsPage() {
       ) : null}
       {/* PC-084: idem — o áudio pronto da IA (ElevenLabs). */}
       {ehAdminDaInstalacao(user) ? <AudioProntoForm /> : null}
+      {/* PC-104: idem — quem gasta IA fora do atendimento. */}
+      {ehAdminDaInstalacao(user) ? <GastoForaDoAtendimentoForm inicial={configGastoSoDaAgencia(settings).ligado} /> : null}
       <FraseSeguraForm inicial={fraseInicial} padrao={frasePadrao} />
       <HorarioDaEquipeForm inicial={horarioDaEquipeDaOrg(settings)} />
       <NinguemRespondeuForm inicial={ninguemRespondeuInicial} funis={funis} />

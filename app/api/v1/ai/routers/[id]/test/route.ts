@@ -40,6 +40,7 @@ import { loadActiveRouter } from "@/lib/agent-engine/agent/router-config";
 import { classifyIntent, type IntentVerdict } from "@/lib/agent-engine/agent/intent-classifier";
 import { destinoDoVeredito, vereditoConfiavelDoRoteador } from "@/lib/agent-engine/agent/resolve-turn-agent";
 import { consultarJevNoRoteador, registrarRoteadorDoJev } from "@/lib/ai/decisao/roteador";
+import { recusaDeGastoForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/servidor";
 import { traduzir } from "@/lib/i18n/dicionario";
 
 export const dynamic = "force-dynamic";
@@ -73,6 +74,14 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   if (!authz.ok) return authz.response;
   const t = (texto: string) => traduzir(texto, authz.idioma ?? "pt-BR");
   const { organizationId } = authz;
+
+  const recusa = await recusaDeGastoForaDoAtendimento({
+    organizationId,
+    adminDaInstalacao: authz.adminDaInstalacao === true,
+    requestId,
+    t,
+  });
+  if (recusa) return recusa;
 
   const teto = await tetoDeEscritaDoToken(authz, "ai_routers_test", requestId);
   if (teto) return teto;

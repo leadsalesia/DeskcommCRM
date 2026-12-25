@@ -13,6 +13,8 @@ import {
   buscarConhecimento,
   resolverAcervoDoAgente,
 } from "@/lib/ai/knowledge/busca";
+import { ehAdminDaInstalacao } from "@/lib/ai/ajustes-pela-conversa/permissao";
+import { recusaDeGastoForaDoAtendimento } from "@/lib/ai/gasto-fora-do-atendimento/servidor";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { createClient } from "@/lib/supabase/server";
 
@@ -81,6 +83,14 @@ export async function POST(req: NextRequest): Promise<Response> {
   const authz = await requireRole("agent", { requestId, resource: "ai_knowledge" });
   if (!authz.ok) return authz.response;
   const t = (texto: string) => traduzir(texto, authz.user.idioma);
+
+  const recusa = await recusaDeGastoForaDoAtendimento({
+    organizationId: authz.org.orgId,
+    adminDaInstalacao: ehAdminDaInstalacao(authz.user),
+    requestId,
+    t,
+  });
+  if (recusa) return recusa;
 
   let bruto: unknown;
   try {
