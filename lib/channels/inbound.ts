@@ -21,7 +21,7 @@ import { CHANNEL_PROVIDER_SOCIAL } from "./capabilities";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { CHANNEL_PROVIDER_ATENDIMENTO_EXTERNO, CHANNEL_PROVIDER_DATAFY, CHANNEL_PROVIDER_ZERNIO } from "./capabilities";
-import { corpoDoPost, lerEntrada, phoneIdDoCorpo, segredoConfere } from "./atendimento-externo/entrada";
+import { corpoDoPost, ehSoRegistro, lerEntrada, phoneIdDoCorpo, segredoConfere } from "./atendimento-externo/entrada";
 import { tratarEnqueteDoPost } from "./atendimento-externo/enquete";
 import { tratarEquipeAssumiuDoPost } from "./atendimento-externo/equipe-assumiu";
 import { ingestAtendimentoExterno } from "./atendimento-externo/ingest";
@@ -521,6 +521,13 @@ async function atendimentoExternoInbound(
     sessaoId = irma;
   }
 
+  // Endereço de "só registrar" (`?modo=registro`): quem já falou com a equipe
+  // voltou a escrever. A mensagem é gravada e a IA não responde. Vem antes da
+  // enquete e do sinal da equipe porque aqui não há o que calar nem o que
+  // ativar — e o chat que a equipe assumiu traz o valor do sinal em TODO POST,
+  // que seria lido como sinal e jogaria a mensagem fora.
+  if (ehSoRegistro(input.headers)) return soRegistrar(admin, input.rawBody, orgId, sessaoId);
+
   // PC-050: o voto na enquete do grupo, quando a chave da organização está
   // ligada. Grava só o voto (nenhuma mensagem, nenhuma IA). Desligada = como
   // antes. Nunca lança.
@@ -612,4 +619,37 @@ async function atendimentoExternoInbound(
     await tratarEnqueteDoPost(admin, { orgId: input.session.organization_id, corpo: corpoDoPost(input.rawBody) });
   }
   return { ok: true, body: { ...r } };
+}
+
+/**
+ * Grava a mensagem de quem a equipe já atende, sem acordar a IA. Sem texto, não
+ * há o que registrar: é o diálogo executado à mão, e recusar só encheria o
+ * arquivo do webhook de erro que não é erro.
+ */
+async function soRegistrar(
+  admin: SupabaseClient,
+  rawBody: string,
+  orgId: string,
+  sessaoId: string,
+): Promise<InboundWebhookOutcome> {
+  const leitura = lerEntrada(rawBody);
+  if (!leitura.ok) {
+    if (leitura.motivo === "json_invalido") return { ok: false, code: "invalid_json", message: "invalid_json" };
+    if (leitura.campos.length === 1 && leitura.campos[0] === "texto_mensagem") {
+      return { ok: true, body: { status: "ignored", reason: "registro_sem_texto" } };
+    }
+    return {
+      ok: false,
+      code: "contrato_violado",
+      message: `payload fora do contrato do canal: ${leitura.campos.join(", ")}`,
+    };
+  }
+  if ("ignorar" in leitura) return { ok: true, body: { status: "ignored", reason: leitura.ignorar } };
+  const r = await ingestAtendimentoExterno(admin, leitura.entrada, {
+    organizationId: orgId,
+    channelSessionId: sessaoId,
+    soRegistro: true,
+  });
+  if (r.status === "failed") throw new Error(`ingestao_falhou: ${r.reason}`.slice(0, 200));
+  return { ok: true, body: { ...r, so_registro: true } };
 }

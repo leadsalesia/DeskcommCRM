@@ -12,6 +12,7 @@
  * single-row dispatch contract.
  */
 
+import { mensagemSoRegistrada } from "@/lib/channels/atendimento-externo/so-registro";
 import { logger } from "@/lib/logger";
 
 export interface EventRow {
@@ -51,6 +52,9 @@ export interface HandlerResult {
 /** `detail` do `skipped` de um handler "pula" numa organização parada. */
 export const DETALHE_DA_ORG_PARADA = "org_nao_operante";
 
+/** `detail` do `skipped` quando a mensagem do evento foi só registrada. */
+export const DETALHE_DO_SO_REGISTRO = "so_registro";
+
 export interface EventHandler {
   /** Stable key recorded in `event_log.consumed_by`. */
   key: string;
@@ -67,6 +71,16 @@ export interface EventHandler {
    *            reativação (reativação é sem rajada, spec §1.3).
    */
   naOrgParada: "roda" | "pula";
+  /**
+   * A mensagem SÓ REGISTRADA (`atendimento-externo/so-registro.ts`): quem
+   * escreveu já é atendido pela equipe em outra plataforma, e a linha existe
+   * para o histórico e as métricas. Ausente = NÃO roda: responder, inscrever em
+   * follow-up, disparar automação, medir o clima ou tocar o celular de alguém
+   * seria falar por cima da equipe. O padrão é o seguro de propósito, para o
+   * consumidor novo não precisar lembrar disto. Só declara "roda" quem DESFAZ
+   * trabalho automático (o follow-up vivo dessa pessoa tem de parar).
+   */
+  naMensagemSoRegistrada?: "roda";
   handle(row: EventRow): Promise<HandlerResult>;
 }
 
@@ -104,8 +118,13 @@ export async function dispatchEvent(
   );
   if (!matches.length) return [];
 
+  const soRegistrada = mensagemSoRegistrada(row.metadata);
   const results: HandlerResult[] = [];
   for (const handler of matches) {
+    if (soRegistrada && handler.naMensagemSoRegistrada !== "roda") {
+      results.push({ consumer_key: handler.key, status: "skipped", detail: DETALHE_DO_SO_REGISTRO });
+      continue;
+    }
     if (opts.orgParada && handler.naOrgParada === "pula") {
       results.push({ consumer_key: handler.key, status: "skipped", detail: DETALHE_DA_ORG_PARADA });
       continue;

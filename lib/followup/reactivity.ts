@@ -52,6 +52,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { mensagemSoRegistrada } from "@/lib/channels/atendimento-externo/so-registro";
 import type { EventRow } from "@/lib/event-log/dispatcher";
 import { inboundEhDestaPergunta } from "@/lib/followup/aplicar-inbound";
 import type { EnrollmentPatch } from "./engine";
@@ -281,11 +282,15 @@ async function reactToInbound(
   // `waiting_reply` e `active`, e ele não é nenhum dos dois. É assim que a
   // espera imune sobrevive — não por um `if` de imunidade, mas por não estar
   // no conjunto que reage.
+  // Mensagem só registrada: a equipe atende essa pessoa em outra plataforma.
+  // Vale como `cancel_on_reply` para todo fluxo vivo — acordar a espera mandaria
+  // o próximo passo por cima da equipe.
+  const equipeAtende = mensagemSoRegistrada(row.metadata);
   const waitingReply = live.filter((e) => e.status === "waiting_reply");
   const esperaAtiva = live.filter((e) => e.status === "active");
   let reacted = 0;
   for (const e of waitingReply) {
-    if (parseCancelOnReply(e.trigger_config)) {
+    if (equipeAtende || parseCancelOnReply(e.trigger_config)) {
       const key = `reactivity:${row.id}:${e.id}:reactivity_replied`;
       const applied = await applyStep(
         db,
@@ -307,7 +312,7 @@ async function reactToInbound(
   // acordar o próximo nó e disparar a próxima mensagem imediatamente. Sem a
   // verificação abaixo, a opção funcionava apenas para nós `waiting_reply`.
   for (const e of esperaAtiva) {
-    if (parseCancelOnReply(e.trigger_config)) {
+    if (equipeAtende || parseCancelOnReply(e.trigger_config)) {
       const key = `reactivity:${row.id}:${e.id}:reactivity_replied`;
       const applied = await applyStep(
         db,

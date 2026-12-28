@@ -6,15 +6,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * confere que TODAS levam a organização de quem chamou — o client é de service
  * role e ignora a RLS, então o filtro à mão é a única defesa.
  */
-const { efeitos, marcar } = vi.hoisted(() => ({
+const { efeitos, efeitosDoRegistro, marcar } = vi.hoisted(() => ({
   efeitos: vi.fn(async (..._args: unknown[]) => undefined),
+  efeitosDoRegistro: vi.fn(async (..._args: unknown[]) => undefined),
   marcar: vi.fn(async (..._args: unknown[]) => undefined),
 }));
 vi.mock("@/lib/escalacao/resposta-whatsapp-ao-caso", () => ({
   consumirRespostaDoSuporteNoWhatsApp: async () => false,
 }));
 vi.mock("../contato-por-telefone", () => ({ encontrarContatoPorTelefone: async () => null }));
-vi.mock("../pos-entrada", () => ({ aplicarEfeitosPosEntrada: efeitos }));
+vi.mock("../pos-entrada", () => ({
+  aplicarEfeitosPosEntrada: efeitos,
+  aplicarEfeitosDoSoRegistro: efeitosDoRegistro,
+}));
 vi.mock("../marcar-conversa", () => ({ marcarConversaComMensagem: marcar }));
 
 import { lerEntrada } from "./entrada";
@@ -98,6 +102,7 @@ function entrada(extra: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   efeitos.mockClear();
+  efeitosDoRegistro.mockClear();
   marcar.mockClear();
 });
 
@@ -199,5 +204,50 @@ describe("ingestão — o gancho antes da mensagem (regra do responsável)", () 
       antesDaMensagem: gancho,
     });
     expect(gancho).not.toHaveBeenCalled();
+  });
+});
+
+describe("só registrar — quem já falou com a equipe voltou a escrever", () => {
+  const dono = { organizationId: ORG_A, channelSessionId: "sess-a", soRegistro: true };
+
+  it("grava a mensagem com a marca e NÃO roda os efeitos que acordam a IA e abrem card", async () => {
+    const { admin, registros } = gravador();
+    const r = await ingestAtendimentoExterno(admin, entrada(), dono);
+    expect(r).toEqual({ status: "ingested", messageId: "msg-1", conversationId: "conversa-a" });
+    const gravada = registros.find((x) => x.tabela === "messages" && x.op === "insert")?.corpo;
+    expect(gravada).toMatchObject({
+      organization_id: ORG_A,
+      direction: "inbound",
+      type: "text",
+      body: "oi, quero saber do caso",
+      metadata: { via_atendimento_externo: true, so_registro: true },
+    });
+    expect(marcar).toHaveBeenCalledTimes(1);
+    expect(efeitos).not.toHaveBeenCalled();
+    expect(efeitosDoRegistro).toHaveBeenCalledTimes(1);
+  });
+
+  it("áudio entra como texto, sem copiar o arquivo: a transcrição gastaria crédito e pediria a IA", async () => {
+    const { admin, registros, rpcs } = gravador();
+    const audio = entrada({
+      tipo_mensagem: "ptt",
+      texto_mensagem: "audio",
+      url_arquivo: "https://arquivos.exemplo.test/a.ogg",
+    });
+    await ingestAtendimentoExterno(admin, audio, dono);
+    const gravada = registros.find((x) => x.tabela === "messages" && x.op === "insert")?.corpo;
+    expect(gravada?.type).toBe("text");
+    expect(gravada?.body).toBe("[Áudio recebido na plataforma de atendimento]");
+    expect(gravada).not.toHaveProperty("media_url");
+    expect(rpcs.map((x) => x.nome)).not.toContain("emit_event");
+  });
+
+  it("controle: sem o modo, a mesma mensagem segue como sempre e não leva a marca", async () => {
+    const { admin, registros } = gravador();
+    await ingestAtendimentoExterno(admin, entrada(), { organizationId: ORG_A, channelSessionId: "sess-a" });
+    const gravada = registros.find((x) => x.tabela === "messages" && x.op === "insert")?.corpo;
+    expect(gravada?.metadata).toEqual({ via_atendimento_externo: true });
+    expect(efeitos).toHaveBeenCalledTimes(1);
+    expect(efeitosDoRegistro).not.toHaveBeenCalled();
   });
 });

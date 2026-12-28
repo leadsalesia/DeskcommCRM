@@ -123,6 +123,7 @@ import { StaleServiceBoundaryError, parseServiceBoundary, assertCurrentServiceBo
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { mensagemSoRegistrada } from "@/lib/channels/atendimento-externo/so-registro";
 import { CONVERSATION_TERMINAL_STATUSES } from "@/lib/schemas";
 import {
   decidirElegibilidade,
@@ -531,7 +532,7 @@ export function createSupabaseSilenceSweepDb(admin: SupabaseClient): SilenceSwee
       const { data, error } = await admin
         .from("conversations")
         .select(
-          "id, service_revision, current_demanda_id, demandas!conversations_current_demanda_id_fkey(revision,fechada_em), status, assignee_kind, bot_silenced_until, last_outbound_at, messages!messages_conversation_id_fkey(organization_id,contact_id,conversation_id,service_revision,demanda_id,demanda_revision,sent_at), contact_id, last_inbound_at, contacts:contact_id(tags, is_blocked, ai_authorized_at, phone_number, force_human, ai_opt_out), sessao:channel_session_id(metadata), organizations:organization_id(status)",
+          "id, service_revision, current_demanda_id, demandas!conversations_current_demanda_id_fkey(revision,fechada_em), status, assignee_kind, bot_silenced_until, last_outbound_at, messages!messages_conversation_id_fkey(organization_id,contact_id,conversation_id,service_revision,demanda_id,demanda_revision,sent_at,metadata), contact_id, last_inbound_at, contacts:contact_id(tags, is_blocked, ai_authorized_at, phone_number, force_human, ai_opt_out), sessao:channel_session_id(metadata), organizations:organization_id(status)",
         )
         .eq("organization_id", orgId).eq("demandas.organization_id", orgId)
         .eq("contacts.organization_id", orgId).eq("sessao.organization_id", orgId)
@@ -545,7 +546,7 @@ export function createSupabaseSilenceSweepDb(admin: SupabaseClient): SilenceSwee
 
       type Row = {
         id: string; service_revision: number; current_demanda_id: string | null; demandas: { revision: number; fechada_em: string | null } | null;
-        status: string; messages: Array<ServiceBoundary & { sent_at: string }>;
+        status: string; messages: Array<ServiceBoundary & { sent_at: string; metadata?: unknown }>;
         assignee_kind?: string | null; bot_silenced_until?: string | null;
         contact_id: string;
         last_inbound_at: string;
@@ -566,6 +567,7 @@ export function createSupabaseSilenceSweepDb(admin: SupabaseClient): SilenceSwee
           tags: string[];
           blocked: boolean;
           permitidoPeloGate: boolean;
+          soRegistrada: boolean;
           pessoaNoComando: boolean;
           respondido: boolean;
         }
@@ -608,6 +610,9 @@ export function createSupabaseSilenceSweepDb(admin: SupabaseClient): SilenceSwee
             tags: row.contacts?.tags ?? [],
             blocked: row.contacts?.is_blocked ?? false,
             permitidoPeloGate: acesso.permite,
+            // A equipe responde essa pessoa em outra plataforma, e a resposta
+            // não passa por aqui: o silêncio que o CRM vê não existe.
+            soRegistrada: mensagemSoRegistrada(source.metadata),
             // Os três vetos que valem sempre no atendimento (`decidirElegibilidade`),
             // lidos à parte: quem decide se barram o fluxo é a política de handoff dele.
             // POR CONVERSA, e é a conversa do inbound vencedor: responder em
@@ -632,6 +637,7 @@ export function createSupabaseSilenceSweepDb(admin: SupabaseClient): SilenceSwee
         // enrollment: no pré-go-live só testadores avançam; no allowlist comum
         // continua valendo a autorização temporária da origem.
         if (!v.permitidoPeloGate) continue;
+        if (v.soRegistrada) continue;
         if (v.at > cutoff) continue; // conversou depois do corte — não é silêncio
         if (desde !== null && v.at < desde) continue; // silêncio antigo demais para este fluxo
         if (segments.length > 0 && !segments.some((s) => v.tags.includes(s))) continue;

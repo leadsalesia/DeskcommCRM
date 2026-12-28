@@ -37,6 +37,27 @@ import { linkDoChatConferido } from "./link";
 /** Cabeçalho que carrega o segredo da conexão até a conferência. */
 export const HEADER_DO_SEGREDO = "x-webhook-segredo";
 
+/**
+ * O MODO da entrada. O endereço com `?modo=registro` diz "grave a mensagem e
+ * mais nada": é o que o diálogo da plataforma usa para quem JÁ FALOU com a
+ * equipe e voltou a escrever. A mensagem entra no CRM (métrica e histórico) e a
+ * IA não responde, porque quem atende essa pessoa é a equipe, na plataforma.
+ *
+ * É do ENDEREÇO, e não de uma variável do chat, de propósito: a variável fica
+ * gravada na plataforma e chega em todo POST seguinte, e calaria a IA no dia em
+ * que ela mesma chamasse essa pessoa. O endereço comum continua como sempre foi.
+ *
+ * Não é segredo (o segredo segue no caminho): por isso pode ir na query string.
+ */
+export const HEADER_DO_MODO = "x-modo-da-entrada";
+export const PARAMETRO_DO_MODO = "modo";
+export const MODO_SO_REGISTRO = "registro";
+
+/** Este POST veio pelo endereço de "só registrar"? Qualquer outro valor = não. */
+export function ehSoRegistro(headers: Headers): boolean {
+  return headers.get(HEADER_DO_MODO) === MODO_SO_REGISTRO;
+}
+
 /** Curto demais para ser segredo — placeholder ou lixo de decrypt. */
 const SEGREDO_MINIMO = 16;
 

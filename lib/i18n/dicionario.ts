@@ -18171,6 +18171,10 @@ export const DICIONARIO: Traducoes = {
   "Receber as mensagens": { es: "Recibir los mensajes" },
   "No diálogo da plataforma que liga a IA no chat, adicione a ação POST PARA URL com o endereço abaixo. Teste primeiro num chat de teste. Não deixe ligado ao mesmo tempo o diálogo de outra IA no mesmo chat.": { es: "En el diálogo de la plataforma que activa la IA en el chat, agregue la acción POST PARA URL con la dirección de abajo. Pruebe primero en un chat de prueba. No deje activo al mismo tiempo el diálogo de otra IA en el mismo chat." },
   "Endereço de entrada": { es: "Dirección de entrada" },
+  "Endereço só para registrar": { es: "Dirección solo para registrar" },
+  "Opcional. Use no diálogo de quem já falou com a equipe e voltou a escrever: a mensagem entra no CRM para o histórico e as métricas, a IA não responde e nenhum card é criado.": {
+    es: "Opcional. Úselo en el diálogo de quien ya habló con el equipo y volvió a escribir: el mensaje entra en el CRM para el historial y las métricas, la IA no responde y no se crea ninguna tarjeta.",
+  },
   "Gerar endereço novo": { es: "Generar nueva dirección" },
   "Use se o endereço vazou. O antigo para de funcionar na hora.": { es: "Úselo si la dirección se filtró. La anterior deja de funcionar al instante." },
   "Passagem para a equipe e ações da IA": { es: "Traspaso al equipo y acciones de la IA" },

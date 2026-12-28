@@ -11,6 +11,7 @@ import {
   IA_QUE_NAO_RESPONDEU,
   MENSAGEM_QUE_NAO_ENTROU,
 } from "@/lib/event-log/aviso-de-evento-morto";
+import { MARCA_SO_REGISTRO } from "@/lib/channels/atendimento-externo/so-registro";
 import { dispatchEvent, getRegisteredHandlers, type EventRow } from "@/lib/event-log/dispatcher";
 import { logger } from "@/lib/logger";
 import { ehOperante } from "@/lib/organizacao/operante";
@@ -333,8 +334,37 @@ export async function drainEventLog(
     for (const id of orgIds) if (!operantes.has(id)) parados.add(id);
   }
 
+  // ─── MENSAGEM SÓ REGISTRADA ────────────────────────────────────────────────
+  //
+  // A marca mora na mensagem e o evento não a traz. Uma consulta por lote, só
+  // quando há mensagem recebida nele. A falha espera o próximo tique, como a de
+  // cima: seguir às cegas faria o automático falar com quem a equipe já atende.
+  const idsDeMensagem = (rows ?? [])
+    .filter((r) => (r as { event_type: string }).event_type === "message.received")
+    .map((r) => (r as { payload?: Record<string, unknown> | null }).payload?.message_id)
+    .filter((id): id is string => typeof id === "string");
+  const soRegistradas = new Set<string>();
+  if (idsDeMensagem.length) {
+    const { data: marcadas, error: marcaErr } = await admin
+      .from("messages")
+      .select("id")
+      .in("organization_id", orgIds)
+      .in("id", idsDeMensagem)
+      .eq(`metadata->>${MARCA_SO_REGISTRO}`, "true");
+    if (marcaErr) {
+      logger.error("[event-log.drain] marca das mensagens indisponível — lote adiado", {
+        error: marcaErr.message,
+      });
+      return summary;
+    }
+    for (const m of (marcadas ?? []) as Array<{ id: string }>) soRegistradas.add(m.id);
+  }
+
   for (const raw of rows ?? []) {
     const row = raw as unknown as EventRow;
+    if (soRegistradas.has(String(row.payload?.message_id ?? ""))) {
+      row.metadata = { ...row.metadata, [MARCA_SO_REGISTRO]: true };
+    }
     summary.scanned += 1;
 
     // Linha em que o escopo já fez a sua parte e só espera o worker: reclamá-la

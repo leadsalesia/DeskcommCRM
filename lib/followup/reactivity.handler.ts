@@ -6,6 +6,7 @@
  */
 import type { EventHandler, HandlerResult } from "@/lib/event-log/dispatcher";
 import { aplicarTextoNosFollowups, textoDoPayloadInbound } from "@/lib/followup/aplicar-inbound";
+import { mensagemSoRegistrada } from "@/lib/channels/atendimento-externo/so-registro";
 import { canalDoEventoDesativado } from "@/lib/channels/desativado";
 import { applyReactivityEvent, createSupabaseReactivityClient } from "@/lib/followup/reactivity";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -15,6 +16,9 @@ export const FOLLOWUP_REACTIVITY_HANDLER_KEY = "followup-reactivity.v1";
 export const followupReactivityHandler: EventHandler = {
   key: FOLLOWUP_REACTIVITY_HANDLER_KEY,
   naOrgParada: "roda",
+  // Quem a equipe já atende em outra plataforma não segue em follow-up: aqui o
+  // evento CANCELA o que estiver vivo, nunca avança (`reactToInbound`).
+  naMensagemSoRegistrada: "roda",
   events: ["message.received", "ai.handoff_triggered", "ai.handoff_resolved"],
   async handle(row): Promise<HandlerResult> {
     try {
@@ -32,7 +36,7 @@ export const followupReactivityHandler: EventHandler = {
       }
       const db = createSupabaseReactivityClient(admin);
       const summary = await applyReactivityEvent(db, () => new Date(), row);
-      if (row.event_type === "message.received") {
+      if (row.event_type === "message.received" && !mensagemSoRegistrada(row.metadata)) {
         const contactId = typeof row.payload.contact_id === "string" ? row.payload.contact_id : null;
         if (contactId) {
           await aplicarTextoNosFollowups(admin, {

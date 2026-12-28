@@ -19,7 +19,12 @@
  */
 import { NextRequest } from "next/server";
 
-import { HEADER_DO_SEGREDO } from "@/lib/channels/atendimento-externo/entrada";
+import {
+  HEADER_DO_MODO,
+  HEADER_DO_SEGREDO,
+  MODO_SO_REGISTRO,
+  PARAMETRO_DO_MODO,
+} from "@/lib/channels/atendimento-externo/entrada";
 
 import { POST as receberPeloToken } from "../route";
 
@@ -33,6 +38,10 @@ export async function POST(
   const { token, segredo } = await ctx.params;
   const headers = new Headers(req.headers);
   headers.set(HEADER_DO_SEGREDO, segredo ?? "");
+  // O modo vem SÓ do endereço (`?modo=registro`): o cabeçalho que já viesse no
+  // pedido é sobrescrito, como o do segredo. Valor desconhecido = entrada comum.
+  const soRegistro = new URL(req.url).searchParams.get(PARAMETRO_DO_MODO) === MODO_SO_REGISTRO;
+  headers.set(HEADER_DO_MODO, soRegistro ? MODO_SO_REGISTRO : "");
   const repassado = new NextRequest(req.url, {
     method: "POST",
     headers,
