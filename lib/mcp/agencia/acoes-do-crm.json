@@ -2505,6 +2505,13 @@
   ]
  },
  {
+  "caminho": "/api/v1/settings/confirmar-nome-do-contato",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
   "caminho": "/api/v1/settings/conversa",
   "metodos": [
    "GET",
