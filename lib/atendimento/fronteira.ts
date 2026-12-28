@@ -17,6 +17,23 @@ export class StaleServiceBoundaryError extends Error {
     this.name = "StaleServiceBoundaryError";
   }
 }
+/**
+ * PC-112 — O AGENTE FOI PUBLICADO DE NOVO NO MEIO DA RESPOSTA.
+ *
+ * Continua sendo "trabalho velho" para tudo o que está saindo: a bolha escrita
+ * pela versão antiga não vai ao cliente. O que muda é o destino do job: o
+ * atendimento é o mesmo, a IA segue ligada e o cliente segue esperando, então o
+ * turno se refaz com a versão nova em vez de ser jogado fora. Medido em 28/12:
+ * a publicação caiu 11 s depois de o turno começar e a pessoa ficou 16 min sem
+ * resposta, até alguém perceber.
+ */
+export class AgenteRepublicadoError extends StaleServiceBoundaryError {
+  constructor() {
+    super();
+    this.message = "agent_republished";
+    this.name = "AgenteRepublicadoError";
+  }
+}
 /** `followup_stale` deixou de ser 40001 (serialization_failure): o cliente retentava para sempre. */
 export function isFollowupCasRecusado(error: { code?: string; message?: string } | null | undefined): boolean {
   return error?.code === "PT409" || error?.code === "40001" || error?.message === "followup_stale";

@@ -1,4 +1,5 @@
 import { disporJobAposFalha } from "./dispor-job-apos-falha";
+import { refazComAVersaoNova } from "./refaz-com-a-versao-nova";
 import { createApprovedReplyHandler } from "@/lib/agent-engine/agent/approved-reply";
 import { turnKnobsFromEnv } from "@/lib/agent-engine/agent/turn-knobs";
 import { createMeetDeliveryHandler } from "@/lib/agent-engine/agent/meet-delivery";
@@ -495,7 +496,9 @@ export async function startWorker(
         }
         return;
       }
-      const terminal = err instanceof StaleServiceBoundaryError || ehVetoPermanenteDeNegocio(err);
+      const refaz = await refazComAVersaoNova(pool, err, job);
+      const terminal =
+        (err instanceof StaleServiceBoundaryError && !refaz) || ehVetoPermanenteDeNegocio(err);
       // `warn`, não `error`: veto de negócio é o sistema funcionando como
       // configurado. Rotulá-lo de erro treina quem opera a ignorar o painel.
       if (terminal) {
@@ -503,6 +506,11 @@ export async function startWorker(
           job_id: job.id,
           kind: job.kind,
           error: errMsg(err),
+        });
+      } else if (refaz) {
+        log.warn("agente publicado no meio do turno — a resposta se refaz com a versão nova", {
+          job_id: job.id,
+          kind: job.kind,
         });
       } else {
         log.error("job falhou", { job_id: job.id, kind: job.kind, error: errMsg(err) });

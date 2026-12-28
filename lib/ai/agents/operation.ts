@@ -1,6 +1,6 @@
 import type { Queryable } from "@/lib/agent-engine/queue/queue";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { StaleServiceBoundaryError } from "@/lib/atendimento/fronteira";
+import { AgenteRepublicadoError, StaleServiceBoundaryError } from "@/lib/atendimento/fronteira";
 export interface AgentOperationContext {
   organizationId: string;
   agentId: string;
@@ -35,13 +35,16 @@ function assert(
 ) {
   if (
     !row ||
-    row.published_version_id !== c.versionId ||
-    String(row.operation_revision) !== c.revision ||
+    !row.published_version_id ||
     row.operation_mode !== "automatic" ||
     row.paused_at ||
     row.archived_at
   )
     throw new StaleServiceBoundaryError();
+  // Por último: só chega aqui quem segue ligado. Pausar, arquivar ou passar a
+  // assistido no meio do turno continua descartando a resposta.
+  if (row.published_version_id !== c.versionId || String(row.operation_revision) !== c.revision)
+    throw new AgenteRepublicadoError();
 }
 export async function assertAgentOperationPg(db: Queryable, c: AgentOperationContext) {
   const { rows } = await db.query<NonNullable<Parameters<typeof assert>[0]>>(
