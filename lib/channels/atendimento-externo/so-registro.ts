@@ -6,12 +6,18 @@
  * gravada para as métricas e o histórico, e quem responde é a equipe, lá.
  *
  * A gravação sozinha já emite `message.received`, e há consumidor dele que
- * gasta crédito (clima e pedidos do cliente) ou interrompe gente (o aviso no
- * celular). Eles leem esta marca e param. O pedido de resposta da IA nem chega
- * a ser emitido: ver `aplicarEfeitosDoSoRegistro` em `../pos-entrada.ts`.
+ * responde, inscreve em follow-up, gasta crédito ou interrompe gente. Quem lê a
+ * marca é o dreno (`lib/event-log/drain.ts`), e o distribuidor só entrega o
+ * evento a quem declara que roda (`naMensagemSoRegistrada`). A varredura de
+ * silêncio, que não passa por evento, lê a marca ela mesma. O pedido de resposta
+ * da IA nem chega a ser emitido: ver `aplicarEfeitosDoSoRegistro` em
+ * `../pos-entrada.ts`.
  *
- * Mora num arquivo sem dependência nenhuma para o worker e o aviso lerem a
- * marca sem trazer a ingestão inteira junto.
+ * Limite conhecido: a automação "N dias sem mensagem" conta a mensagem
+ * registrada como mensagem, em quem tem negócio aberto.
+ *
+ * Mora num arquivo sem dependência nenhuma para esses leitores não trazerem a
+ * ingestão inteira junto.
  */
 export const MARCA_SO_REGISTRO = "so_registro";
 

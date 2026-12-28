@@ -56,12 +56,13 @@ beforeEach(() => {
 });
 
 describe("quem declara que roda", () => {
-  it("em produção, só a reação do follow-up — e ela cancela, nunca avança", () => {
+  it("em produção, só quem desfaz (follow-up) e quem só conta (campanha)", () => {
     ensureHandlersRegistered();
     const rodam = getRegisteredHandlers()
       .filter((h) => !h.key.startsWith(PREFIXO) && h.naMensagemSoRegistrada === "roda")
-      .map((h) => h.key);
-    expect(rodam).toEqual(["followup-reactivity.v1"]);
+      .map((h) => h.key)
+      .sort();
+    expect(rodam).toEqual(["campanha-resposta.v1", "followup-reactivity.v1"]);
   });
 });
 
@@ -197,7 +198,12 @@ describe("o follow-up vivo de quem a equipe atende", () => {
     const db: ReactivityAdminClient = {
       loadConversationContactId: async () => CONTATO,
       loadContactBlocked: async () => false,
-      loadLiveEnrollmentsForContact: async () => [inscricao("active"), inscricao("waiting_reply")],
+      loadLiveEnrollmentsForContact: async () => [
+        inscricao("active"),
+        inscricao("waiting_reply"),
+        inscricao("dormente"),
+        inscricao("paused_handoff"),
+      ],
       insertEnrollmentEvent: async () => ({ inserted: true }),
       updateEnrollment: async (_id, _org, patch) => {
         patches.push(patch as Record<string, unknown>);
@@ -212,9 +218,14 @@ describe("o follow-up vivo de quem a equipe atende", () => {
     return patches;
   }
 
-  it("é cancelado, mesmo num fluxo que continuaria depois da resposta", async () => {
+  it("é cancelado inteiro, a espera longa e a pausada inclusive", async () => {
     const patches = await reagir({ so_registro: true });
-    expect(patches.map((p) => p.status)).toEqual(["cancelled", "cancelled"]);
+    expect(patches.map((p) => p.status)).toEqual([
+      "cancelled",
+      "cancelled",
+      "cancelled",
+      "cancelled",
+    ]);
   });
 
   it("controle: a mensagem comum acorda o próximo passo, como sempre", async () => {

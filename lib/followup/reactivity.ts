@@ -278,19 +278,23 @@ async function reactToInbound(
     return { matched: true, reacted };
   }
 
+  if (mensagemSoRegistrada(row.metadata)) {
+    // Só registrada: a equipe atende essa pessoa em outra plataforma. Para tudo,
+    // a espera longa e a pausada inclusive — acordar uma delas depois mandaria o
+    // próximo passo por cima da equipe.
+    const reacted = await cancelAll(db, row.organization_id, row.id, live, "replied", "cancel_on_reply", "reactivity_replied", clock);
+    return { matched: true, reacted };
+  }
+
   // Daqui para baixo o dormente sai de cena: os dois filtros abaixo pegam
   // `waiting_reply` e `active`, e ele não é nenhum dos dois. É assim que a
   // espera imune sobrevive — não por um `if` de imunidade, mas por não estar
   // no conjunto que reage.
-  // Mensagem só registrada: a equipe atende essa pessoa em outra plataforma.
-  // Vale como `cancel_on_reply` para todo fluxo vivo — acordar a espera mandaria
-  // o próximo passo por cima da equipe.
-  const equipeAtende = mensagemSoRegistrada(row.metadata);
   const waitingReply = live.filter((e) => e.status === "waiting_reply");
   const esperaAtiva = live.filter((e) => e.status === "active");
   let reacted = 0;
   for (const e of waitingReply) {
-    if (equipeAtende || parseCancelOnReply(e.trigger_config)) {
+    if (parseCancelOnReply(e.trigger_config)) {
       const key = `reactivity:${row.id}:${e.id}:reactivity_replied`;
       const applied = await applyStep(
         db,
@@ -312,7 +316,7 @@ async function reactToInbound(
   // acordar o próximo nó e disparar a próxima mensagem imediatamente. Sem a
   // verificação abaixo, a opção funcionava apenas para nós `waiting_reply`.
   for (const e of esperaAtiva) {
-    if (equipeAtende || parseCancelOnReply(e.trigger_config)) {
+    if (parseCancelOnReply(e.trigger_config)) {
       const key = `reactivity:${row.id}:${e.id}:reactivity_replied`;
       const applied = await applyStep(
         db,

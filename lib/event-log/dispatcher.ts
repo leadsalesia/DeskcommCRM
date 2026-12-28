@@ -78,7 +78,8 @@ export interface EventHandler {
    * follow-up, disparar automação, medir o clima ou tocar o celular de alguém
    * seria falar por cima da equipe. O padrão é o seguro de propósito, para o
    * consumidor novo não precisar lembrar disto. Só declara "roda" quem DESFAZ
-   * trabalho automático (o follow-up vivo dessa pessoa tem de parar).
+   * trabalho automático (o follow-up dessa pessoa tem de parar) ou só CONTA (a
+   * resposta à campanha é métrica, e a métrica é a razão desta linha existir).
    */
   naMensagemSoRegistrada?: "roda";
   handle(row: EventRow): Promise<HandlerResult>;
