@@ -232,7 +232,8 @@ async function ehEcoDeEnvioPorOutroNumero(
     const semAssinatura = normalizarTexto(textoSemAssinatura(e.texto));
     return lista.some((m) => {
       const nosso = normalizarTexto(textoQueFoiAoCanal(m));
-      return nosso !== "" && (nosso === texto || nosso === semAssinatura);
+      // Envio que falhou não volta assinado: o texto igual é da equipe, reenviando.
+      return nosso !== "" && (nosso === texto || (m.status !== "failed" && nosso === semAssinatura));
     });
   }
   const semTexto = lista.filter((m) => normalizarTexto(textoQueFoiAoCanal(m)) === "");
@@ -256,7 +257,9 @@ type EnvioPorOutroNumero = EnvioNosso & {
 /**
  * O texto sem a assinatura que a plataforma de atendimento põe na primeira
  * linha ("*Nome da atendente:*"). Só tira a linha inteira em negrito seguida de
- * mais texto; o resto volta como veio.
+ * mais texto; o resto volta como veio. Não é o `semAssinatura` de
+ * `lib/messaging/assinatura.ts`: aquele tira só a assinatura no formato que o CRM
+ * escreve; a plataforma põe dois-pontos, espaço e `\r\n` depois do nome.
  */
 export function textoSemAssinatura(texto: string | null | undefined): string {
   return (texto ?? "").replace(/^\s*\*[^*\n]{1,80}\*[ \t]*\r?\n/, "");
@@ -265,10 +268,13 @@ export function textoSemAssinatura(texto: string | null | undefined): string {
 /** Quanto o eco da mídia pode demorar (medido: segundos; a folga é para fila). */
 const JANELA_DO_ECO_PELA_ORDEM_MS = 60 * 1000;
 
-/** O id do banco de outra plataforma (24 hex minúsculos): não prova nada sobre o aparelho. */
-function idNaoEhDoAparelho(m: EnvioPorOutroNumero): boolean {
-  if (m.external_id === null) return m.status === "sending" || m.status === "queued";
-  return /^[0-9a-f]{24}$/.test(m.external_id);
+/**
+ * O id do banco de outra plataforma (24 hex minúsculos): não prova nada sobre o
+ * aparelho. Sem id ainda, ou com id de aparelho, a ordem não vale: nesses o eco
+ * se prova pelo id, e valer pela ordem calaria a fala da equipe.
+ */
+function idEhDeOutraPlataforma(m: EnvioPorOutroNumero): boolean {
+  return m.external_id !== null && /^[0-9a-f]{24}$/.test(m.external_id);
 }
 
 /**
@@ -283,7 +289,9 @@ async function ehEcoPelaOrdem(
   semTexto: EnvioPorOutroNumero[],
 ): Promise<boolean> {
   const desde = Date.now() - JANELA_DO_ECO_PELA_ORDEM_MS;
-  const nossos = semTexto.filter((m) => idNaoEhDoAparelho(m) && Date.parse(m.created_at) >= desde);
+  const nossos = semTexto.filter(
+    (m) => m.status !== "failed" && idEhDeOutraPlataforma(m) && Date.parse(m.created_at) >= desde,
+  );
   if (nossos.length === 0) return false;
   const inicio = nossos.map((m) => m.created_at).sort()[0]!;
   const { data } = await admin

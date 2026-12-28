@@ -790,6 +790,29 @@ describe("PC-111 · eco do envio feito por dentro de outra plataforma de atendim
     const b = banco({ outrasConversas: [OUTRA], mensagens: [audioNosso(), peloAparelho({ type: "image" })] });
     expect((await chega(b, null)).aplicado).toBe(true);
   });
+
+  it("quando o nosso áudio tem id de aparelho, a ordem não vale: outro id é pessoa", async () => {
+    const b = banco({
+      outrasConversas: [OUTRA],
+      mensagens: [audioNosso({ external_id: "3EB0C2961122077F31F117" }), peloAparelho()],
+    });
+    expect((await chega(b, null)).aplicado).toBe(true);
+  });
+
+  it("nosso áudio ainda na fila, sem id, não explica o áudio da equipe", async () => {
+    const b = banco({
+      outrasConversas: [OUTRA],
+      mensagens: [audioNosso({ external_id: null, status: "queued" }), peloAparelho()],
+    });
+    expect((await chega(b, null)).aplicado).toBe(true);
+  });
+
+  it("envio nosso que falhou não explica a fala da equipe, em áudio nem em texto assinado", async () => {
+    const audio = banco({ outrasConversas: [OUTRA], mensagens: [audioNosso({ status: "failed" }), peloAparelho()] });
+    expect((await chega(audio, null)).aplicado).toBe(true);
+    const texto = banco({ outrasConversas: [OUTRA], mensagens: [nosso({ status: "failed" })] });
+    expect((await chega(texto, "*Jeyce:*\nOi, boa tarde! Aqui é a Alice.")).aplicado).toBe(true);
+  });
 });
 
 describe("PC-090 · eco da nota de voz que guarda a fala só no CRM", () => {
