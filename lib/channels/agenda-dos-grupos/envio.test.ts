@@ -254,6 +254,17 @@ describe("abrir e fechar o grupo (PC-108)", () => {
     expect(b.tabelas.agenda_grupos_postagens![0]).toMatchObject({ status: "enviada", erro: null });
   });
 
+  it("fechamentos que falham não tomam a vez de quem ainda não saiu", async () => {
+    const travados = Array.from({ length: 8 }, (_, i) => acesso("fechar_grupo", { id: `f${i}` }));
+    const b = cenario({ agenda_grupos_postagens: [...travados, postagem({ id: "novo", enviar_em: "2026-12-21T22:00:10Z" })] });
+    const c = cliente();
+    c.definirQuemEscreve.mockRejectedValue(new Error("fetch failed"));
+    await rodar(b, c); // a primeira rodada gasta as 8 vagas nos fechamentos
+    expect(c.sendMessage).not.toHaveBeenCalled();
+    await rodar(b, c, new Date(AGORA.getTime() + 60_000));
+    expect(c.sendMessage).toHaveBeenCalledTimes(1);
+  });
+
   it("número desconectado: o fechamento espera ele voltar por 10 minutos e depois falha de vez", async () => {
     const b = cenario({ agenda_grupos_postagens: [acesso("fechar_grupo")] });
     b.tabelas.channel_sessions![0]!.status = "STOPPED";

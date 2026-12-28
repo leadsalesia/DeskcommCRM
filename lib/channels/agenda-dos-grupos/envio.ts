@@ -110,6 +110,8 @@ interface Vencida {
   legenda?: string | null;
   marcar_todos?: boolean | null;
   enviar_em: string;
+  /** Em linha ainda agendada: o motivo da tentativa de fechamento que falhou. */
+  erro?: string | null;
 }
 
 /** O id da mensagem que o WhatsApp devolve no envio (a resposta e a reação apontam para ele). */
@@ -204,14 +206,15 @@ export async function rodadaDaAgenda(admin: SupabaseClient, deps: DepsDaAgenda =
   const { data: vencidas, error } = await admin
     .from(TABELA)
     .select(
-      "id, organization_id, channel_session_id, group_chat_id, tipo, texto, enquete_codigo, midia_path, midia_mime, nome_arquivo, legenda, marcar_todos, enviar_em",
+      "id, organization_id, channel_session_id, group_chat_id, tipo, texto, enquete_codigo, midia_path, midia_mime, nome_arquivo, legenda, marcar_todos, enviar_em, erro",
     )
     .eq("status", "agendada")
     .lte("enviar_em", agora.toISOString())
     .order("enviar_em", { ascending: true })
     .limit(LEITURA_POR_RODADA);
   if (error) throw new Error(`agenda_leitura: ${error.message}`);
-  const linhas = (vencidas ?? []) as Vencida[];
+  // Quem já tentou e falhou vai para o fim: a nova tentativa não toma a vez de quem ainda não saiu.
+  const linhas = ((vencidas ?? []) as Vencida[]).sort((a, b) => Number(!!a.erro) - Number(!!b.erro));
   if (linhas.length === 0) return resumo;
 
   const orgs = [...new Set(linhas.map((l) => l.organization_id))];
