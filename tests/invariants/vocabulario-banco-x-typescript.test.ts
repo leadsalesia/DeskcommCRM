@@ -487,7 +487,7 @@ const PARES: Array<{
     tabela: "agenda_grupos_postagens",
     coluna: "tipo",
     // lib/channels/agenda-dos-grupos/regras.ts → TIPOS. Nasce no MESMO commit da
-    // migration 9059 (fork, PC-092): o cron decide como enviar pelo tipo.
+    // migration 9059 (fork, PC-092) e cresce na 9069 (abrir e fechar grupo): o cron decide o que fazer pelo tipo.
     arquivo: "lib/channels/agenda-dos-grupos/regras.ts",
     simbolo: "TIPOS",
   },

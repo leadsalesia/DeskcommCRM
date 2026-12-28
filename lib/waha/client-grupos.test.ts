@@ -37,6 +37,9 @@ let sessao: {
 let putsRecebidos: unknown[] = [];
 /** Controla o caso "PUT responde 200 mas não aplica" sem depender de timing (regra do controlador). */
 let ignorarProximoPut = false;
+/** O que o servidor responde ao trocar quem escreve no grupo. */
+let respostaDoAcesso: { status: number; corpo: string } = { status: 200, corpo: "" };
+let acessosRecebidos: Array<{ metodo: string | undefined; url: string | undefined; corpo: unknown }> = [];
 
 beforeAll(async () => {
   server = createServer((req, res) => {
@@ -53,6 +56,11 @@ beforeAll(async () => {
         ignorarProximoPut = false;
         return res.end(JSON.stringify(sessao));
       }
+      if (req.url?.endsWith("/settings/security/messages-admin-only")) {
+        acessosRecebidos.push({ metodo: req.method, url: req.url, corpo: JSON.parse(body) });
+        res.statusCode = respostaDoAcesso.status;
+        return res.end(respostaDoAcesso.corpo);
+      }
       if (req.url === "/api/server/version") return res.end(JSON.stringify({ engine: "NOWEB" }));
       res.statusCode = 404;
       res.end("{}");
@@ -65,6 +73,8 @@ afterAll(() => new Promise<void>((r) => server.close(() => r())));
 beforeEach(() => {
   putsRecebidos = [];
   ignorarProximoPut = false;
+  respostaDoAcesso = { status: 200, corpo: "" };
+  acessosRecebidos = [];
   sessao = {
     name: "s1",
     status: "WORKING",
@@ -74,6 +84,29 @@ beforeEach(() => {
 });
 
 const cliente = () => new WahaClient(base, "chave-teste");
+
+describe("quem escreve no grupo (PC-108)", () => {
+  const GRUPO = "120363000000000001@g.us";
+
+  it("pede só administradores ao fechar e todo mundo ao abrir, no grupo e na sessão certos", async () => {
+    await cliente().definirQuemEscreve("s1", GRUPO, true);
+    await cliente().definirQuemEscreve("s1", GRUPO, false);
+    const url = `/api/s1/groups/${encodeURIComponent(GRUPO)}/settings/security/messages-admin-only`;
+    expect(acessosRecebidos).toEqual([
+      { metodo: "PUT", url, corpo: { adminsOnly: true } },
+      { metodo: "PUT", url, corpo: { adminsOnly: false } },
+    ]);
+  });
+
+  it("recusa do WhatsApp vira erro, também quando vem como 200 com `false` (motor WEBJS)", async () => {
+    respostaDoAcesso = { status: 500, corpo: "{}" };
+    await expect(cliente().definirQuemEscreve("s1", GRUPO, true)).rejects.toThrow("waha_group_access_500");
+    respostaDoAcesso = { status: 200, corpo: "false" };
+    await expect(cliente().definirQuemEscreve("s1", GRUPO, true)).rejects.toThrow("waha_group_access_recusado");
+    respostaDoAcesso = { status: 200, corpo: "true" };
+    await expect(cliente().definirQuemEscreve("s1", GRUPO, true)).resolves.toBeUndefined();
+  });
+});
 
 describe("grupos no cliente do WAHA", () => {
   it("lista grupos como { chatId, subject } a partir do formato real medido", async () => {

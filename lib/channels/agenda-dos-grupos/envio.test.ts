@@ -61,6 +61,7 @@ const cliente = () => ({
   sendMessage: vi.fn(async () => ({ id: "true_" + GRUPO + "_3EB0AAA111" })),
   sendPoll: vi.fn(async () => ({})),
   sendMedia: vi.fn(async () => ({ key: { id: "3EB0BBB222" } })),
+  definirQuemEscreve: vi.fn(async () => undefined),
 });
 
 describe("id da mensagem enviada", () => {
@@ -182,6 +183,98 @@ describe("marcar todos (PC-102)", () => {
     } as never;
     await rodadaDaAgenda(admin, { esperar: async () => {}, agora: () => AGORA, cliente: cliente(), audit: vi.fn() });
     expect(lidas.some((c) => c.includes("group_chat_id") && c.split(/,\s*/).includes("marcar_todos"))).toBe(true);
+  });
+});
+
+describe("abrir e fechar o grupo (PC-108)", () => {
+  const acesso = (tipo: string, extra: Record<string, unknown> = {}) => postagem({ tipo, texto: null, ...extra });
+  const rodar = (b: ReturnType<typeof cenario>, c: ReturnType<typeof cliente>, agora = AGORA, audit = vi.fn()) =>
+    rodadaDaAgenda(b.admin, { esperar: async () => {}, agora: () => agora, cliente: c, audit });
+
+  it("abrir libera todo mundo, fechar deixa só os administradores; nenhuma mensagem sai", async () => {
+    for (const [tipo, soAdministradores] of [["abrir_grupo", false], ["fechar_grupo", true]] as const) {
+      const b = cenario({ agenda_grupos_postagens: [acesso(tipo)] });
+      const c = cliente();
+      const audit = vi.fn();
+      expect((await rodar(b, c, AGORA, audit)).enviadas).toBe(1);
+      expect(c.definirQuemEscreve).toHaveBeenCalledExactlyOnceWith("sessao-1", GRUPO, soAdministradores);
+      expect(c.sendMessage).not.toHaveBeenCalled();
+      expect(c.sendMedia).not.toHaveBeenCalled();
+      expect(b.tabelas.agenda_grupos_postagens![0]).toMatchObject({ status: "enviada", erro: null });
+      expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "grupo.agenda_postagem_enviada", metadata: { tipo } }));
+    }
+  });
+
+  it("fora da janela: fechar acontece, abrir espera", async () => {
+    // 22h de São Paulo, com a agenda das 8h às 20h.
+    const noite = new Date("2026-12-22T01:00:30Z");
+    const enviar_em = "2026-12-22T01:00:00Z";
+    const fechar = cliente();
+    expect((await rodar(cenario({ agenda_grupos_postagens: [acesso("fechar_grupo", { enviar_em })] }), fechar, noite)).enviadas).toBe(1);
+    expect(fechar.definirQuemEscreve).toHaveBeenCalledTimes(1);
+    const abrir = cliente();
+    expect((await rodar(cenario({ agenda_grupos_postagens: [acesso("abrir_grupo", { enviar_em })] }), abrir, noite)).esperando).toBe(1);
+    expect(abrir.definirQuemEscreve).not.toHaveBeenCalled();
+  });
+
+  it("com a chave desligada nem o fechamento sai", async () => {
+    const c = cliente();
+    const r = await rodar(cenario({ agenda_grupos_config: [], agenda_grupos_postagens: [acesso("fechar_grupo")] }), c);
+    expect(r.esperando).toBe(1);
+    expect(c.definirQuemEscreve).not.toHaveBeenCalled();
+  });
+
+  it("abrir que falha não tenta de novo, e a frase separa a recusa do WhatsApp fora do ar", async () => {
+    for (const [erro, frase] of [
+      ["waha_group_access_500", /não aceitou abrir o grupo\. Confira se o número está conectado e é administrador/],
+      ["waha_group_access_recusado", /não aceitou abrir o grupo/],
+      ["waha_group_access_401", /^Não consegui falar com o WhatsApp \(waha_group_access_401\)\. Confira no celular se o grupo abriu/],
+      ["fetch failed", /^Não consegui falar com o WhatsApp \(fetch failed\)/],
+      ["waha_timeout: o WAHA não respondeu em 15000ms (http://waha/api/s1/groups/1)", /^Não consegui falar com o WhatsApp \(sem resposta a tempo\)\. Confira/],
+    ] as const) {
+      const b = cenario({ agenda_grupos_postagens: [acesso("abrir_grupo")] });
+      const c = cliente();
+      c.definirQuemEscreve.mockRejectedValueOnce(new Error(erro));
+      expect((await rodar(b, c)).falhas).toBe(1);
+      expect(b.tabelas.agenda_grupos_postagens![0]).toMatchObject({ status: "falhou", erro: expect.stringMatching(frase) });
+      expect((await rodar(b, c)).enviadas).toBe(0);
+      expect(c.definirQuemEscreve).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("fechar que falha tenta de novo na rodada seguinte, sem auditar falha, e o sucesso limpa o motivo", async () => {
+    const b = cenario({ agenda_grupos_postagens: [acesso("fechar_grupo")] });
+    const c = cliente();
+    const audit = vi.fn();
+    c.definirQuemEscreve.mockRejectedValueOnce(new Error("fetch failed"));
+    expect(await rodar(b, c, AGORA, audit)).toMatchObject({ falhas: 0, esperando: 1 });
+    expect(b.tabelas.agenda_grupos_postagens![0]).toMatchObject({ status: "agendada", erro: expect.stringMatching(/fetch failed/) });
+    expect(audit).not.toHaveBeenCalled();
+    expect((await rodar(b, c, new Date(AGORA.getTime() + 60_000), audit)).enviadas).toBe(1);
+    expect(b.tabelas.agenda_grupos_postagens![0]).toMatchObject({ status: "enviada", erro: null });
+  });
+
+  it("fechamentos que falham não tomam a vez de quem ainda não saiu", async () => {
+    const travados = Array.from({ length: 8 }, (_, i) => acesso("fechar_grupo", { id: `f${i}` }));
+    const b = cenario({ agenda_grupos_postagens: [...travados, postagem({ id: "novo", enviar_em: "2026-12-21T22:00:10Z" })] });
+    const c = cliente();
+    c.definirQuemEscreve.mockRejectedValue(new Error("fetch failed"));
+    await rodar(b, c); // a primeira rodada gasta as 8 vagas nos fechamentos
+    expect(c.sendMessage).not.toHaveBeenCalled();
+    await rodar(b, c, new Date(AGORA.getTime() + 60_000));
+    expect(c.sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("número desconectado: o fechamento espera ele voltar por 10 minutos e depois falha de vez", async () => {
+    const b = cenario({ agenda_grupos_postagens: [acesso("fechar_grupo")] });
+    b.tabelas.channel_sessions![0]!.status = "STOPPED";
+    const c = cliente();
+    const audit = vi.fn();
+    expect((await rodar(b, c, AGORA, audit)).esperando).toBe(1);
+    expect((await rodar(b, c, new Date(AGORA.getTime() + 11 * 60_000), audit)).falhas).toBe(1);
+    expect(b.tabelas.agenda_grupos_postagens![0]).toMatchObject({ status: "falhou", erro: expect.stringMatching(/desconectado/) });
+    expect(audit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ action: "grupo.agenda_postagem_falhou" }));
+    expect(c.definirQuemEscreve).not.toHaveBeenCalled();
   });
 });
 

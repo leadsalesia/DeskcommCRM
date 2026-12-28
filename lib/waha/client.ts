@@ -606,6 +606,31 @@ export class WahaClient {
   }
 
   /**
+   * Quem escreve no grupo: só administradores (`true`, grupo fechado) ou todo
+   * mundo (`false`, grupo aberto). O número precisa ser administrador.
+   *
+   * Não há leitura de conferência de propósito. O PUT só responde 2xx depois que
+   * o servidor do WhatsApp aceitou a mudança (a recusa volta como erro), e a
+   * leitura do mesmo endpoint sai do acervo local do WAHA, que é atualizado por
+   * evento e pode estar atrasado: reprovaria uma mudança que aconteceu. Há dois
+   * casos em que 2xx não é aceite: o motor WEBJS responde `false` quando o número
+   * não administra (tratado abaixo), e o NOWEB responde 200 quando o WhatsApp fica
+   * 120 s calado (o teto deste cliente vence muito antes e vira `waha_timeout`).
+   */
+  async definirQuemEscreve(session: string, chatId: string, soAdministradores: boolean): Promise<void> {
+    const res = await this.fetchComTeto(
+      `${this.baseUrl}/api/${encodeURIComponent(session)}/groups/${encodeURIComponent(chatId)}/settings/security/messages-admin-only`,
+      {
+        method: "PUT",
+        headers: { "X-Api-Key": this.apiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ adminsOnly: soAdministradores }),
+      },
+    );
+    if (!res.ok) throw new Error(`waha_group_access_${res.status}`);
+    if ((await res.json().catch(() => null)) === false) throw new Error("waha_group_access_recusado");
+  }
+
+  /**
    * Liga ou desliga o recebimento de grupos NESTA sessão. Só devolve `true` quando o GET
    * seguinte confirma a troca: o WAHA já respondeu 200 para operação que não aconteceu
    * (medido na issue melgarafael/DeskcommCRM#1428).

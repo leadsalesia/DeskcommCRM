@@ -15,7 +15,9 @@
  *   4. Sai pelo número de QR da postagem: texto como texto; enquete com a
  *      pergunta e as opções do cadastro, uma resposta só. A postagem programada
  *      com `marcar_todos` marca o grupo inteiro (PC-102) e leva o "@all" escrito
- *      (PC-103); as outras, ninguém.
+ *      (PC-103); as outras, ninguém. `abrir_grupo` e `fechar_grupo` (PC-108) não
+ *      mandam mensagem: mudam quem escreve no grupo. O fechamento sai também fora
+ *      da janela e, se falhar, tenta de novo por alguns minutos.
  *
  * Cada envio e cada falha é auditado na organização, só com a forma (tipo), nunca
  * o conteúdo. Rodada sem efeito não audita nada.
@@ -33,7 +35,19 @@ import { lerEnquetes, type EnqueteCadastrada } from "../atendimento-externo/enqu
 import { canalDesativado } from "../desativado";
 import { fusoValido } from "@/lib/tempo/fusos";
 import { assinarParaEnvio, caminhoDaOrganizacao } from "./midia";
-import { comArrobaAll, dentroDaJanelaDaAgenda, FUSO_PADRAO, ENVIANDO_PRESO_MIN, lerConfig, numeroPostaNaAgenda, podeMarcarTodos, opcoesParaOGrupo, semDigitosLongos } from "./regras";
+import {
+  comArrobaAll,
+  dentroDaJanelaDaAgenda,
+  ENVIANDO_PRESO_MIN,
+  FUSO_PADRAO,
+  horarioDoTipo,
+  lerConfig,
+  mudaQuemEscreve,
+  numeroPostaNaAgenda,
+  opcoesParaOGrupo,
+  podeMarcarTodos,
+  semDigitosLongos,
+} from "./regras";
 
 const TABELA = "agenda_grupos_postagens";
 /** Postagens ENVIADAS por rodada (o cron roda a cada minuto, com 45 s). */
@@ -44,6 +58,12 @@ export const LEITURA_POR_RODADA = 200;
 export const ESPACO_ENTRE_ENVIOS_MS = 1_500;
 /** Vencida há mais que isto: não sai mais. */
 export const ATRASO_MAXIMO_MIN = 120;
+/**
+ * O fechamento que falha tenta de novo, a cada rodada, até este atraso. É a única
+ * exceção ao "nunca reenvia": fechar duas vezes dá no mesmo que uma, e uma queda
+ * de instantes deixaria o grupo aberto a noite inteira.
+ */
+export const RETOMAR_FECHAMENTO_MIN = 10;
 
 /** O pedaço do cliente do WhatsApp por QR que a agenda usa. */
 export interface ClienteDosGrupos {
@@ -56,6 +76,7 @@ export interface ClienteDosGrupos {
   ): Promise<unknown>;
   sendPoll(session: string, chatId: string, pergunta: string, opcoes: readonly string[]): Promise<unknown>;
   sendMedia(session: string, chatId: string, plan: { endpoint: string; payload: Record<string, unknown> }): Promise<unknown>;
+  definirQuemEscreve(session: string, chatId: string, soAdministradores: boolean): Promise<void>;
 }
 
 export interface DepsDaAgenda {
@@ -89,6 +110,8 @@ interface Vencida {
   legenda?: string | null;
   marcar_todos?: boolean | null;
   enviar_em: string;
+  /** Em linha ainda agendada: o motivo da tentativa de fechamento que falhou. */
+  erro?: string | null;
 }
 
 /** O id da mensagem que o WhatsApp devolve no envio (a resposta e a reação apontam para ele). */
@@ -112,12 +135,26 @@ export function idCurto(id: string): string {
   return bareWaMessageId(id);
 }
 
+/**
+ * Por que o grupo não abriu ou não fechou, para quem vai conferir. Só a recusa
+ * manda olhar o administrador; com o WhatsApp fora do ar ou sem resposta a tempo,
+ * a mudança PODE ter acontecido, e a frase manda olhar o grupo.
+ */
+export function fraseDoAcesso(err: unknown, fechar: boolean): string {
+  const causa = err instanceof Error ? err.message : String(err);
+  if (/^waha_group_access_(500|recusado)$/.test(causa)) {
+    return `O WhatsApp não aceitou ${fechar ? "fechar" : "abrir"} o grupo. Confira se o número está conectado e é administrador dele (${causa}).`;
+  }
+  const detalhe = causa.startsWith("waha_timeout") ? "sem resposta a tempo" : causa;
+  return `Não consegui falar com o WhatsApp (${detalhe}). Confira no celular se o grupo ${fechar ? "fechou" : "abriu"}.`;
+}
+
 const KIND_DO_TIPO: Record<string, string> = { audio: "audio", imagem: "image", video: "video", documento: "file" };
 
 async function terminar(
   admin: SupabaseClient,
   linha: Vencida,
-  status: "enviada" | "falhou",
+  status: "enviada" | "falhou" | "agendada",
   erro: string | null,
   agora: Date,
   mensagemId: string | null = null,
@@ -169,14 +206,15 @@ export async function rodadaDaAgenda(admin: SupabaseClient, deps: DepsDaAgenda =
   const { data: vencidas, error } = await admin
     .from(TABELA)
     .select(
-      "id, organization_id, channel_session_id, group_chat_id, tipo, texto, enquete_codigo, midia_path, midia_mime, nome_arquivo, legenda, marcar_todos, enviar_em",
+      "id, organization_id, channel_session_id, group_chat_id, tipo, texto, enquete_codigo, midia_path, midia_mime, nome_arquivo, legenda, marcar_todos, enviar_em, erro",
     )
     .eq("status", "agendada")
     .lte("enviar_em", agora.toISOString())
     .order("enviar_em", { ascending: true })
     .limit(LEITURA_POR_RODADA);
   if (error) throw new Error(`agenda_leitura: ${error.message}`);
-  const linhas = (vencidas ?? []) as Vencida[];
+  // Quem já tentou e falhou vai para o fim: a nova tentativa não toma a vez de quem ainda não saiu.
+  const linhas = ((vencidas ?? []) as Vencida[]).sort((a, b) => Number(!!a.erro) - Number(!!b.erro));
   if (linhas.length === 0) return resumo;
 
   const orgs = [...new Set(linhas.map((l) => l.organization_id))];
@@ -202,7 +240,7 @@ export async function rodadaDaAgenda(admin: SupabaseClient, deps: DepsDaAgenda =
     // A janela e os dias são reconferidos AGORA: a postagem das 19h50 com o
     // cron atrasado, ou a janela estreitada depois de agendar, não sai fora do horário.
     const podeSair =
-      !paradas.has(org) && cfg?.ligada === true && dentroDaJanelaDaAgenda(agora, fusoDe.get(org) ?? FUSO_PADRAO, cfg);
+      !paradas.has(org) && cfg?.ligada === true && dentroDaJanelaDaAgenda(agora, fusoDe.get(org) ?? FUSO_PADRAO, horarioDoTipo(cfg, linha.tipo));
 
     if (!podeSair && atrasoMin <= ATRASO_MAXIMO_MIN) {
       resumo.esperando += 1;
@@ -223,6 +261,11 @@ export async function rodadaDaAgenda(admin: SupabaseClient, deps: DepsDaAgenda =
     tentativas += 1;
 
     const falhar = async (motivo: string) => {
+      if (linha.tipo === "fechar_grupo" && atrasoMin <= RETOMAR_FECHAMENTO_MIN) {
+        await terminar(admin, linha, "agendada", semDigitosLongos(motivo), agora);
+        resumo.esperando += 1;
+        return;
+      }
       await terminar(admin, linha, "falhou", semDigitosLongos(motivo), agora);
       resumo.falhas += 1;
       void registrar({
@@ -300,6 +343,11 @@ export async function rodadaDaAgenda(admin: SupabaseClient, deps: DepsDaAgenda =
           marcarTodos,
         });
         resposta = await cliente.sendMedia(s.waha_session_name, linha.group_chat_id, plano);
+      } else if (mudaQuemEscreve(linha.tipo)) {
+        const fechar = linha.tipo === "fechar_grupo";
+        await cliente.definirQuemEscreve(s.waha_session_name, linha.group_chat_id, fechar).catch((err: unknown) => {
+          throw new Error(fraseDoAcesso(err, fechar));
+        });
       } else {
         throw new Error("Tipo de postagem desconhecido.");
       }
