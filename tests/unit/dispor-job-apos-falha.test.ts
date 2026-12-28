@@ -43,3 +43,24 @@ it("falha de armazenamento propaga ao catch de falha dupla", async () => {
   mocks.discard.mockRejectedValueOnce(new Error("descarte indisponível"));
   await expect(disporJobAposFalha(pool, job, "worker", new StaleServiceBoundaryError(), true, log)).rejects.toThrow("descarte indisponível");
 });
+it("conexão que não abre: insiste em registrar a falha em vez de deixar o job para o reaper", async () => {
+  const original = new Error("falha do turno");
+  mocks.fail
+    .mockRejectedValueOnce(new Error("timeout expired"))
+    .mockRejectedValueOnce(new Error("timeout expired"))
+    .mockResolvedValueOnce(null);
+  await disporJobAposFalha(pool, job, "worker", original, false, log);
+  expect(mocks.fail).toHaveBeenCalledTimes(3);
+  expect(mocks.fail).toHaveBeenLastCalledWith(pool, "job", "worker", original, job.claim_acquired_at);
+});
+it("conexão que não abre: desiste na terceira e propaga ao catch de falha dupla", async () => {
+  mocks.fail.mockRejectedValue(new Error("timeout expired"));
+  await expect(disporJobAposFalha(pool, job, "worker", new Error("x"), false, log)).rejects.toThrow("timeout expired");
+  expect(mocks.fail).toHaveBeenCalledTimes(3);
+  mocks.fail.mockReset();
+});
+it("erro que não é de abertura não é repetido", async () => {
+  mocks.fail.mockRejectedValueOnce(new Error("Query read timeout"));
+  await expect(disporJobAposFalha(pool, job, "worker", new Error("x"), false, log)).rejects.toThrow("Query read timeout");
+  expect(mocks.fail).toHaveBeenCalledTimes(1);
+});
