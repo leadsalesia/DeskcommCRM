@@ -36,7 +36,7 @@ import {
   inboundPayloadBelongsToSession,
   verifyInboundWebhookSignature,
 } from "../inbound";
-import { HEADER_DO_SEGREDO } from "./entrada";
+import { HEADER_DO_MODO, HEADER_DO_SEGREDO } from "./entrada";
 
 const ORG_A = "00000000-0000-4000-8000-00000000000a";
 const ORG_B = "00000000-0000-4000-8000-00000000000b";
@@ -351,5 +351,49 @@ describe("entrada do canal — o responsável pelo chat decide a IA", () => {
       admin,
       expect.objectContaining({ orgId: ORG_A, channelSessionId: "sess-a", conversationId: "conv-9", ligado: true }),
     );
+  });
+});
+
+describe("entrada do canal dentro da plataforma — endereço de só registrar", () => {
+  const pedido = (modo: string | null, rawBody = corpo({ bot_context: { ETIQUETA: "assumido" } })) => ({
+    session: sessao(ORG_A, "sess-a"),
+    rawBody,
+    headers: new Headers({ [HEADER_DO_SEGREDO]: SEGREDO_A, ...(modo === null ? {} : { [HEADER_DO_MODO]: modo }) }),
+    secret: SEGREDO_A,
+  });
+
+  it("grava como só registro, sem ler o sinal da equipe nem a regra do responsável", async () => {
+    // O chat que a equipe assumiu traz o valor do sinal em TODO POST: lido como
+    // sinal, a mensagem do cliente seria jogada fora.
+    sinalDaEquipe.mockResolvedValue({ reconhecido: true, status: "sem_contato" });
+    regraLigada.mockResolvedValue(true);
+    const r = await handleInboundWebhook(admin, pedido("registro"));
+    expect(r).toEqual({
+      ok: true,
+      body: { status: "ingested", messageId: "m-1", conversationId: "c-1", so_registro: true },
+    });
+    expect(ingest.mock.calls[0]?.[2]).toEqual({ organizationId: ORG_A, channelSessionId: "sess-a", soRegistro: true });
+    expect(sinalDaEquipe).not.toHaveBeenCalled();
+    expect(aplicarRegra).not.toHaveBeenCalled();
+  });
+
+  it("sem texto (o diálogo rodado à mão) não é erro e nada é gravado", async () => {
+    const r = await handleInboundWebhook(admin, pedido("registro", corpo({ texto_mensagem: "" })));
+    expect(r).toEqual({ ok: true, body: { status: "ignored", reason: "registro_sem_texto" } });
+    expect(ingest).not.toHaveBeenCalled();
+  });
+
+  it("o segredo continua obrigatório", async () => {
+    const r = await handleInboundWebhook(admin, { ...pedido("registro"), secret: SEGREDO_B });
+    expect(r.ok).toBe(false);
+    expect(ingest).not.toHaveBeenCalled();
+  });
+
+  it("controle: sem modo, ou com valor desconhecido, a entrada é a de sempre", async () => {
+    for (const modo of [null, "", "outro"]) {
+      ingest.mockClear();
+      await handleInboundWebhook(admin, pedido(modo));
+      expect(ingest.mock.calls[0]?.[2]).toEqual({ organizationId: ORG_A, channelSessionId: "sess-a" });
+    }
   });
 });

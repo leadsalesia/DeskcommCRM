@@ -52,6 +52,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { mensagemSoRegistrada } from "@/lib/channels/atendimento-externo/so-registro";
 import type { EventRow } from "@/lib/event-log/dispatcher";
 import { inboundEhDestaPergunta } from "@/lib/followup/aplicar-inbound";
 import type { EnrollmentPatch } from "./engine";
@@ -274,6 +275,14 @@ async function reactToInbound(
     // ANTES de emitir este evento, na mesma request — ver header do arquivo).
     // Hard stop LGPD/anti-ban: cancela TUDO que está vivo, sem exceção de política.
     const reacted = await cancelAll(db, row.organization_id, row.id, live, "opted_out", "stop_keyword", "reactivity_opted_out", clock);
+    return { matched: true, reacted };
+  }
+
+  if (mensagemSoRegistrada(row.metadata)) {
+    // Só registrada: a equipe atende essa pessoa em outra plataforma. Para tudo,
+    // a espera longa e a pausada inclusive — acordar uma delas depois mandaria o
+    // próximo passo por cima da equipe.
+    const reacted = await cancelAll(db, row.organization_id, row.id, live, "replied", "cancel_on_reply", "reactivity_replied", clock);
     return { matched: true, reacted };
   }
 

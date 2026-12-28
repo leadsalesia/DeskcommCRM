@@ -285,6 +285,27 @@ describe("PC-068 · contato com história não acorda a IA", () => {
   });
 });
 
+describe("mensagem só registrada — a equipe já atende essa pessoa em outra plataforma", () => {
+  async function registrar(over: Partial<EntradaDeMensagem> = {}) {
+    const { aplicarEfeitosDoSoRegistro } = await import("@/lib/channels/pos-entrada");
+    await aplicarEfeitosDoSoRegistro(admin, { ...ENTRADA, ...over });
+  }
+
+  it("não abre negócio, não avança follow-up e não acorda a IA", async () => {
+    await registrar();
+    expect(garantirLeadDaConversa).not.toHaveBeenCalled();
+    expect(acelerarFollowupDoInbound).not.toHaveBeenCalled();
+    expect(sequencia).toEqual([]);
+  });
+
+  it("o pedido de parar continua valendo", async () => {
+    await registrar({ texto: "PARAR" });
+    expect(sequencia).toContain("update:contacts");
+    expect(ultimoUpdate).toMatchObject({ is_blocked: true });
+    expect(sequencia).not.toContain("rpc:ai_agent.dispatch_requested");
+  });
+});
+
 describe("opt-out", () => {
   it("bloqueia o contato quando a mensagem pede para sair", async () => {
     await rodar({ texto: "quero PARAR de receber" });

@@ -27,16 +27,30 @@ import { previaDaMensagem } from "@/lib/messaging/previa-da-mensagem";
 import { encontrarContatoPorTelefone } from "../contato-por-telefone";
 import { marcarConversaComMensagem } from "../marcar-conversa";
 import { canonicalPhoneBR } from "../phone-variants";
-import { aplicarEfeitosPosEntrada } from "../pos-entrada";
+import { aplicarEfeitosDoSoRegistro, aplicarEfeitosPosEntrada } from "../pos-entrada";
 import type { ChannelTenantScope } from "../types";
 import { idExternoDaEntrada, type EntradaDoAtendimentoExterno } from "./entrada";
 import { CHAVE_DO_LINK_EXTERNO } from "./link";
+import { MARCA_SO_REGISTRO } from "./so-registro";
 
 export type DesfechoDaIngestao =
   | { status: "ingested"; messageId: string; conversationId: string }
   | { status: "duplicate" }
   | { status: "ignored"; reason: string }
   | { status: "failed"; reason: string };
+
+/**
+ * O que a Inbox mostra no lugar da mídia de uma mensagem SÓ REGISTRADA. O
+ * arquivo fica na plataforma: copiá-lo gastaria o armazenamento da empresa, e a
+ * transcrição do áudio gastaria crédito e pediria a resposta da IA no fim.
+ */
+const MIDIA_SO_REGISTRADA: Record<EntradaDoAtendimentoExterno["tipo"], string> = {
+  text: "[Mensagem recebida na plataforma de atendimento]",
+  image: "[Imagem recebida na plataforma de atendimento]",
+  video: "[Vídeo recebido na plataforma de atendimento]",
+  audio: "[Áudio recebido na plataforma de atendimento]",
+  document: "[Documento recebido na plataforma de atendimento]",
+};
 
 /** Dica de mime para a tela ter o que mostrar antes de os bytes chegarem. */
 function mimeDoTipo(tipo: EntradaDoAtendimentoExterno["tipo"]): string | null {
@@ -174,6 +188,11 @@ export async function ingestAtendimentoExterno(
      * devolve a IA. Nunca deve lançar; se lançar, a mensagem entra assim mesmo.
      */
     antesDaMensagem?: (conversationId: string) => Promise<void>;
+    /**
+     * Só registrar (`ehSoRegistro`): grava contato, conversa e mensagem, atende
+     * o pedido de parar, e termina. Sem card, sem follow-up, sem IA.
+     */
+    soRegistro?: boolean;
   },
 ): Promise<DesfechoDaIngestao> {
   const orgId = dono.organizationId;
@@ -259,6 +278,11 @@ export async function ingestAtendimentoExterno(
     }
   }
 
+  const soRegistro = dono.soRegistro === true;
+  const copiaMidia = e.midiaUrl !== null && !soRegistro;
+  const tipoGravado = soRegistro ? "text" : e.tipo;
+  const corpoGravado = e.midiaUrl ? (soRegistro ? MIDIA_SO_REGISTRADA[e.tipo] : null) : e.texto;
+
   const agora = new Date().toISOString();
   const { data: inserida, error: erroInsert } = await admin
     .from("messages")
@@ -269,14 +293,14 @@ export async function ingestAtendimentoExterno(
       contact_id: contactId as string,
       direction: "inbound",
       status: "delivered",
-      type: e.tipo,
-      body: e.midiaUrl ? null : e.texto,
+      type: tipoGravado,
+      body: corpoGravado,
       external_id: externalId,
       // A URL da mídia é PONTEIRO: o worker de persistência baixa os bytes pelo
       // `fetchInboundMedia` do adapter, com a guarda de destino.
-      ...(e.midiaUrl ? { media_url: e.midiaUrl, media_mime: mimeDoTipo(e.tipo) } : {}),
+      ...(copiaMidia ? { media_url: e.midiaUrl, media_mime: mimeDoTipo(e.tipo) } : {}),
       sent_at: agora,
-      metadata: { via_atendimento_externo: true },
+      metadata: { via_atendimento_externo: true, ...(soRegistro ? { [MARCA_SO_REGISTRO]: true } : {}) },
     })
     .select("id")
     .maybeSingle();
@@ -292,12 +316,12 @@ export async function ingestAtendimentoExterno(
     organizationId: orgId,
     conversationId: conversationId as string,
     direction: "inbound",
-    preview: previaDaMensagem(e.midiaUrl ? null : e.texto, e.tipo),
+    preview: previaDaMensagem(corpoGravado, tipoGravado),
     at: agora,
     canal: "atendimento_externo",
   });
 
-  if (e.midiaUrl && messageId) {
+  if (copiaMidia && messageId) {
     const { error: erroMidia } = await admin.rpc("emit_event" as never, {
       p_event_type: "media.persist_requested",
       p_entity_kind: "message",
@@ -311,7 +335,8 @@ export async function ingestAtendimentoExterno(
     }
   }
 
-  await aplicarEfeitosPosEntrada(admin, {
+  const aplicarEfeitos = soRegistro ? aplicarEfeitosDoSoRegistro : aplicarEfeitosPosEntrada;
+  await aplicarEfeitos(admin, {
     organizationId: orgId,
     contactId: contactId as string,
     conversationId: conversationId as string,

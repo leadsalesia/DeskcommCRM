@@ -200,6 +200,19 @@ export async function aplicarEfeitosPosEntrada(
 }
 
 /**
+ * Os efeitos da mensagem SÓ REGISTRADA (`atendimento-externo/so-registro.ts`):
+ * quem já falou com a equipe voltou a escrever na plataforma de atendimento, e
+ * é a equipe quem responde, lá. Do que está acima, fica só o que é direito do
+ * cliente, o pedido de parar. Nada de negócio novo no funil (cada cliente antigo
+ * que escrevesse viraria uma oportunidade), nem campanha, nem o pedido de
+ * resposta da IA. O número interno de avisos continua cortado antes de tudo.
+ */
+export async function aplicarEfeitosDoSoRegistro(admin: Admin, entrada: EntradaDeMensagem): Promise<void> {
+  if (await ehContatoDoNumeroInterno(admin, entrada.organizationId, entrada.contactId)) return;
+  await aplicarOptOut(admin, entrada);
+}
+
+/**
  * 2b · A mensagem casa uma campanha registrada? (caso 2 da elegibilidade)
  *
  * Campanhas de Meta/Google que levam direto para o WhatsApp: o lead chega com

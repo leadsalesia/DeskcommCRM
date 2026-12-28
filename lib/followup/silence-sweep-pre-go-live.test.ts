@@ -75,3 +75,19 @@ describe("sweep de silêncio no pré-go-live", () => {
     ).resolves.toEqual(["tester"]);
   });
 });
+
+describe("sweep de silêncio e a mensagem só registrada", () => {
+  // Quem a equipe atende em outra plataforma recebe a resposta por lá: o
+  // silêncio que o CRM vê não existe, e cobrar seria falar por cima dela.
+  const aberta = (id: string, marca?: Record<string, unknown>) => {
+    const c = conversa(id, "+5585987654321");
+    return { ...c, messages: [{ ...c.messages[0], ...(marca ? { metadata: marca } : {}) }] };
+  };
+
+  it("não vira candidato; a conversa comum ao lado segue virando (controle)", async () => {
+    const db = createSupabaseSilenceSweepDb(
+      supabaseComConversas([aberta("so-registro", { so_registro: true }), aberta("comum", { so_registro: false })]),
+    );
+    await expect(db.loadSilentContactIds("org", "2026-09-02T10:00:00.000Z", [])).resolves.toEqual(["comum"]);
+  });
+});

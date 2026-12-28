@@ -515,6 +515,14 @@ function FormularioDoAtendimentoExterno({
             </p>
           </div>
           <ParaColar rotulo={t("Endereço de entrada")} valor={estado.endereco_de_entrada} />
+          <div className="flex flex-col gap-1.5">
+            <ParaColar rotulo={t("Endereço só para registrar")} valor={`${estado.endereco_de_entrada}?modo=registro`} />
+            <p className="text-xs text-muted-foreground">
+              {t(
+                "Opcional. Use no diálogo de quem já falou com a equipe e voltou a escrever: a mensagem entra no CRM para o histórico e as métricas, a IA não responde e nenhum card é criado.",
+              )}
+            </p>
+          </div>
           <div>
             <Button variant="outline" onClick={trocarSegredo} disabled={salvando !== null}>
               {salvando === "segredo" ? t("Gerando…") : t("Gerar endereço novo")}
