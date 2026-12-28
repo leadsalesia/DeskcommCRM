@@ -128,4 +128,28 @@ describe("agenda dos grupos (9059)", () => {
       pool.query(`update agenda_grupos_postagens set marcar_todos = null where organization_id = $1`, [ORG]),
     ).rejects.toThrow(/null value in column "marcar_todos"/);
   });
+
+  it("abrir e fechar o grupo entram sem conteúdo nenhum, e com conteúdo são recusados (9069)", async () => {
+    const inserir = (tipo: string, extra = "", valor = "") =>
+      pool.query(
+        `insert into agenda_grupos_postagens (organization_id, group_chat_id, tipo, enviar_em${extra}) values ($1, $2, $3, now()${valor})`,
+        [ORG, GRUPO, tipo],
+      );
+    for (const tipo of ["abrir_grupo", "fechar_grupo"]) {
+      await inserir(tipo);
+      for (const [coluna, valor] of [
+        [", texto", ", 'x'"],
+        [", legenda", ", 'x'"],
+        [", nome_arquivo", ", 'a.jpg'"],
+        [", enquete_codigo", ", 'primeiro-passo'"],
+        [", midia_path, midia_mime", ", 'a/b', 'image/jpeg'"],
+        [", marcar_todos", ", true"],
+      ] as const) {
+        await expect(inserir(tipo, coluna, valor)).rejects.toThrow(/agenda_grupos_postagens_conteudo/);
+      }
+    }
+    // Os tipos de antes seguem com a mesma exigência.
+    await expect(inserir("texto")).rejects.toThrow(/agenda_grupos_postagens_conteudo/);
+    await expect(inserir("imagem", ", texto", ", 'x'")).rejects.toThrow(/agenda_grupos_postagens_conteudo/);
+  });
 });

@@ -16,6 +16,11 @@
  * o campo, ninguém é marcado. Vale para texto, imagem, vídeo e documento,
  * uma postagem de cada vez (com `repetir` é recusado). O "@all" entra sozinho no
  * fim do texto ou da legenda na hora do envio (PC-103); quem já escreveu não ganha outro.
+ *
+ * `tipo: "abrir_grupo"` e `tipo: "fechar_grupo"` (PC-108) mudam quem escreve no
+ * grupo na hora marcada: todo mundo, ou só administradores. Não levam conteúdo e
+ * não contam no ritmo; fechar vale também fora da janela da agenda. O número
+ * precisa ser administrador do grupo.
  */
 import { randomUUID } from "node:crypto";
 
@@ -29,11 +34,13 @@ import { lerConfig as lerConfigDaAbordagem } from "@/lib/channels/abordagem-de-g
 import {
   DIAS_A_FRENTE,
   FUSO_PADRAO,
+  horarioDoTipo,
   horariosDoPedido,
   lerConfig,
   MAX_POSTAGENS_POR_PEDIDO,
   numeroPostaNaAgenda,
   ehMidia,
+  mudaQuemEscreve,
   pedidoSchema,
   recusaDoHorario,
   STATUS,
@@ -170,12 +177,14 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return fail("validation_failed", `Pedido grande demais (mais de ${MAX_POSTAGENS_POR_PEDIDO} postagens).`, 400, { requestId });
   }
   for (const h of horarios) {
-    const recusa = recusaDoHorario(h, agora, fuso, config);
+    const recusa = recusaDoHorario(h, agora, fuso, horarioDoTipo(config, p.tipo));
     if (recusa) return fail("validation_failed", `${recusa} (${horaDaEmpresa(h, fuso)})`, 400, { requestId });
   }
 
-  // O ritmo, grupo a grupo, contando o que já está programado ou saiu.
-  const passou = await recusaDoRitmo(admin, org, grupos, horarios, fuso, config).catch(() => "falhou" as const);
+  // O ritmo, grupo a grupo, contando o que já está programado ou saiu. Abrir e fechar não são postagem.
+  const passou = mudaQuemEscreve(p.tipo)
+    ? null
+    : await recusaDoRitmo(admin, org, grupos, horarios, fuso, config).catch(() => "falhou" as const);
   if (passou === "falhou") return fail("internal_error", "Não foi possível conferir o ritmo.", 500, { requestId });
   if (passou) return fail("validation_failed", passou.frase, 400, { requestId, details: { grupo: passou.grupo } });
 

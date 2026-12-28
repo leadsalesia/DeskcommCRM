@@ -8,7 +8,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { partesNoFuso } from "@/lib/agenda/fuso";
 
-import { estouroDoRitmo, fraseDoRitmo, type ConfigDaAgenda } from "./regras";
+import { estouroDoRitmo, fraseDoRitmo, mudaQuemEscreve, type ConfigDaAgenda } from "./regras";
 
 /** "05/01 às 10h30", na hora da empresa. */
 export function horaDaEmpresa(i: Date, fuso: string): string {
@@ -31,7 +31,7 @@ export async function recusaDoRitmo(
   const maior = new Date(Math.max(...horarios.map((h) => h.getTime())) + folga).toISOString();
   const { data, error } = await admin
     .from("agenda_grupos_postagens")
-    .select("group_chat_id, enviar_em")
+    .select("group_chat_id, enviar_em, tipo")
     .eq("organization_id", org)
     .in("group_chat_id", [...grupos])
     .in("status", ["agendada", "enviando", "enviada"])
@@ -39,7 +39,9 @@ export async function recusaDoRitmo(
     .lte("enviar_em", maior);
   if (error) throw new Error(`agenda-dos-grupos: ritmo ilegível (${error.code ?? "sem_codigo"})`);
   const porGrupo = new Map<string, Date[]>();
-  for (const e of (data ?? []) as Array<{ group_chat_id: string; enviar_em: string }>) {
+  for (const e of (data ?? []) as Array<{ group_chat_id: string; enviar_em: string; tipo: string }>) {
+    // Abrir e fechar o grupo não são postagem: não gastam a vez de uma mensagem.
+    if (mudaQuemEscreve(e.tipo)) continue;
     porGrupo.set(e.group_chat_id, [...(porGrupo.get(e.group_chat_id) ?? []), new Date(e.enviar_em)]);
   }
   for (const grupo of grupos) {

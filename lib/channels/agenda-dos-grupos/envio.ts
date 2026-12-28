@@ -15,7 +15,9 @@
  *   4. Sai pelo número de QR da postagem: texto como texto; enquete com a
  *      pergunta e as opções do cadastro, uma resposta só. A postagem programada
  *      com `marcar_todos` marca o grupo inteiro (PC-102) e leva o "@all" escrito
- *      (PC-103); as outras, ninguém.
+ *      (PC-103); as outras, ninguém. `abrir_grupo` e `fechar_grupo` (PC-108) não
+ *      mandam mensagem: mudam quem escreve no grupo, e o fechamento sai também
+ *      fora da janela.
  *
  * Cada envio e cada falha é auditado na organização, só com a forma (tipo), nunca
  * o conteúdo. Rodada sem efeito não audita nada.
@@ -33,7 +35,19 @@ import { lerEnquetes, type EnqueteCadastrada } from "../atendimento-externo/enqu
 import { canalDesativado } from "../desativado";
 import { fusoValido } from "@/lib/tempo/fusos";
 import { assinarParaEnvio, caminhoDaOrganizacao } from "./midia";
-import { comArrobaAll, dentroDaJanelaDaAgenda, FUSO_PADRAO, ENVIANDO_PRESO_MIN, lerConfig, numeroPostaNaAgenda, podeMarcarTodos, opcoesParaOGrupo, semDigitosLongos } from "./regras";
+import {
+  comArrobaAll,
+  dentroDaJanelaDaAgenda,
+  ENVIANDO_PRESO_MIN,
+  FUSO_PADRAO,
+  horarioDoTipo,
+  lerConfig,
+  mudaQuemEscreve,
+  numeroPostaNaAgenda,
+  opcoesParaOGrupo,
+  podeMarcarTodos,
+  semDigitosLongos,
+} from "./regras";
 
 const TABELA = "agenda_grupos_postagens";
 /** Postagens ENVIADAS por rodada (o cron roda a cada minuto, com 45 s). */
@@ -56,6 +70,7 @@ export interface ClienteDosGrupos {
   ): Promise<unknown>;
   sendPoll(session: string, chatId: string, pergunta: string, opcoes: readonly string[]): Promise<unknown>;
   sendMedia(session: string, chatId: string, plan: { endpoint: string; payload: Record<string, unknown> }): Promise<unknown>;
+  definirQuemEscreve(session: string, chatId: string, soAdministradores: boolean): Promise<void>;
 }
 
 export interface DepsDaAgenda {
@@ -110,6 +125,19 @@ export function idDaMensagemEnviada(resposta: unknown): string | null {
 /** O id curto (o que vem depois do último "_"), para casar a citação e a reação com a postagem. */
 export function idCurto(id: string): string {
   return bareWaMessageId(id);
+}
+
+/**
+ * Por que o grupo não abriu ou não fechou, para quem vai conferir. Sem resposta
+ * a tempo, a mudança PODE ter acontecido: a frase manda olhar o grupo, em vez de
+ * afirmar que não.
+ */
+export function fraseDoAcesso(err: unknown, fechar: boolean): string {
+  const causa = err instanceof Error ? err.message : String(err);
+  if (causa.startsWith("waha_timeout")) {
+    return `O WhatsApp não respondeu a tempo. Confira no celular se o grupo ${fechar ? "fechou" : "abriu"}.`;
+  }
+  return `O WhatsApp não aceitou ${fechar ? "fechar" : "abrir"} o grupo. Confira se o número é administrador dele (${causa}).`;
 }
 
 const KIND_DO_TIPO: Record<string, string> = { audio: "audio", imagem: "image", video: "video", documento: "file" };
@@ -202,7 +230,7 @@ export async function rodadaDaAgenda(admin: SupabaseClient, deps: DepsDaAgenda =
     // A janela e os dias são reconferidos AGORA: a postagem das 19h50 com o
     // cron atrasado, ou a janela estreitada depois de agendar, não sai fora do horário.
     const podeSair =
-      !paradas.has(org) && cfg?.ligada === true && dentroDaJanelaDaAgenda(agora, fusoDe.get(org) ?? FUSO_PADRAO, cfg);
+      !paradas.has(org) && cfg?.ligada === true && dentroDaJanelaDaAgenda(agora, fusoDe.get(org) ?? FUSO_PADRAO, horarioDoTipo(cfg, linha.tipo));
 
     if (!podeSair && atrasoMin <= ATRASO_MAXIMO_MIN) {
       resumo.esperando += 1;
@@ -300,6 +328,11 @@ export async function rodadaDaAgenda(admin: SupabaseClient, deps: DepsDaAgenda =
           marcarTodos,
         });
         resposta = await cliente.sendMedia(s.waha_session_name, linha.group_chat_id, plano);
+      } else if (mudaQuemEscreve(linha.tipo)) {
+        const fechar = linha.tipo === "fechar_grupo";
+        await cliente.definirQuemEscreve(s.waha_session_name, linha.group_chat_id, fechar).catch((err: unknown) => {
+          throw new Error(fraseDoAcesso(err, fechar));
+        });
       } else {
         throw new Error("Tipo de postagem desconhecido.");
       }

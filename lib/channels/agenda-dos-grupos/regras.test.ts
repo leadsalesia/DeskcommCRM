@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  horarioDoTipo,
   comArrobaAll,
   CONFIG_PADRAO,
   estouroDoRitmo,
@@ -53,6 +54,25 @@ describe("pedido", () => {
   it("sem grupo e sem 'todos da abordagem' é recusado", () => {
     expect(pedidoSchema.safeParse({ ...base, grupos: [], tipo: "texto", texto: "a" }).success).toBe(false);
     expect(pedidoSchema.safeParse({ ...base, grupos: [], todos_da_abordagem: true, tipo: "texto", texto: "a" }).success).toBe(true);
+  });
+
+  it("abrir e fechar grupo não levam conteúdo nem marcação, e aceitam repetição (PC-108)", () => {
+    for (const tipo of ["abrir_grupo", "fechar_grupo"]) {
+      expect(pedidoSchema.safeParse({ ...base, tipo }).success).toBe(true);
+      expect(pedidoSchema.safeParse({ ...base, tipo, repetir: { dias: [1], hora: "11:30" } }).success).toBe(true);
+      for (const sobra of [
+        { texto: "Grupo aberto" },
+        { enquete_codigo: "primeiro-passo" },
+        { midia_path: "org/agenda-grupos/a", midia_mime: "image/jpeg" },
+        { nome_arquivo: "a.jpg" },
+        { legenda: "oi" },
+        { marcar_todos: true },
+      ]) {
+        const r = pedidoSchema.safeParse({ ...base, tipo, ...sobra });
+        expect(r.success).toBe(false);
+        expect(r.error?.issues.map((i) => i.message)).toContainEqual(expect.stringMatching(/^Abrir e fechar grupo não levam/));
+      }
+    }
   });
 
   it("marcar todos não entra na repetição: ninguém marca o grupo toda semana sem pedir de novo (PC-102)", () => {
@@ -128,6 +148,20 @@ describe("recusas de horário", () => {
     expect(recusaDoHorario(em("2026-12-21T23:30:00Z"), AGORA, FUSO, c)).toMatch(/Fora do horário/); // 20h30 SP
     expect(recusaDoHorario(em("2026-12-27T15:00:00Z"), AGORA, FUSO, c)).toMatch(/dias da agenda/); // domingo
     expect(recusaDoHorario(em("2026-12-21T22:00:00Z"), AGORA, FUSO, c)).toBeNull(); // 19h SP
+  });
+});
+
+describe("horário por tipo (PC-108)", () => {
+  it("fechar vale a qualquer hora e dia; abrir e postar seguem a janela", () => {
+    const noite = em("2026-12-22T01:00:00Z"); // 22h SP
+    const domingo = em("2026-12-27T15:00:00Z");
+    for (const quando of [noite, domingo]) {
+      expect(recusaDoHorario(quando, AGORA, FUSO, horarioDoTipo(CONFIG_PADRAO, "fechar_grupo"))).toBeNull();
+      expect(recusaDoHorario(quando, AGORA, FUSO, horarioDoTipo(CONFIG_PADRAO, "abrir_grupo"))).toMatch(/^Fora d/);
+      expect(recusaDoHorario(quando, AGORA, FUSO, horarioDoTipo(CONFIG_PADRAO, "texto"))).toMatch(/^Fora d/);
+    }
+    // O passado segue recusado, também para fechar.
+    expect(recusaDoHorario(em("2026-12-21T10:00:00Z"), AGORA, FUSO, horarioDoTipo(CONFIG_PADRAO, "fechar_grupo"))).toMatch(/já passou/);
   });
 });
 

@@ -103,3 +103,38 @@ describe("POST /api/v1/agenda-dos-grupos/postagens · marcar todos", () => {
     expect(banco.tabelas.agenda_grupos_postagens).toEqual([]);
   });
 });
+
+describe("POST /api/v1/agenda-dos-grupos/postagens · abrir e fechar o grupo (PC-108)", () => {
+  const acesso = (tipo: string, enviar_em: string) => programar({ tipo, texto: undefined, enviar_em });
+  const jaTem = (tipo: string, enviar_em: string) => ({ id: `x-${tipo}-${enviar_em}`, organization_id: ORG, group_chat_id: GRUPO, tipo, status: "enviada", enviar_em });
+
+  it("grava só o tipo, o grupo e a hora, mesmo com o ritmo do dia cheio", async () => {
+    banco.tabelas.agenda_grupos_postagens!.push(jaTem("texto", "2026-12-21T13:00:00Z"), jaTem("texto", "2026-12-21T14:00:00Z"));
+    expect((await programar()).status).toBe(400); // o dia está cheio para mensagem
+    expect((await acesso("abrir_grupo", "2026-12-21T18:00:00Z")).status).toBe(200);
+    expect(banco.tabelas.agenda_grupos_postagens!.at(-1)).toMatchObject({
+      tipo: "abrir_grupo",
+      group_chat_id: GRUPO,
+      texto: null,
+      enquete_codigo: null,
+      midia_path: null,
+      legenda: null,
+      marcar_todos: false,
+    });
+  });
+
+  it("abrir e fechar não gastam a vez de uma mensagem", async () => {
+    banco.tabelas.agenda_grupos_postagens!.push(
+      jaTem("abrir_grupo", "2026-12-21T13:00:00Z"),
+      jaTem("fechar_grupo", "2026-12-21T14:00:00Z"),
+      jaTem("texto", "2026-12-21T15:00:00Z"),
+    );
+    expect((await programar()).status).toBe(200);
+  });
+
+  it("fechar às 22h é aceito; abrir às 22h é recusado e nada é gravado", async () => {
+    expect((await acesso("abrir_grupo", "2026-12-22T01:00:00Z")).status).toBe(400);
+    expect(banco.tabelas.agenda_grupos_postagens).toHaveLength(0);
+    expect((await acesso("fechar_grupo", "2026-12-22T01:00:00Z")).status).toBe(200);
+  });
+});

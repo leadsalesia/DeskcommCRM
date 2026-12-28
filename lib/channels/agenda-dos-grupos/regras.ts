@@ -21,9 +21,16 @@ import { diaDaSemanaLocal, diaLocalISO, instanteDe, partesNoFuso } from "@/lib/a
 
 import { CHAT_ID_DE_GRUPO } from "../abordagem-de-grupo/regras";
 
-/** Os tipos de postagem (o CHECK da migration 9059 tem os mesmos). */
-export const TIPOS = ["texto", "enquete", "audio", "imagem", "video", "documento"] as const;
+/** Os tipos de postagem (o CHECK das migrations 9059 e 9069 tem os mesmos). */
+export const TIPOS = ["texto", "enquete", "audio", "imagem", "video", "documento", "abrir_grupo", "fechar_grupo"] as const;
 export type TipoDePostagem = (typeof TIPOS)[number];
+/**
+ * Os tipos que mudam QUEM ESCREVE no grupo (PC-108): abrir = todo mundo escreve,
+ * fechar = só administradores. Não mandam mensagem: não levam conteúdo, não
+ * marcam ninguém e não gastam o ritmo de postagens do grupo.
+ */
+export const TIPOS_DE_ACESSO: readonly TipoDePostagem[] = ["abrir_grupo", "fechar_grupo"];
+export const mudaQuemEscreve = (t: string): boolean => (TIPOS_DE_ACESSO as readonly string[]).includes(t);
 /** Os tipos que levam arquivo. */
 export const TIPOS_DE_MIDIA: readonly TipoDePostagem[] = ["audio", "imagem", "video", "documento"];
 export const ehMidia = (t: string): boolean => (TIPOS_DE_MIDIA as readonly string[]).includes(t);
@@ -51,7 +58,7 @@ export const pastaDaAgenda = (org: string): string => `${org}/agenda-grupos/`;
 const MIME = /^[a-z]+\/[a-zA-Z0-9.+-]+$/;
 
 /** O tipo de postagem que um arquivo vira, pelo mime. Documento é o que não for áudio, imagem ou vídeo. */
-export function tipoDoMime(mime: string): Exclude<TipoDePostagem, "texto" | "enquete"> {
+export function tipoDoMime(mime: string): Extract<TipoDePostagem, "audio" | "imagem" | "video" | "documento"> {
   const m = mime.toLowerCase();
   if (m.startsWith("audio/")) return "audio";
   if (m.startsWith("image/")) return "imagem";
@@ -154,17 +161,24 @@ export const pedidoSchema = z
   })
   .refine(
     (p) =>
-      p.tipo === "texto"
+      !mudaQuemEscreve(p.tipo) ||
+      (!p.texto && !p.enquete_codigo && !p.midia_path && !p.midia_mime && !p.nome_arquivo && !p.legenda && !p.marcar_todos),
+    { message: "Abrir e fechar grupo não levam texto, enquete, arquivo nem marcação. Programe a mensagem à parte." },
+  )
+  .refine(
+    (p) =>
+      mudaQuemEscreve(p.tipo) ||
+      (p.tipo === "texto"
         ? !!p.texto && !p.enquete_codigo && !p.midia_path
         : p.tipo === "enquete"
           ? !!p.enquete_codigo && !p.texto && !p.midia_path
-          : !!p.midia_path && !!p.midia_mime && !p.texto && !p.enquete_codigo,
+          : !!p.midia_path && !!p.midia_mime && !p.texto && !p.enquete_codigo),
     { message: "Texto pede `texto`; enquete pede `enquete_codigo`; áudio, imagem, vídeo e documento pedem `midia_path` e `midia_mime`." },
   )
   .refine((p) => !p.legenda || ["imagem", "video", "documento"].includes(p.tipo), {
     message: "Legenda só em imagem, vídeo ou documento.",
   })
-  .refine((p) => !p.marcar_todos || podeMarcarTodos(p.tipo), {
+  .refine((p) => !p.marcar_todos || podeMarcarTodos(p.tipo) || mudaQuemEscreve(p.tipo), {
     message: "Áudio e enquete não marcam ninguém no WhatsApp. Programe um texto, imagem, vídeo ou documento com a marcação.",
   })
   .refine((p) => !p.marcar_todos || !p.repetir, {
@@ -221,6 +235,16 @@ export function recusaDoHorario(
   }
   if (!c.dias.includes(diaDaSemanaLocal(instante, fuso))) return "Fora dos dias da agenda.";
   return null;
+}
+
+/**
+ * O horário que vale para o tipo. Fechar o grupo vale a qualquer hora e em
+ * qualquer dia: a janela existe para não incomodar ninguém fora de hora, e
+ * recusar o fechamento deixaria o grupo aberto a noite inteira. Abrir segue a
+ * janela, como toda postagem.
+ */
+export function horarioDoTipo<C extends Pick<ConfigDaAgenda, "janela_inicio" | "janela_fim" | "dias">>(c: C, tipo: string): C {
+  return tipo === "fechar_grupo" ? { ...c, janela_inicio: 0, janela_fim: 24, dias: [0, 1, 2, 3, 4, 5, 6] } : c;
 }
 
 /** Agora está na janela e nos dias da agenda? (O cron reconfere na hora de enviar.) */
