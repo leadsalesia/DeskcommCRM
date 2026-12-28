@@ -47,6 +47,7 @@ import {
   MOTIVO_EQUIPE_RESPONDEU_PELO_CRM,
   equipeAssumiuRespondendo,
   esquecerTextosAutomaticos,
+  textoSemAssinatura,
 } from "./equipe-assumiu";
 
 type Linha = Record<string, unknown>;
@@ -705,6 +706,112 @@ describe("PC-078 · eco do nosso envio feito por OUTRO número do mesmo aparelho
       organizationId: ORG, conversationId: CONVERSA, origem: "celular", userId: null, texto: null, externalId: WAMID_DO_ECO,
     });
     expect(r.aplicado).toBe(true);
+  });
+});
+
+describe("PC-111 · eco do envio feito por dentro de outra plataforma de atendimento", () => {
+  // Formatos reais de 20 e 28/12, sem dado de contato: o id do envio é o do banco
+  // da plataforma, e o eco volta pelo aparelho com a assinatura do atendente.
+  const ID_DA_PLATAFORMA = "6b27e4fb5f8e947fca512403";
+  const ID_DO_ECO = "3EB0D27724F4B578156766";
+  const OUTRA = { id: "conv-plataforma", organization_id: ORG, contact_id: "contato-1", channel_session_id: "sessao-plataforma" };
+  const ha = (segundos: number) => new Date(Date.now() - segundos * 1000).toISOString();
+  const nosso = (extra: Linha = {}): Linha => ({
+    organization_id: ORG, conversation_id: "conv-plataforma", direction: "outbound", sent_via: "ai", type: "text",
+    body: "Oi, boa tarde! Aqui é a Alice.", metadata: {}, status: "sent", external_id: ID_DA_PLATAFORMA, created_at: ha(11), ...extra,
+  });
+  const audioNosso = (extra: Linha = {}) =>
+    nosso({ type: "audio", metadata: { legenda_so_no_crm: true }, ...extra });
+  const peloAparelho = (extra: Linha = {}): Linha => ({
+    organization_id: ORG, conversation_id: CONVERSA, direction: "outbound", sent_via: "external_device", type: "audio",
+    body: null, metadata: { fromMe: true }, status: "sent", external_id: ID_DO_ECO, created_at: ha(0), ...extra,
+  });
+  const chega = (b: ReturnType<typeof banco>, texto: string | null, externalId = ID_DO_ECO) =>
+    equipeAssumiuRespondendo(b.admin, {
+      organizationId: ORG, conversationId: CONVERSA, origem: "celular", userId: null, texto, externalId,
+    });
+
+  it("tira só a linha de assinatura", () => {
+    expect(textoSemAssinatura("*Alice Camargos*\nOi, boa tarde!")).toBe("Oi, boa tarde!");
+    expect(textoSemAssinatura("*Alice Camargos:* \r\nOi\n*importante*")).toBe("Oi\n*importante*");
+    expect(textoSemAssinatura("*Bem-vinda* ao escritório")).toBe("*Bem-vinda* ao escritório");
+    expect(textoSemAssinatura("*Só isto*")).toBe("*Só isto*");
+    expect(textoSemAssinatura(null)).toBe("");
+  });
+
+  it("o texto da IA que volta assinado é eco: a IA continua atendendo", async () => {
+    const b = banco({ outrasConversas: [OUTRA], mensagens: [nosso()] });
+    const r = await chega(b, "*Alice Camargos*\nOi, boa tarde! Aqui é a Alice.");
+    expect(r).toMatchObject({ aplicado: false, motivo: "eco_proprio" });
+    expect(b.contato.force_human).toBe(false);
+    expect(b.conversa.bot_silenced_until).toBeNull();
+  });
+
+  it("a pessoa que assina e escreve outra coisa assume a conversa", async () => {
+    const b = banco({ outrasConversas: [OUTRA], mensagens: [nosso()] });
+    const r = await chega(b, "*Jeyce:*\nBom dia, vou seguir com você");
+    expect(r.aplicado).toBe(true);
+    expect(b.contato.force_human).toBe(true);
+  });
+
+  it("só a assinatura, sem texto, não casa com a nossa nota de voz", async () => {
+    const b = banco({ outrasConversas: [OUTRA], mensagens: [audioNosso()] });
+    const r = await chega(b, "*Jeyce:*\n");
+    expect(r.aplicado).toBe(true);
+  });
+
+  it("a nota de voz da IA que volta pelo aparelho é eco, mesmo com o id completo do canal", async () => {
+    const b = banco({ outrasConversas: [OUTRA], mensagens: [audioNosso(), peloAparelho()] });
+    const r = await chega(b, null, `true_5531900000000@c.us_${ID_DO_ECO}`);
+    expect(r).toMatchObject({ aplicado: false, motivo: "eco_proprio" });
+    expect(b.contato.force_human).toBe(false);
+  });
+
+  it("o segundo áudio pelo aparelho já é de pessoa", async () => {
+    const b = banco({
+      outrasConversas: [OUTRA],
+      mensagens: [
+        audioNosso(),
+        peloAparelho({ external_id: "3EB0AAAAAAAAAAAAAAAAAA", created_at: ha(5) }),
+        peloAparelho(),
+      ],
+    });
+    const r = await chega(b, null);
+    expect(r.aplicado).toBe(true);
+    expect(b.contato.force_human).toBe(true);
+  });
+
+  it("áudio pelo aparelho mais de um minuto depois do nosso é de pessoa", async () => {
+    const b = banco({ outrasConversas: [OUTRA], mensagens: [audioNosso({ created_at: ha(90) }), peloAparelho()] });
+    expect((await chega(b, null)).aplicado).toBe(true);
+  });
+
+  it("foto pelo aparelho logo depois do nosso áudio é de pessoa", async () => {
+    const b = banco({ outrasConversas: [OUTRA], mensagens: [audioNosso(), peloAparelho({ type: "image" })] });
+    expect((await chega(b, null)).aplicado).toBe(true);
+  });
+
+  it("quando o nosso áudio tem id de aparelho, a ordem não vale: outro id é pessoa", async () => {
+    const b = banco({
+      outrasConversas: [OUTRA],
+      mensagens: [audioNosso({ external_id: "3EB0C2961122077F31F117" }), peloAparelho()],
+    });
+    expect((await chega(b, null)).aplicado).toBe(true);
+  });
+
+  it("nosso áudio ainda na fila, sem id, não explica o áudio da equipe", async () => {
+    const b = banco({
+      outrasConversas: [OUTRA],
+      mensagens: [audioNosso({ external_id: null, status: "queued" }), peloAparelho()],
+    });
+    expect((await chega(b, null)).aplicado).toBe(true);
+  });
+
+  it("envio nosso que falhou não explica a fala da equipe, em áudio nem em texto assinado", async () => {
+    const audio = banco({ outrasConversas: [OUTRA], mensagens: [audioNosso({ status: "failed" }), peloAparelho()] });
+    expect((await chega(audio, null)).aplicado).toBe(true);
+    const texto = banco({ outrasConversas: [OUTRA], mensagens: [nosso({ status: "failed" })] });
+    expect((await chega(texto, "*Jeyce:*\nOi, boa tarde! Aqui é a Alice.")).aplicado).toBe(true);
   });
 });
 

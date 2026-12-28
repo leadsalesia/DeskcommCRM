@@ -188,6 +188,13 @@ async function ehEcoDeEnvioNoAr(
  * sem legenda), quando o id do eco carrega o id da mensagem que nós mandamos (o
  * id `wamid.` embute o id do aparelho). Sem id, é pessoa. Texto diferente
  * continua sendo pessoa.
+ *
+ * PC-111 — o canal que atende dentro de outra plataforma de atendimento foge das
+ * duas provas: ela põe a assinatura do atendente antes do texto, e o id que
+ * devolve é o do banco dela, não o do aparelho. Medido na Samantha de 19 a
+ * 28/12: toda pessoa que a IA atendeu por esse canal ficou sem ela depois da
+ * primeira mensagem. Por isso o texto é comparado também sem a assinatura, e a
+ * mídia desse canal vale pela ordem (`ehEcoPelaOrdem`).
  */
 async function ehEcoDeEnvioPorOutroNumero(
   admin: SupabaseClient,
@@ -213,24 +220,102 @@ async function ehEcoDeEnvioPorOutroNumero(
   if (ids.length === 0) return false;
   const { data: envios } = await admin
     .from("messages")
-    .select("body, external_id, type, metadata")
+    .select("body, external_id, type, metadata, status, created_at")
     .eq("organization_id", e.organizationId)
     .in("conversation_id", ids)
     .eq("direction", "outbound")
     .neq("sent_via", "external_device")
     .gte("created_at", new Date(Date.now() - JANELA_DO_ECO_MS).toISOString())
     .limit(20);
-  const lista = (envios ?? []) as Array<EnvioNosso & { external_id: string | null }>;
-  if (texto !== "") return lista.some((m) => normalizarTexto(textoQueFoiAoCanal(m)) === texto);
+  const lista = (envios ?? []) as Array<EnvioPorOutroNumero>;
+  if (texto !== "") {
+    const semAssinatura = normalizarTexto(textoSemAssinatura(e.texto));
+    return lista.some((m) => {
+      const nosso = normalizarTexto(textoQueFoiAoCanal(m));
+      // Envio que falhou não volta assinado: o texto igual é da equipe, reenviando.
+      return nosso !== "" && (nosso === texto || (m.status !== "failed" && nosso === semAssinatura));
+    });
+  }
   const semTexto = lista.filter((m) => normalizarTexto(textoQueFoiAoCanal(m)) === "");
   if (semTexto.length === 0) return false;
   const doEco = idLegivelDoEco(e.externalId ?? null);
   // Sem id do eco não há como provar: conta como pessoa (calar a IA a mais é o lado seguro).
   if (doEco === null) return false;
-  return semTexto.some((m) => {
+  const peloId = semTexto.some((m) => {
     const id = idDaMensagemNoAparelho(m.external_id);
     return id !== null && doEco.includes(id);
   });
+  return peloId || (await ehEcoPelaOrdem(admin, e, semTexto));
+}
+
+type EnvioPorOutroNumero = EnvioNosso & {
+  external_id: string | null;
+  status: string | null;
+  created_at: string;
+};
+
+/**
+ * O texto sem a assinatura que a plataforma de atendimento põe na primeira
+ * linha ("*Nome da atendente:*"). Só tira a linha inteira em negrito seguida de
+ * mais texto; o resto volta como veio. Não é o `semAssinatura` de
+ * `lib/messaging/assinatura.ts`: aquele tira só a assinatura no formato que o CRM
+ * escreve; a plataforma põe dois-pontos, espaço e `\r\n` depois do nome.
+ */
+export function textoSemAssinatura(texto: string | null | undefined): string {
+  return (texto ?? "").replace(/^\s*\*[^*\n]{1,80}\*[ \t]*\r?\n/, "");
+}
+
+/** Quanto o eco da mídia pode demorar (medido: segundos; a folga é para fila). */
+const JANELA_DO_ECO_PELA_ORDEM_MS = 60 * 1000;
+
+/**
+ * O id do banco de outra plataforma (24 hex minúsculos): não prova nada sobre o
+ * aparelho. Sem id ainda, ou com id de aparelho, a ordem não vale: nesses o eco
+ * se prova pelo id, e valer pela ordem calaria a fala da equipe.
+ */
+function idEhDeOutraPlataforma(m: EnvioPorOutroNumero): boolean {
+  return m.external_id !== null && /^[0-9a-f]{24}$/.test(m.external_id);
+}
+
+/**
+ * Mídia sem legenda cujo id não prova nada: vale a ORDEM. Cada mídia nossa
+ * explica UMA saída do mesmo tipo pelo aparelho, no minuto seguinte. A segunda já
+ * é de pessoa — a equipe que manda o próprio áudio logo depois do nosso continua
+ * assumindo a conversa.
+ */
+async function ehEcoPelaOrdem(
+  admin: SupabaseClient,
+  e: EntradaDaEquipeAssumiu,
+  semTexto: EnvioPorOutroNumero[],
+): Promise<boolean> {
+  const desde = Date.now() - JANELA_DO_ECO_PELA_ORDEM_MS;
+  const nossos = semTexto.filter(
+    (m) => m.status !== "failed" && idEhDeOutraPlataforma(m) && Date.parse(m.created_at) >= desde,
+  );
+  if (nossos.length === 0) return false;
+  const inicio = nossos.map((m) => m.created_at).sort()[0]!;
+  const { data } = await admin
+    .from("messages")
+    .select("body, type, external_id")
+    .eq("organization_id", e.organizationId)
+    .eq("conversation_id", e.conversationId)
+    .eq("direction", "outbound")
+    .eq("sent_via", "external_device")
+    .gte("created_at", inicio)
+    .limit(20);
+  const saidas = (data ?? []) as Array<{ body: string | null; type: string | null; external_id: string | null }>;
+  // O id chega aqui como o canal o manda (`true_<jid>_<id>`) e pode estar gravado só com o final.
+  const esta = idDaMensagemNoAparelho(e.externalId ?? null);
+  const ehEsta = (m: { external_id: string | null }) =>
+    esta !== null && idDaMensagemNoAparelho(m.external_id) === esta;
+  const tipo = saidas.find(ehEsta)?.type ?? null;
+  // Sem achar a própria linha não há como saber o tipo: conta como pessoa.
+  if (tipo === null) return false;
+  const doTipo = nossos.filter((m) => m.type === tipo).length;
+  const jaExplicadas = saidas.filter(
+    (m) => !ehEsta(m) && m.type === tipo && normalizarTexto(m.body) === "",
+  ).length;
+  return jaExplicadas < doTipo;
 }
 
 /** O id da mensagem no aparelho: o último pedaço de `true_<jid>_<id>`, ou o id puro. */
