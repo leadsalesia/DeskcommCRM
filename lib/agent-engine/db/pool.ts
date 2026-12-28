@@ -36,11 +36,18 @@ const KEEPALIVE_INITIAL_DELAY_MS = 10_000;
  */
 class ClienteComTetoParaAbrir extends pg.Client {
   constructor(config?: string | pg.ClientConfig) {
+    // O spread não leva `password` solto: o pg-pool a torna não enumerável. Aqui
+    // a senha vem sempre dentro da `connectionString`.
     super({
       ...(typeof config === 'string' ? { connectionString: config } : config),
       connectionTimeoutMillis: ABERTURA_TIMEOUT_MS,
     });
   }
+}
+
+/** O erro que o pg dá quando a conexão nova passa do `ABERTURA_TIMEOUT_MS`. */
+export function ehConexaoQueNaoAbriu(err: unknown): boolean {
+  return err instanceof Error && err.message === 'timeout expired';
 }
 
 export function createPool(
