@@ -20,7 +20,28 @@ import pg from 'pg';
 import { createLogger } from '../obs/logger';
 
 export const QUERY_TIMEOUT_MS = 60_000;
+/** Quanto uma conexão NOVA espera o banco responder antes de desistir. */
+export const ABERTURA_TIMEOUT_MS = 15_000;
 const KEEPALIVE_INITIAL_DELAY_MS = 10_000;
+
+/**
+ * Conexão nova com teto para ABRIR.
+ *
+ * O `query_timeout` só conta depois de a conexão existir. Quando o pooler aceita
+ * o TCP e não responde à abertura, nenhum relógio corria: o turno da IA ficava
+ * parado até a fila desistir dele (10 min) e o cliente esperava esse tempo.
+ *
+ * O teto vai no CLIENTE, e não na opção do pool: a mesma opção no pg-pool também
+ * limita a espera na FILA do pool cheio, que aqui é espera legítima (ver abaixo).
+ */
+class ClienteComTetoParaAbrir extends pg.Client {
+  constructor(config?: string | pg.ClientConfig) {
+    super({
+      ...(typeof config === 'string' ? { connectionString: config } : config),
+      connectionTimeoutMillis: ABERTURA_TIMEOUT_MS,
+    });
+  }
+}
 
 export function createPool(
   databaseUrl: string,
@@ -42,8 +63,10 @@ export function createPool(
   // ESPERA NA FILA do pool cheio ('timeout exceeded when trying to connect'), e
   // aqui a fila é esperada no pico (before-send segura conexão durante lock,
   // throttle e envio; inbound-turn e get-lead-context contam com "espera, não
-  // erro"). O socket mudo já é fechado pelas duas peças acima.
+  // erro"). O socket mudo já é fechado pelas duas peças acima, e a conexão que o
+  // banco nunca termina de abrir, pelo `ClienteComTetoParaAbrir`.
   const pool = new pg.Pool({
+    Client: ClienteComTetoParaAbrir,
     connectionString: databaseUrl,
     max,
     query_timeout: QUERY_TIMEOUT_MS,

@@ -10,7 +10,7 @@ import net from 'node:net';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createPool, QUERY_TIMEOUT_MS } from './pool';
+import { ABERTURA_TIMEOUT_MS, createPool, QUERY_TIMEOUT_MS } from './pool';
 
 function servidorMudo(): Promise<{ porta: number; queryChegou: Promise<void>; fechar: () => void }> {
   let avisar: () => void = () => undefined;
@@ -64,6 +64,41 @@ describe('createPool', () => {
       expect(await resultado).toBe('Query read timeout');
     } finally {
       srv.fechar();
+      await pool.end().catch(() => undefined);
+    }
+  });
+
+  // O servidor aceita o TCP e nunca responde à abertura: o `query_timeout` não
+  // vale aqui (a query ainda nem foi mandada). Era o turno da IA parado 10 min.
+  it('desiste da conexão nova que o banco não termina de abrir', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const sockets: net.Socket[] = [];
+    let avisar: () => void = () => undefined;
+    const pediuAbertura = new Promise<void>((resolve) => (avisar = resolve));
+    const server = net.createServer((socket) => {
+      sockets.push(socket);
+      socket.on('data', () => avisar()); // recebe a abertura e fica calado
+      socket.on('error', () => undefined);
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const { port } = server.address() as net.AddressInfo;
+    const pool = createPool(`postgres://teste@127.0.0.1:${port}/db`, () => undefined);
+    try {
+      let desfecho = 'esperando';
+      const query = pool.query('select 1').then(
+        () => (desfecho = 'respondeu'),
+        (err: Error) => (desfecho = err.message),
+      );
+      await pediuAbertura;
+      await vi.advanceTimersByTimeAsync(ABERTURA_TIMEOUT_MS - 1_000);
+      expect(desfecho).toBe('esperando');
+      await vi.advanceTimersByTimeAsync(1_001);
+      await query;
+      expect(desfecho).toBe('timeout expired');
+      expect(pool.totalCount).toBe(0); // a vaga volta para o pool
+    } finally {
+      for (const s of sockets) s.destroy();
+      server.close();
       await pool.end().catch(() => undefined);
     }
   });
