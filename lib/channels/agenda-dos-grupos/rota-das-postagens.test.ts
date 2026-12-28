@@ -132,6 +132,24 @@ describe("POST /api/v1/agenda-dos-grupos/postagens · abrir e fechar o grupo (PC
     expect((await programar()).status).toBe(200);
   });
 
+  it("o ritmo PEDE o tipo ao banco (o banco falso devolve a linha inteira e esconderia a falta)", async () => {
+    const lidas: string[] = [];
+    const real = banco.admin as unknown as { from: (t: string) => { select: (c?: string) => unknown } };
+    vi.mocked(createAdminClient).mockReturnValue({
+      from: (t: string) => {
+        const q = real.from(t);
+        const select = q.select;
+        q.select = (c?: string) => {
+          if (t === "agenda_grupos_postagens" && c && !c.includes("serie_id")) lidas.push(c);
+          return select(c);
+        };
+        return q;
+      },
+    } as never);
+    expect((await programar()).status).toBe(200);
+    expect(lidas.map((c) => c.split(/,\s*/))).toEqual([expect.arrayContaining(["group_chat_id", "enviar_em", "tipo"])]);
+  });
+
   it("fechar às 22h é aceito; abrir às 22h é recusado e nada é gravado", async () => {
     expect((await acesso("abrir_grupo", "2026-12-22T01:00:00Z")).status).toBe(400);
     expect(banco.tabelas.agenda_grupos_postagens).toHaveLength(0);

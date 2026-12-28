@@ -16,8 +16,8 @@
  *      pergunta e as opções do cadastro, uma resposta só. A postagem programada
  *      com `marcar_todos` marca o grupo inteiro (PC-102) e leva o "@all" escrito
  *      (PC-103); as outras, ninguém. `abrir_grupo` e `fechar_grupo` (PC-108) não
- *      mandam mensagem: mudam quem escreve no grupo, e o fechamento sai também
- *      fora da janela.
+ *      mandam mensagem: mudam quem escreve no grupo. O fechamento sai também fora
+ *      da janela e, se falhar, tenta de novo por alguns minutos.
  *
  * Cada envio e cada falha é auditado na organização, só com a forma (tipo), nunca
  * o conteúdo. Rodada sem efeito não audita nada.
@@ -58,6 +58,12 @@ export const LEITURA_POR_RODADA = 200;
 export const ESPACO_ENTRE_ENVIOS_MS = 1_500;
 /** Vencida há mais que isto: não sai mais. */
 export const ATRASO_MAXIMO_MIN = 120;
+/**
+ * O fechamento que falha tenta de novo, a cada rodada, até este atraso. É a única
+ * exceção ao "nunca reenvia": fechar duas vezes dá no mesmo que uma, e uma queda
+ * de instantes deixaria o grupo aberto a noite inteira.
+ */
+export const RETOMAR_FECHAMENTO_MIN = 10;
 
 /** O pedaço do cliente do WhatsApp por QR que a agenda usa. */
 export interface ClienteDosGrupos {
@@ -128,16 +134,17 @@ export function idCurto(id: string): string {
 }
 
 /**
- * Por que o grupo não abriu ou não fechou, para quem vai conferir. Sem resposta
- * a tempo, a mudança PODE ter acontecido: a frase manda olhar o grupo, em vez de
- * afirmar que não.
+ * Por que o grupo não abriu ou não fechou, para quem vai conferir. Só a recusa
+ * manda olhar o administrador; com o WhatsApp fora do ar ou sem resposta a tempo,
+ * a mudança PODE ter acontecido, e a frase manda olhar o grupo.
  */
 export function fraseDoAcesso(err: unknown, fechar: boolean): string {
   const causa = err instanceof Error ? err.message : String(err);
-  if (causa.startsWith("waha_timeout")) {
-    return `O WhatsApp não respondeu a tempo. Confira no celular se o grupo ${fechar ? "fechou" : "abriu"}.`;
+  if (/^waha_group_access_(500|recusado)$/.test(causa)) {
+    return `O WhatsApp não aceitou ${fechar ? "fechar" : "abrir"} o grupo. Confira se o número está conectado e é administrador dele (${causa}).`;
   }
-  return `O WhatsApp não aceitou ${fechar ? "fechar" : "abrir"} o grupo. Confira se o número é administrador dele (${causa}).`;
+  const detalhe = causa.startsWith("waha_timeout") ? "sem resposta a tempo" : causa;
+  return `Não consegui falar com o WhatsApp (${detalhe}). Confira no celular se o grupo ${fechar ? "fechou" : "abriu"}.`;
 }
 
 const KIND_DO_TIPO: Record<string, string> = { audio: "audio", imagem: "image", video: "video", documento: "file" };
@@ -145,7 +152,7 @@ const KIND_DO_TIPO: Record<string, string> = { audio: "audio", imagem: "image", 
 async function terminar(
   admin: SupabaseClient,
   linha: Vencida,
-  status: "enviada" | "falhou",
+  status: "enviada" | "falhou" | "agendada",
   erro: string | null,
   agora: Date,
   mensagemId: string | null = null,
@@ -251,6 +258,11 @@ export async function rodadaDaAgenda(admin: SupabaseClient, deps: DepsDaAgenda =
     tentativas += 1;
 
     const falhar = async (motivo: string) => {
+      if (linha.tipo === "fechar_grupo" && atrasoMin <= RETOMAR_FECHAMENTO_MIN) {
+        await terminar(admin, linha, "agendada", semDigitosLongos(motivo), agora);
+        resumo.esperando += 1;
+        return;
+      }
       await terminar(admin, linha, "falhou", semDigitosLongos(motivo), agora);
       resumo.falhas += 1;
       void registrar({
