@@ -496,7 +496,7 @@ export async function startWorker(
         }
         return;
       }
-      const refaz = refazComAVersaoNova(err, job);
+      const refaz = await refazComAVersaoNova(pool, err, job);
       const terminal =
         (err instanceof StaleServiceBoundaryError && !refaz) || ehVetoPermanenteDeNegocio(err);
       // `warn`, não `error`: veto de negócio é o sistema funcionando como

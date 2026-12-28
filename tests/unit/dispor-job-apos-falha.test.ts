@@ -67,23 +67,35 @@ it("erro que não é de abertura não é repetido", async () => {
   expect(mocks.fail).toHaveBeenCalledTimes(1);
 });
 
-it("PC-112: agente publicado no meio do turno devolve o job à fila em vez de cancelar", async () => {
-  const inbound = { ...job, kind: "inbound_turn" } as JobRow;
+// PC-112 — a conversa como `jaNaoHaOQueResponder` a lê: `respondida` = o nosso
+// último envio é mais novo que a última mensagem da pessoa.
+const conversa = (respondida: boolean) => ({ query: vi.fn(async () => ({ rows: [{ respondida }] })) }) as never;
+const inbound = { ...job, kind: "inbound_turn", payload: { conversation_id: "conversa" } } as unknown as JobRow;
+
+it("PC-112: publicaram antes do primeiro envio, a pessoa espera: o turno se refaz", async () => {
   const erro = new AgenteRepublicadoError();
-  expect(refazComAVersaoNova(erro, inbound)).toBe(true);
+  expect(await refazComAVersaoNova(conversa(false), erro, inbound)).toBe(true);
   await disporJobAposFalha(pool, inbound, "worker", erro, false, log);
   expect(mocks.fail).toHaveBeenCalledWith(pool, "job", "worker", erro, job.claim_acquired_at);
   expect(mocks.cancel).not.toHaveBeenCalled();
 });
-it("PC-112: só quem escreveu e espera resposta se refaz; follow-up e caso seguem no próprio descarte", () => {
+it("PC-112: publicaram depois de a resposta sair: não refaz, para não mandar outra por cima", async () => {
+  expect(await refazComAVersaoNova(conversa(true), new AgenteRepublicadoError(), inbound)).toBe(false);
+});
+it("PC-112: sem conseguir ler a conversa, descarta como antes e não derruba o worker", async () => {
+  const semBanco = { query: vi.fn(async () => Promise.reject(new Error("banco fora"))) } as never;
+  expect(await refazComAVersaoNova(semBanco, new AgenteRepublicadoError(), inbound)).toBe(false);
+});
+it("PC-112: follow-up, caso e operador seguem no próprio descarte", async () => {
   for (const kind of ["followup_turn", "case_reply_turn", "operator_turn"] as const) {
-    expect(refazComAVersaoNova(new AgenteRepublicadoError(), { kind })).toBe(false);
+    expect(await refazComAVersaoNova(conversa(false), new AgenteRepublicadoError(), { ...inbound, kind })).toBe(false);
   }
 });
-it("PC-112: atendimento que mudou de dono ou acabou continua cancelado", () => {
-  expect(refazComAVersaoNova(new StaleServiceBoundaryError(), { kind: "inbound_turn" })).toBe(false);
+it("PC-112: atendimento que mudou de dono ou acabou continua cancelado", async () => {
+  expect(await refazComAVersaoNova(conversa(false), new StaleServiceBoundaryError(), inbound)).toBe(false);
 });
 it("PC-112: o worker pergunta por essa regra antes de decidir que o descarte é definitivo", () => {
   const fonte = readFileSync("workers/agent-worker/main.ts", "utf8");
+  expect(fonte).toContain("const refaz = await refazComAVersaoNova(pool, err, job);");
   expect(fonte).toContain("(err instanceof StaleServiceBoundaryError && !refaz) || ehVetoPermanenteDeNegocio(err)");
 });
