@@ -43,7 +43,7 @@ export function ConfirmarNomeForm({ inicial }: { inicial: boolean }) {
           <h2 className="text-sm font-semibold">{t("Confirmar o nome que já está no contato")}</h2>
           <p className="text-xs text-muted-foreground">
             {t(
-              "Ligada, a IA recebe o primeiro nome de quem escreve quando o nome do perfil do WhatsApp é nome de pessoa, e pode perguntar “Posso te chamar de Aline?” em vez de “Como posso te chamar?”. O sistema confere numa lista de nomes brasileiros: frase, elogio, emoji, apelido e nome de loja não passam, e aí a IA pergunta o nome como sempre. Só tem efeito se as instruções do agente usarem o campo nome_para_confirmar.",
+              "Ligada, a IA recebe o primeiro nome de quem escreve quando o nome do perfil do WhatsApp é nome de pessoa, e pode perguntar “Posso te chamar de Aline?” em vez de “Como posso te chamar?”. O sistema confere numa lista de nomes brasileiros. Na dúvida (frase, elogio, emoji, nome de loja), a IA pergunta o nome como sempre. Só tem efeito se as instruções do agente usarem o campo nome_para_confirmar.",
             )}
           </p>
         </div>

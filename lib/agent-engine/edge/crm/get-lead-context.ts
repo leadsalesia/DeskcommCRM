@@ -221,8 +221,8 @@ interface ContactRow {
   source: string | null;
   consent: Record<string, unknown> | null;
   is_anonymized: boolean;
-  /** PC-113: a chave da organização, lida junto do contato ('true' = ligada). */
-  confirmar_nome?: string | null;
+  /** PC-113: a chave da organização, lida junto do contato. Só `true` liga, como em `confirmarNomeDoContato`. */
+  confirmar_nome?: boolean | null;
 }
 
 interface DecisionRow {
@@ -274,7 +274,7 @@ export async function getLeadContext(
 ): Promise<LeadContextResult> {
   const { rows: contactRows } = await db.query<ContactRow>(
     `select name, display_name, email, phone_number, tags, is_blocked, is_personal, source, consent, is_anonymized,
-            (select o.settings->'confirmar_nome_do_contato'->>'ligado' from organizations o where o.id = $1) as confirmar_nome
+            (select o.settings->'confirmar_nome_do_contato'->'ligado' = 'true'::jsonb from organizations o where o.id = $1) as confirmar_nome
      from contacts where organization_id = $1 and id = $2`,
     [input.tenantId, input.leadId],
   );
@@ -418,6 +418,14 @@ export async function getLeadContext(
       )
     : history;
 
+  // PC-113: com a chave ligada, o apelido do perfil que não passou na conferência
+  // não chega ao modelo por nenhum dos dois campos: vendo "Lindona" em `name`, ele
+  // às vezes a chamaria assim. O nome que a EQUIPE escreveu (`contacts.name`) fica.
+  const paraConfirmar =
+    contact.confirmar_nome === true ? primeiroNomeDeGente(nomeDoContato(contact)) : undefined;
+  const nome =
+    paraConfirmar === null ? nomeDoContato({ name: contact.name }) : nomeDoContato(contact);
+
   const context = fitToBudget(
     {
       previous_service: { label: 'Histórico encerrado. Desfechos anteriores não são tarefas ou compromissos pendentes.', outcomes: previousOutcomes.map((d) => d.desfecho) },
@@ -433,15 +441,13 @@ export async function getLeadContext(
       lead_id: input.leadId,
       contact_id: input.leadId,
       contact: {
-        name: nomeDoContato(contact),
+        name: nome,
         phone: contact.phone_number,
         email: contact.email,
         tags: contact.tags ?? [],
         is_blocked: contact.is_blocked,
         is_personal: contact.is_personal,
-        ...(contact.confirmar_nome === 'true'
-          ? { nome_para_confirmar: primeiroNomeDeGente(nomeDoContato(contact)) }
-          : {}),
+        ...(paraConfirmar !== undefined ? { nome_para_confirmar: paraConfirmar } : {}),
       },
       conversation_id: conversationId,
       last_human_decision: lastHumanDecision,

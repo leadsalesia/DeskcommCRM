@@ -36,8 +36,10 @@ const NAO_CONFIRMAR = new Set(
     "pacifico paz pedra piedade preta preto primo princesa pureza rainha rock rude rubi salmo santa santo selva " +
     "senhor senhora sereia serena sereno serio sirio sol vida vita vitoriosa " +
     // palavra de frase ou erro de coleta do censo
-    "aparecia analise caiu caros das dos edit era este gerado ido ide job nao parecida padre panela pastor " +
+    "aparecia analise caiu caros das dos edit era este gerado ido ide job nao parecida padre panela pastor pastora " +
     "quem rasa said sem sonha tecla trafico vale vasco water " +
+    "alfa delta diva divina divino divo domingo elite fca fco felicidade gema irma jesu jota julho junho laudo leao " +
+    "lion macia midia mona natal pulo querem " +
     // lugar
     "america argentina brasil brasilia cairo florenca france grecia holanda india indiana irlanda islandia italia " +
     "petrolina romenia siria teresina uberlandia " +
@@ -63,10 +65,14 @@ const LEVANTAM_DUVIDA = new Set(
   (
     "a ao com cristo deus eu em fiel mae mamae me meu meus minha minhas mim na nas no " +
     "nos nossa nosso o os pai papai para por pra que sempre sem senhor so sou te tia tio tudo voce vovo " +
-    "amor amo anjo fe gratidao casal familia noiva noivo esposa esposo " +
+    "amor amo anjo fe gratidao casal familia noiva noivo esposa esposo chegou chegando garantida certa " +
+    // homenagem: o nome é de quem morreu, não de quem escreve
+    "saudade saudades eterna eternas eternamente eterno eternos memoria memoriam luto " +
     // negócio e profissão
-    "academia acessorios advocacia advogada advogado advogados agencia artesanato assessoria atacado atelie " +
-    "atendimento barbearia beauty boleria bolos boutique brecho buffet cabeleireira cabeleireiro clinica closet " +
+    "academia acai acessorios advocacia advogada advogado advogados agencia artesanato assessoria atacado atelie " +
+    "atendimento barbearia beauty bijuterias boleria bolos bolsas boutique brecho buffet cabeleireira cabeleireiro " +
+    "calcados cilios clinica closet contabil informatica joalheria lingerie perfumes pizza transportadora unhas " +
+    "veiculos " +
     "comercial comercio confeccoes confeitaria construcoes construtora consultora consultoria contabilidade " +
     "corretor corretora cosmeticos decoracoes delivery design digital distribuidora doces doceria engenharia " +
     "estetica estudio eventos farmacia festas fitness floricultura foto fotografia fotos grafica hair imobiliaria " +
@@ -79,6 +85,16 @@ const LEVANTAM_DUVIDA = new Set(
     "cliente contato grupo lead teste whatsapp"
   ).split(" "),
 );
+
+/** Um coração ou anel ENTRE duas palavras ("Ana ❤ Beto") é casal. Nas pontas, é enfeite. */
+const CASAL =
+  /[\p{L}\p{N}][^\p{L}\p{N}]*[\u2661\u2665\u2763\u2764\u{1F48D}\u{1F48F}\u{1F491}\u{1F493}-\u{1F49F}\u{1F5A4}\u{1F90D}\u{1F90E}\u{1F9E1}\u{1FA75}-\u{1FA77}][^\p{L}\p{N}]*[\p{L}\p{N}]/u;
+/** Cruz e pomba: homenagem a quem morreu. */
+const HOMENAGEM = /[\u2020\u271D\u{1F54A}]/u;
+/** Letra riscada ou sublinhada por caractere combinante ("A̶l̶i̶n̶e̶"). */
+const RISCADO = /[\u0332\u0335\u0336]/;
+/** "Lindaaa", "aiiii": ninguém escreve o próprio nome assim. */
+const LETRA_ESTICADA = /(\p{L})\1\1/iu;
 
 /** Quem digita sem acento um nome que só existe com acento. */
 const COM_ACENTO: Record<string, string> = { joao: "João", jose: "José" };
@@ -110,8 +126,9 @@ function nomesConhecidos(): ReadonlySet<string> {
 export function primeiroNomeDeGente(bruto: string | null | undefined): string | null {
   // NFKC: letra enfeitada (𝓐𝓵𝓲𝓷𝓮) vira letra comum antes de qualquer leitura.
   const texto = (bruto ?? "").normalize("NFKC");
-  // "Ana & Beto", "Ana + Beto": de quem é o aparelho?
-  if (/[&+]/.test(texto)) return null;
+  // "Ana & Beto", "Ana + Beto", "Ana/Beto", "Ana ❤ Beto": de quem é o aparelho?
+  if (/[&+/]/.test(texto) || CASAL.test(texto)) return null;
+  if (HOMENAGEM.test(texto) || RISCADO.test(texto) || LETRA_ESTICADA.test(texto)) return null;
 
   const palavras = texto.match(/[\p{L}\p{N}_@][\p{L}\p{M}\p{N}_@]*/gu) ?? [];
   while (palavras.length > 0 && TRATAMENTOS.has(semAcento(palavras[0]!))) palavras.shift();
@@ -126,7 +143,9 @@ export function primeiroNomeDeGente(bruto: string | null | undefined): string | 
   if (!nomesConhecidos().has(semDobra(chave))) return null;
 
   const comum = resto.map(semAcento);
-  if (comum.some((p) => LEVANTAM_DUVIDA.has(p))) return null;
+  if (LEVANTAM_DUVIDA.has(chave) || comum.some((p) => LEVANTAM_DUVIDA.has(p))) return null;
+  // "Aline 2", "Aline 24h": número é rótulo de quem salvou, ou de negócio.
+  if (comum.some((p) => /^\p{N}/u.test(p))) return null;
   // "de Jesus" é sobrenome comum; "Jesus" solto é fé.
   if (comum.some((p, i) => p === "jesus" && comum[i - 1] !== "de")) return null;
   // "Ana e Beto". O "e" sobrando no fim ("Ana Cruz E") é sobrenome cortado.
