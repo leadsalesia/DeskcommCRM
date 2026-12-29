@@ -6,16 +6,20 @@ import { SinalDeUso } from "./SinalDeUso";
 const MIN = 60_000;
 let status = 200;
 const pedidos: string[] = [];
+const respostas: Response[] = [];
 const ir = vi.fn();
 
 beforeEach(() => {
   vi.useFakeTimers();
   status = 200;
   pedidos.length = 0;
+  respostas.length = 0;
   ir.mockClear();
   vi.stubGlobal("fetch", async (url: string) => {
     pedidos.push(url);
-    return new Response("{}", { status });
+    const resposta = new Response("{}", { status });
+    respostas.push(resposta);
+    return resposta;
   });
   vi.stubGlobal("location", { pathname: "/app/inbox", search: "?c=1", assign: ir });
 });
@@ -37,6 +41,12 @@ describe("SinalDeUso", () => {
     window.dispatchEvent(new Event("keydown"));
     await vi.advanceTimersByTimeAsync(0);
     expect(pedidos).toEqual(["/api/v1/auth/uso?ativo=1"]);
+  });
+
+  it("lê a resposta até o fim, senão o navegador nunca dá o pedido por encerrado", async () => {
+    render(<SinalDeUso />);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(respostas.map((r) => r.bodyUsed)).toEqual([true]);
   });
 
   it("parada longa: pergunta ao servidor e só sai quando ele recusa", async () => {

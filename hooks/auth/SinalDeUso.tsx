@@ -32,6 +32,8 @@ export function SinalDeUso() {
       if (ativo) ultimoAviso = Date.now();
       try {
         const r = await fetch(ativo ? `${ROTA_DE_USO}?ativo=1` : ROTA_DE_USO, { cache: "no-store" });
+        // Sem ler o corpo, o navegador conta o pedido como inacabado para sempre.
+        await r.arrayBuffer();
         if (r.status !== 401) return;
         if (!segundo) {
           clearTimeout(confirmacao);
