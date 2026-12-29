@@ -4,6 +4,8 @@ import { fetchWahaMedia } from "@/lib/messaging/media/waha-source";
 import { MediaTooLargeError } from "@/lib/messaging/media/types";
 
 const WAHA_BASE = "http://localhost:3030";
+const SESSAO = "org_1a2b3c4d";
+const arquivo = (nome: string) => `${WAHA_BASE}/api/files/${SESSAO}/${nome}`;
 
 describe("fetchWahaMedia", () => {
   beforeEach(() => {
@@ -22,16 +24,16 @@ describe("fetchWahaMedia", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    const media = await fetchWahaMedia(`${WAHA_BASE}/api/files/abc.jpg`);
+    const media = await fetchWahaMedia(arquivo("abc.jpg"), null, SESSAO);
     expect(media.mime).toBe("image/jpeg");
     expect(media.buffer.byteLength).toBe(3);
     expect(fetchMock).toHaveBeenCalledWith(
-      `${WAHA_BASE}/api/files/abc.jpg`,
-      expect.objectContaining({ headers: { "X-Api-Key": "hash123" } }),
+      arquivo("abc.jpg"),
+      expect.objectContaining({ headers: { "X-Api-Key": "hash123" }, redirect: "manual" }),
     );
   });
 
-  it("reescreve host arbitrário p/ a base do WAHA (anti-SSRF por construção)", async () => {
+  it("troca o host anunciado pela base do WAHA e descarta a query", async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValue(
@@ -39,11 +41,49 @@ describe("fetchWahaMedia", () => {
       );
     vi.stubGlobal("fetch", fetchMock);
 
-    await fetchWahaMedia("http://evil.example.com/api/files/x.jpg?q=1");
-    expect(fetchMock).toHaveBeenCalledWith(
-      `${WAHA_BASE}/api/files/x.jpg?q=1`,
-      expect.anything(),
-    );
+    await fetchWahaMedia(`http://outro.example.com/api/files/${SESSAO}/x.jpg?q=1`, null, SESSAO);
+    expect(fetchMock).toHaveBeenCalledWith(arquivo("x.jpg"), expect.anything());
+  });
+
+  it.each([
+    ["fora do diretório de arquivos", `${WAHA_BASE}/api/sessions/${SESSAO}/x.jpg`],
+    ["sem a sessão no caminho", `${WAHA_BASE}/api/files/x.jpg`],
+    ["de outra conexão", `${WAHA_BASE}/api/files/org_ffffffff/x.jpg`],
+    ["com barra dupla no começo", `${WAHA_BASE}//outro.example.com/api/files/${SESSAO}/x.jpg`],
+    ["só a barra dupla e um host", `${WAHA_BASE}//outro.example.com/x.jpg`],
+    ["que sobe de diretório", `${WAHA_BASE}/api/files/${SESSAO}/../../sessions`],
+    ["que sobe de diretório, codificado", `${WAHA_BASE}/api/files/${SESSAO}/%2e%2e%2fsessions`],
+    ["com barra invertida codificada", `${WAHA_BASE}/api/files/${SESSAO}/a%5cb.jpg`],
+    ["com byte nulo", `${WAHA_BASE}/api/files/${SESSAO}/a%00.jpg`],
+    ["com codificação inválida", `${WAHA_BASE}/api/files/${SESSAO}/%E0%A4%A.jpg`],
+    ["com subpasta", `${WAHA_BASE}/api/files/${SESSAO}/sub/x.jpg`],
+    ["sem nome de arquivo", `${WAHA_BASE}/api/files/${SESSAO}/`],
+  ])("recusa endereço %s antes de sair do CRM", async (_caso, url) => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(fetchWahaMedia(url, null, SESSAO)).rejects.toThrow("waha_media_untrusted_host");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("recusa conexão cujo nome não cabe no formato do WAHA", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const ruim = "a%2f..";
+    await expect(
+      fetchWahaMedia(`${WAHA_BASE}/api/files/${ruim}/x.jpg`, null, ruim),
+    ).rejects.toThrow("waha_media_untrusted_host");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("não segue redirecionamento: 3xx é erro", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(null, { status: 302, headers: { location: "http://outro.example.com/" } }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(fetchWahaMedia(arquivo("x.jpg"), null, SESSAO)).rejects.toThrow("waha_media_302");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("reescreve a porta interna anunciada pelo WAHA p/ a base real", async () => {
@@ -55,16 +95,13 @@ describe("fetchWahaMedia", () => {
       );
     vi.stubGlobal("fetch", fetchMock);
 
-    await fetchWahaMedia("http://localhost:3000/api/files/sessao/sticker.webp");
-    expect(fetchMock).toHaveBeenCalledWith(
-      `${WAHA_BASE}/api/files/sessao/sticker.webp`,
-      expect.anything(),
-    );
+    await fetchWahaMedia(`http://localhost:3000/api/files/${SESSAO}/sticker.webp`, null, SESSAO);
+    expect(fetchMock).toHaveBeenCalledWith(arquivo("sticker.webp"), expect.anything());
   });
 
   it("propaga status HTTP de erro", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
-    await expect(fetchWahaMedia(`${WAHA_BASE}/api/files/gone.jpg`)).rejects.toThrow(
+    await expect(fetchWahaMedia(arquivo("gone.jpg"), null, SESSAO)).rejects.toThrow(
       "waha_media_404",
     );
   });
@@ -79,7 +116,7 @@ describe("fetchWahaMedia", () => {
         }),
       ),
     );
-    await expect(fetchWahaMedia(`${WAHA_BASE}/api/files/big.mp4`)).rejects.toThrow(
+    await expect(fetchWahaMedia(arquivo("big.mp4"), null, SESSAO)).rejects.toThrow(
       MediaTooLargeError,
     );
   });
@@ -89,11 +126,11 @@ describe("fetchWahaMedia", () => {
       "fetch",
       vi.fn().mockResolvedValue(new Response(new ArrayBuffer(2), { status: 200 })),
     );
-    const media = await fetchWahaMedia(`${WAHA_BASE}/api/files/x`, "audio/ogg; codecs=opus");
+    const media = await fetchWahaMedia(arquivo("x"), "audio/ogg; codecs=opus", SESSAO);
     expect(media.mime).toBe("audio/ogg; codecs=opus");
   });
 
   it("mapeia mediaUrl malformada p/ waha_media_untrusted_host", async () => {
-    await expect(fetchWahaMedia("not-a-url")).rejects.toThrow("waha_media_untrusted_host");
+    await expect(fetchWahaMedia("not-a-url", null, SESSAO)).rejects.toThrow("waha_media_untrusted_host");
   });
 });
