@@ -995,8 +995,7 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
       });
     }
   } else if (
-    // Só fonte com assinatura cadastrada: liberar a IA para um contato pede saber
-    // quem mandou o formulário. O negócio e o contato entram do mesmo jeito.
+    // Só fonte com assinatura cadastrada. O negócio e o contato entram do mesmo jeito.
     sourceSecret !== null &&
     !source.authorize_ai_on_capture && respondiMapped && contactId && !consentNegado
   ) {

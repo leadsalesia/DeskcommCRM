@@ -159,7 +159,12 @@ export async function GET(req: NextRequest): Promise<Response> {
     handoffEvents,
     stages,
   ] = await Promise.all([
-    ler<{ created_at: string; title: string }>("org_memory_entries", "created_at, title", "created_at"),
+    // Sugestão que ainda espera aprovação não é aprendizado.
+    ler<{ created_at: string; title: string; status: string }>(
+      "org_memory_entries",
+      "created_at, title, status",
+      "created_at",
+    ).then((linhas) => linhas.filter((l) => l.status !== "proposed")),
     // `applied_at` é nulo enquanto a proposta não foi aplicada, e `NULL` não
     // satisfaz `gte`/`lte` — a própria janela já deixa só as aplicadas de fora.
     ler<{ applied_at: string; type: string; content: string }>(
