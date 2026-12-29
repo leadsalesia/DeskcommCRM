@@ -24,6 +24,7 @@ export function SinalDeUso() {
     let ultimoGesto = Date.now();
     let ultimoAviso = Date.now();
     let emVoo = false;
+    let saiu = false;
     let confirmacao: ReturnType<typeof setTimeout> | undefined;
 
     const perguntar = async (ativo: boolean, parada: number, segundo = false) => {
@@ -33,8 +34,8 @@ export function SinalDeUso() {
       try {
         const r = await fetch(ativo ? `${ROTA_DE_USO}?ativo=1` : ROTA_DE_USO, { cache: "no-store" });
         // Sem ler o corpo, o navegador conta o pedido como inacabado para sempre.
-        await r.arrayBuffer();
-        if (r.status !== 401) return;
+        void r.arrayBuffer().catch(() => {});
+        if (r.status !== 401 || saiu) return;
         if (!segundo) {
           clearTimeout(confirmacao);
           confirmacao = setTimeout(() => void perguntar(false, parada, true), CONFIRMA_EM_MS);
@@ -67,6 +68,7 @@ export function SinalDeUso() {
     // O login entra no app sem abrir página: este é o gesto que começa a contagem.
     void perguntar(true, 0);
     return () => {
+      saiu = true;
       for (const g of GESTOS) window.removeEventListener(g, gesto, { capture: true });
       document.removeEventListener("visibilitychange", conferir);
       clearInterval(relogio);

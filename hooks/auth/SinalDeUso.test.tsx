@@ -61,6 +61,25 @@ describe("SinalDeUso", () => {
     expect(ir).toHaveBeenCalledWith("/login?next=%2Fapp%2Finbox%3Fc%3D1&motivo=sem_uso");
   });
 
+  it("parada longa com um 401 isolado: a tela fica", async () => {
+    render(<SinalDeUso />);
+    await vi.advanceTimersByTimeAsync(30 * MIN - 1_000);
+    status = 401;
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(pedidos.at(-1), "a parada longa perguntou e levou 401").toBe("/api/v1/auth/uso");
+    status = 200;
+    await vi.advanceTimersByTimeAsync(5 * MIN);
+    expect(ir).not.toHaveBeenCalled();
+  });
+
+  it("tela fechada com pedido em voo não leva ninguém ao login depois", async () => {
+    status = 401;
+    const { unmount } = render(<SinalDeUso />);
+    unmount();
+    await vi.advanceTimersByTimeAsync(MIN);
+    expect(ir).not.toHaveBeenCalled();
+  });
+
   it("um 401 isolado não tira ninguém da tela, só dois seguidos", async () => {
     render(<SinalDeUso />);
     await vi.advanceTimersByTimeAsync(6 * MIN);
