@@ -25,7 +25,8 @@ export interface OrgMemoryEntryRow {
   title: string;
   body: string;
   source: OrigemDaMemoria;
-  status: "active" | "archived";
+  /** `proposed` = a IA sugeriu e ainda não vale. */
+  status: "proposed" | "active" | "archived";
   created_at: string;
 }
 export interface OrgMemoryState {

@@ -26,6 +26,7 @@
  *   E2E_PORT=3001 pnpm exec playwright test tests/e2e/j20-elegibilidade-respondi.spec.ts
  */
 import { execFileSync } from "node:child_process";
+import { createHmac } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
@@ -47,6 +48,7 @@ interface Creds {
     waha_path_token: string;
     credential_id: string;
     webhook_source_token: string;
+    webhook_source_secret: string;
   };
 }
 
@@ -154,8 +156,15 @@ test.describe("J20.6 — a submissão do Respondi autoriza a IA", () => {
       // (1) A submissão do Respondi entra pela URL da fonte de captação.
       // ---------------------------------------------------------------------
       const token = creds.elegibilidade!.webhook_source_token;
+      const corpo = JSON.stringify(respondiPayload(respPhone, respondentId));
       const sub = await page.request.post(`${APP_URL}/api/v1/webhooks/in/${token}`, {
-        data: respondiPayload(respPhone, respondentId),
+        headers: {
+          "content-type": "application/json",
+          "x-deskcomm-signature": createHmac("sha256", creds.elegibilidade!.webhook_source_secret)
+            .update(corpo)
+            .digest("hex"),
+        },
+        data: corpo,
       });
       expect(sub.status(), await sub.text()).toBe(200);
 

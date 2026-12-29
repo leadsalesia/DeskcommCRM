@@ -124,19 +124,28 @@ export function OrgMemoryClient({ initialState }: Props) {
     );
   }
 
-  function handleToggleArchive(id: string, next: "archived" | "active") {
+  function handleToggleArchive(id: string, next: "archived" | "active", aprovando = false) {
     setStatus.mutate(
       { id, status: next },
       {
         onSuccess: () => {
-          toast.success(next === "archived" ? t("Aprendizado arquivado.") : t("Aprendizado reativado."));
+          toast.success(
+            next === "archived"
+              ? t("Aprendizado arquivado.")
+              : aprovando
+                ? t("Aprendizado aprovado.")
+                : t("Aprendizado reativado."),
+          );
         },
         onError: showApiError,
       },
     );
   }
 
-  const visibleEntries = entries.filter((e) => (showArchived ? e.status === "archived" : e.status === "active"));
+  // O que espera aprovação vem primeiro na lista do que vale.
+  const visibleEntries = entries
+    .filter((e) => (e.status === "archived") === showArchived)
+    .sort((a, b) => Number(b.status === "proposed") - Number(a.status === "proposed"));
 
   return (
     <div className="flex flex-col gap-6">
@@ -300,20 +309,35 @@ export function OrgMemoryClient({ initialState }: Props) {
                     <Badge variant={entry.source === "manual" ? "neutral" : "info"} className="text-[10px]">
                       {rotuloDaOrigem[entry.source]}
                     </Badge>
+                    {entry.status === "proposed" && (
+                      <Badge variant="warning" className="text-[10px]">
+                        {t("Aguardando aprovação")}
+                      </Badge>
+                    )}
                     <span className="ml-auto text-xs text-muted-foreground">{formatDate(entry.created_at, tagDoIdioma)}</span>
                   </div>
                   <p className="whitespace-pre-wrap text-text-muted">{entry.body}</p>
-                  <div className="flex sm:justify-end">
+                  <div className="flex flex-wrap gap-2 sm:justify-end">
+                    {entry.status === "proposed" && (
+                      <Button
+                        size="sm"
+                        disabled={setStatus.isPending}
+                        onClick={() => handleToggleArchive(entry.id, "active", true)}
+                        className="w-full sm:w-auto"
+                      >
+                        {t("Aprovar")}
+                      </Button>
+                    )}
                     <Button
                       variant="ghost"
                       size="sm"
                       disabled={setStatus.isPending}
                       onClick={() =>
-                        handleToggleArchive(entry.id, entry.status === "active" ? "archived" : "active")
+                        handleToggleArchive(entry.id, entry.status === "archived" ? "active" : "archived")
                       }
                       className="w-full sm:w-auto"
                     >
-                      {entry.status === "active" ? (
+                      {entry.status !== "archived" ? (
                         <>
                           <Archive /> {t("Arquivar")}
                         </>

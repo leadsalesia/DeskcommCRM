@@ -31,6 +31,7 @@ import * as path from "node:path";
 
 import { createClient } from "@supabase/supabase-js";
 
+import { encryptWebhookSecret } from "../lib/webhooks/secrets";
 import { anunciarDestino, credenciaisSupabaseDeTeste } from "./lib/env-de-teste";
 
 const credenciais = credenciaisSupabaseDeTeste();
@@ -45,6 +46,8 @@ const CREDS_PATH = path.join(process.cwd(), ".e2e-creds.json");
 const SESSION_NAME = "e2e-elegibilidade-session";
 const CREDENTIAL_LABEL = "E2E Elegibilidade — credencial";
 const SOURCE_NAME = "E2E Elegibilidade — captação Respondi";
+/** Só fonte assinada autoriza a IA. Segredo de teste, sem valor fora do banco local. */
+const SOURCE_SECRET = "e2e-elegibilidade-segredo-da-fonte";
 
 interface Creds {
   org_id: string;
@@ -56,6 +59,7 @@ interface Creds {
     stage_id: string;
     webhook_source_id: string;
     webhook_source_token: string;
+    webhook_source_secret: string;
   };
 }
 
@@ -161,6 +165,8 @@ async function ensureWebhookSource(
   pipelineId: string,
   stageId: string,
 ): Promise<{ id: string; token: string }> {
+  const segredo = await encryptWebhookSecret(admin, SOURCE_SECRET);
+  if (!segredo) throw new Error("fn_encrypt_oauth sem chave mestra neste banco");
   const { data: existing } = await admin
     .from("webhook_sources")
     .select("id, path_token")
@@ -169,6 +175,7 @@ async function ensureWebhookSource(
     .maybeSingle();
   if (existing) {
     const row = existing as { id: string; path_token: string };
+    await admin.from("webhook_sources").update({ secret_encrypted: segredo } as never).eq("id", row.id);
     return { id: row.id, token: row.path_token };
   }
 
@@ -184,6 +191,7 @@ async function ensureWebhookSource(
       default_stage_id: stageId,
       field_map: {},
       is_active: true,
+      secret_encrypted: segredo,
     } as never)
     .select("id, path_token")
     .single();
@@ -215,6 +223,7 @@ async function main(): Promise<void> {
     stage_id: stageId,
     webhook_source_id: source.id,
     webhook_source_token: source.token,
+    webhook_source_secret: SOURCE_SECRET,
   };
   fs.writeFileSync(CREDS_PATH, JSON.stringify(creds, null, 2));
 
