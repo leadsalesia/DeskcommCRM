@@ -30,7 +30,7 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { resolveAuthDual, tetoDeEscritaDoToken } from "@/lib/api/auth-dual";
 import { IDIOMA_PADRAO } from "@/lib/i18n/idiomas";
 import { extFromMime, MAX_MEDIA_BYTES } from "@/lib/messaging/media/types";
-import { validateOutboundMedia } from "@/lib/messaging/media/upload-validation";
+import { conteudoConfere, validateOutboundMedia } from "@/lib/messaging/media/upload-validation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { traduzir } from "@/lib/i18n/dicionario";
 
@@ -98,6 +98,9 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());
+  if (!conteudoConfere(mime, buffer)) {
+    return fail("unsupported_media_type", t("O conteúdo do arquivo não é do tipo informado."), 415, { requestId });
+  }
 
   const storagePath = `${activeOrg.orgId}/${conversationId}/note-${randomUUID()}.${extFromMime(mime)}`;
   const admin = createAdminClient();

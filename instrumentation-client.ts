@@ -7,6 +7,12 @@ import { resolveSentryDsn, isCommunityDsn, integracoesDoCliente } from "./lib/se
 import { opcoesDePrivacidade } from "./lib/sentry/privacidade";
 import { integracoesDeReplay, pararReplayEmRotaComCredencial } from "./lib/sentry/replay";
 
+// O zod testa `new Function` na primeira validação para saber se pode gerar código.
+// A política de conteúdo (`lib/http/cabecalhos-de-seguranca.ts`) recusa, o zod
+// segue sem isso, mas o console do navegador ganha um erro à toa. Aqui ele nem tenta.
+const zodGlobal = globalThis as { __zod_globalConfig?: { jitless?: boolean } };
+zodGlobal.__zod_globalConfig = Object.assign(zodGlobal.__zod_globalConfig ?? {}, { jitless: true });
+
 const sentryDsn = resolveSentryDsn(
   typeof window !== "undefined" ? window.__PUBLIC_ENV__?.SENTRY_DSN : undefined,
 );

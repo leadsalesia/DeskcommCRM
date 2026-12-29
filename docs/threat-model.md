@@ -152,32 +152,11 @@ um handler novo nasça sem filtro e sem invariante correspondente.
 quando um arquivo importa `lib/supabase/admin` sem referenciar `organization_id`. Barato,
 determinístico, e transforma disciplina em gate.
 
-### T4 — Secret de convite com fallback conhecido 🟠 CONFIRMADO no código, mitigado na prática
+### T4 — Secret de convite com fallback conhecido ✅ RESOLVIDO
 
-`lib/auth/invite-token.ts:16`:
-
-```
-INVITE_TOKEN_SECRET → INTERNAL_SECRET → "dev-fallback"
-```
-
-Se a cadeia chegar em `"dev-fallback"`, qualquer pessoa com o repo público forja um token
-de convite válido — payload inclui `organization_id` e `role`, ou seja: **admin em qualquer
-org**.
-
-**Mitigação existente:** `INTERNAL_SECRET` é `required()` em `lib/env.ts:47`, que em
-`NODE_ENV=production` **derruba o boot** se estiver vazio. Então numa instância de produção
-que subiu, o fallback é inalcançável (INFERIDO — depende de o self-host rodar com
-`NODE_ENV=production`, o que é o esperado com `next start`).
-
-**Residual:** (a) em dev a validação afrouxa e a var vira `""` — e string vazia é falsy,
-então cai no `"dev-fallback"`; (b) `invite-token.ts` lê `process.env` **cru**, contornando
-o Zod, então não herda garantia nenhuma; (c) `INVITE_TOKEN_SECRET` não existe em
-`lib/env.ts` nem em `.env.example`, só em docs de épico.
-Já está rastreado pelo projeto como risco **M4** em `docs/testing/user-journey-map.md` —
-crédito onde é devido.
-
-**Mitigação recomendada:** eliminar o literal. Falhar alto (`throw`) quando nenhum secret
-existe, em vez de degradar para um valor público.
+`lib/auth/invite-token.ts` assina com `INVITE_TOKEN_SECRET` ou, na falta, `INTERNAL_SECRET`. Sem
+nenhum dos dois em produção, assinar lança erro e nenhum convite confere. O valor fixo só existe
+fora de produção. Provado em `lib/auth/invite-token.test.ts`.
 
 ### T5 — Secrets ausentes do `.env.example` 🟠 CONFIRMADO
 
@@ -231,7 +210,8 @@ Não avaliado por falta de execução/instância:
 - Postura do container WAHA — `docker-compose.prod.yml` comenta "Core por default, dashboard
   off", mas exposição de porta e rede não foram verificadas contra instância viva.
 - Config do Caddy (`Caddyfile`) — TLS, headers de segurança, HSTS.
-- Se `next.config.ts` define CSP / security headers.
+- Até onde a política de conteúdo (CSP) protege: ela barra script de outro endereço, `object`, `base` e
+  moldura, e permite script escrito na própria página (`lib/http/cabecalhos-de-seguranca.ts`).
 - Storage: se o bucket `whatsapp-media` está privado de fato e se a expiração das signed
   URLs é adequada.
 - Storage, e este é MEDIDO e DECLARADO em vez de "não avaliado": `brand-logos` (migration
@@ -247,8 +227,8 @@ Não avaliado por falta de execução/instância:
   continuam só no `service_role`), caminho **não-enumerável** (`<prefixo>/<uuid v4>.<ext>`)
   e teto de 512 KB. O que entra é decidido pelos **bytes** (`lib/branding/logo-arquivo.ts`),
   nunca pelo `Content-Type` — `allowed_mime_types` do bucket e `file.type` na rota leem a
-  mesma string que quem sobe escolhe. **SVG é banido**: este repo não define CSP (ver o item
-  acima sobre `next.config.ts`), e SVG navegado direto do endereço da imagem executa script.
+  mesma string que quem sobe escolhe. **SVG é banido**: o arquivo é servido pelo Storage, fora do
+  alcance da CSP do CRM, e SVG navegado direto do endereço da imagem executa script.
   O que NÃO está coberto: um logo subido é **público para sempre até ser trocado** — quem
   subir por engano uma arte confidencial precisa removê-la pela tela, e a URL antiga deixa
   de existir junto com o arquivo (a rota apaga o anterior na troca).
@@ -264,7 +244,6 @@ Não avaliado por falta de execução/instância:
 | T1 | Sem rate limit em login/signup/convite/crons/MCP | 🔴 | baixo — infra já existe |
 | T2 | Rate limit degrada silenciosamente para memória | 🟠 | baixo |
 | T3 | Service role sem gate de escrita para handler novo | 🟠 | médio (lint rule) — invariantes já cobrem em CI |
-| T4 | `"dev-fallback"` como secret de convite | 🟠 | trivial |
 | T5 | 3 secrets fora do `.env.example` | 🟠 | trivial |
 | T7 | Sem scan de secret no CI + 116 PNGs de evidência sem revisão de PII | 🟡 | baixo |
 | T6 | Guard de SSRF existe; o E2E que o prova não roda no CI | 🟢 | baixo |

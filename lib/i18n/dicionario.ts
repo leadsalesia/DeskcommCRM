@@ -18330,6 +18330,7 @@ export const DICIONARIO: Traducoes = {
   },
   "Ouvir o áudio": { es: "Escuchar el audio" },
   "Escolha um arquivo de áudio.": { es: "Elige un archivo de audio." },
+  "O conteúdo do arquivo não é do tipo informado.": { es: "El contenido del archivo no es del tipo indicado." },
   "Áudio acima de 15 minutos. Escolha um áudio mais curto.": {
     es: "Audio de más de 15 minutos. Elige un audio más corto.",
   },

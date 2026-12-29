@@ -39,7 +39,7 @@ const DIRS = ["lib", "app", "workers", "scripts"];
  * Variáveis que `lib/env.ts` declara OBRIGATÓRIAS — elas saem da varredura.
  *
  * ⚠️ Esta exclusão nasceu de um FALSO POSITIVO do próprio gate, e o registro
- * importa. Ele acusou `lib/auth/invite-token.ts:16`
+ * importa. Ele acusou o que `lib/auth/invite-token.ts` fazia na época
  * (`INVITE_TOKEN_SECRET ?? INTERNAL_SECRET ?? "dev-fallback"`), porque
  * `INTERNAL_SECRET` vem vazia no `.env.example`. Parecia grave: segredo de
  * assinatura virando `""`.
@@ -47,9 +47,8 @@ const DIRS = ["lib", "app", "workers", "scripts"];
  * Testei antes de exigir, e caiu. `lib/env.ts:30` define
  * `required = isProd ? z.string().min(1) : z.string().default("")` — em
  * produção a variável vazia **reprova na validação e o app não sobe**, com
- * mensagem própria. O caminho do `??` é inalcançável lá, e em desenvolvimento o
- * fallback declarado (`dev-fallback`) é a intenção escrita no cabeçalho do
- * arquivo: *"Production deployments MUST set one of the first two."*
+ * mensagem própria. O caminho do `??` era inalcançável lá. (Hoje o arquivo usa
+ * `||` e, em produção, lança em vez de cair num valor fixo.)
  *
  * Um gate que reprovasse isso mandaria alguém consertar um defeito que não
  * existe — que é o que o passe 7 da triagem desta casa proíbe.

@@ -6,16 +6,22 @@
  *   - body = base64url(JSON({invite_id, email, organization_id, role, exp}))
  *   - sig  = base64url(HMAC_SHA256(secret, body))
  *
- * Secret resolution: INVITE_TOKEN_SECRET → INTERNAL_SECRET → "dev-fallback".
- * Production deployments MUST set one of the first two. Verification uses
- * `timingSafeEqual` to avoid timing oracles.
+ * Secret resolution: INVITE_TOKEN_SECRET → INTERNAL_SECRET. Sem nenhum dos dois,
+ * em produção a assinatura LANÇA e a conferência recusa: um valor fixo no código
+ * seria conhecido por qualquer um. Fora de produção existe um valor de
+ * desenvolvimento. Verification uses `timingSafeEqual` to avoid timing oracles.
  */
 import { z } from "zod";
 import { interfaceSettingsSchema, type InterfaceSettings } from "@/lib/navigation/interface";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-const SECRET = (): string =>
-  process.env.INVITE_TOKEN_SECRET ?? process.env.INTERNAL_SECRET ?? "dev-fallback";
+function SECRET(): string {
+  // `||`, não `??`: variável vazia no `.env` é ausência, não segredo.
+  const segredo = process.env.INVITE_TOKEN_SECRET || process.env.INTERNAL_SECRET;
+  if (segredo) return segredo;
+  if (process.env.NODE_ENV === "production") throw new Error("invite_secret_missing");
+  return "dev-only-invite-secret";
+}
 
 export interface InvitePayload {
   interface_settings?: InterfaceSettings;
@@ -45,7 +51,12 @@ export function verifyInviteToken(token: string): InvitePayload | null {
   const [body, sig] = parts;
   if (!body || !sig) return null;
 
-  const expected = b64url(createHmac("sha256", SECRET()).update(body).digest());
+  let expected: string;
+  try {
+    expected = b64url(createHmac("sha256", SECRET()).update(body).digest());
+  } catch {
+    return null;
+  }
   if (sig.length !== expected.length) return null;
 
   try {
