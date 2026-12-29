@@ -47,11 +47,11 @@ describe("SinalDeUso", () => {
     expect(pedidos.every((p) => p === "/api/v1/auth/uso")).toBe(true);
     expect(ir).not.toHaveBeenCalled();
     status = 401;
-    await vi.advanceTimersByTimeAsync(MIN);
+    await vi.advanceTimersByTimeAsync(MIN + 16_000);
     expect(ir).toHaveBeenCalledWith("/login?next=%2Fapp%2Finbox%3Fc%3D1&motivo=sem_uso");
   });
 
-  it("quem está trabalhando não sai por um 401 isolado, só por dois seguidos", async () => {
+  it("um 401 isolado não tira ninguém da tela, só dois seguidos", async () => {
     render(<SinalDeUso />);
     await vi.advanceTimersByTimeAsync(6 * MIN);
     status = 401;

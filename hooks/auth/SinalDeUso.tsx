@@ -8,7 +8,7 @@ const AVISA_A_CADA_MS = 5 * 60_000;
 const CONFERE_A_CADA_MS = 60_000;
 /** Abaixo disto a pessoa acabou de mexer: não há o que conferir. */
 const PARADA_MS = 30 * 60_000;
-/** Quem está trabalhando só sai no segundo 401: o primeiro pode ser uma oscilação. */
+/** A tela só sai no segundo 401 seguido: o primeiro pode ser uma oscilação. */
 const CONFIRMA_EM_MS = 15_000;
 const GESTOS = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
 
@@ -33,7 +33,7 @@ export function SinalDeUso() {
       try {
         const r = await fetch(ativo ? `${ROTA_DE_USO}?ativo=1` : ROTA_DE_USO, { cache: "no-store" });
         if (r.status !== 401) return;
-        if (parada < PARADA_MS && !segundo) {
+        if (!segundo) {
           clearTimeout(confirmacao);
           confirmacao = setTimeout(() => void perguntar(false, parada, true), CONFIRMA_EM_MS);
           return;
