@@ -341,7 +341,16 @@ export const zernioAdapter: ChannelAdapter = {
     assertSafeOutboundUrl(input.url);
     await assertDestinoResolvidoSeguro(new URL(input.url).hostname);
 
-    const res = await fetch(input.url, zernioMediaFetchInit(creds.apiKey));
+    // A chave da organização só acompanha o pedido de MÍDIA ao próprio provedor,
+    // como no adapter social. Em outro endereço o arquivo é buscado sem ela.
+    const url = new URL(input.url);
+    const doProvedor =
+      url.origin === new URL(creds.baseUrl).origin &&
+      /^\/api\/v1\/(?:whatsapp\/)?media\//.test(url.pathname);
+    const res = await fetch(
+      input.url,
+      doProvedor ? zernioMediaFetchInit(creds.apiKey) : { redirect: "error" },
+    );
     if (!res.ok) {
       // 400 costuma ser mídia já descartada pela plataforma, e 401 credencial —
       // desfechos diferentes, e o status no erro é o que distingue os dois para

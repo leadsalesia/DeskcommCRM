@@ -382,4 +382,25 @@ describe("fetchInboundMedia não busca onde o payload mandar", () => {
     expect(r.mime).toBe("image/png");
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ["no próprio provedor", "https://zernio.com/api/v1/media/abc123", true],
+    ["no próprio provedor, WhatsApp", "https://zernio.com/api/v1/whatsapp/media/abc123", true],
+    ["no próprio provedor, fora da mídia", "https://zernio.com/api/v1/abc123", false],
+    ["em outro host público", "https://8.8.8.8/arquivo.png", false],
+    ["no provedor, fora da API", "https://zernio.com/arquivo.png", false],
+  ])("a chave acompanha o pedido %s: %s → %s", async (_caso, url, comChave) => {
+    credsRef.current = CREDS;
+    fetchMock.mockClear();
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      arrayBuffer: async () => new ArrayBuffer(4),
+      headers: new Headers({ "content-type": "image/png" }),
+    });
+    await zernioAdapter.fetchInboundMedia!({ organizationId: ORG, sessionRef: CREDS.accountId, url });
+    const init = fetchMock.mock.calls[0]![1] as RequestInit | undefined;
+    expect(new Headers(init?.headers).has("authorization")).toBe(comChave);
+    if (!comChave) expect(init?.redirect).toBe("error");
+  });
 });
