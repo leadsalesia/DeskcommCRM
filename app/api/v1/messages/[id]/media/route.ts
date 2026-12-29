@@ -22,6 +22,7 @@ import {
   type ChannelProvider,
   type ChannelSessionRef,
 } from "@/lib/channels";
+import { abreNaTela, cabecalhosDoArquivo } from "@/lib/messaging/media/servir-arquivo";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -94,7 +95,11 @@ export async function GET(_req: NextRequest, ctx: RouteCtx): Promise<Response> {
     const admin = createAdminClient();
     const { data: signed, error: signErr } = await admin.storage
       .from("whatsapp-media")
-      .createSignedUrl(msg.media_storage_path, SIGNED_URL_TTL_S);
+      .createSignedUrl(
+        msg.media_storage_path,
+        SIGNED_URL_TTL_S,
+        abreNaTela(msg.media_mime) ? undefined : { download: true },
+      );
     if (!signErr && signed?.signedUrl) {
       const response = NextResponse.redirect(signed.signedUrl, 302);
       response.headers.set("X-Request-Id", requestId);
@@ -147,7 +152,7 @@ export async function GET(_req: NextRequest, ctx: RouteCtx): Promise<Response> {
       return new Response(new Uint8Array(media.buffer), {
         status: 200,
         headers: {
-          "Content-Type": media.mime,
+          ...cabecalhosDoArquivo(media.mime),
           "Cache-Control": "private, max-age=60",
           "X-Request-Id": requestId,
         },

@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { signInviteToken, verifyInviteToken, INVITE_TTL_SECONDS } from "./invite-token";
 
 const base = () => ({
@@ -56,3 +56,24 @@ describe("invite-token", () => {
     const p = { ...base(), invited_by: "33333333-3333-4333-8333-333333333333", iat: Math.floor(Date.now()/1000) };
     expect(verifyInviteToken(signInviteToken(p))).toEqual(p);
   });
+
+describe("sem segredo configurado", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("em produção, assinar lança e conferir recusa: não há valor fixo no código", () => {
+    vi.stubEnv("INVITE_TOKEN_SECRET", "");
+    vi.stubEnv("INTERNAL_SECRET", "");
+    const token = signInviteToken(base());
+    vi.stubEnv("NODE_ENV", "production");
+    expect(() => signInviteToken(base())).toThrow("invite_secret_missing");
+    expect(verifyInviteToken(token)).toBeNull();
+  });
+
+  it("INVITE_TOKEN_SECRET vazia cai no INTERNAL_SECRET, nunca vira chave vazia", () => {
+    vi.stubEnv("INVITE_TOKEN_SECRET", "");
+    vi.stubEnv("INTERNAL_SECRET", "segredo-da-instalacao");
+    const token = signInviteToken(base());
+    vi.stubEnv("INVITE_TOKEN_SECRET", "segredo-da-instalacao");
+    expect(verifyInviteToken(token)).toEqual(expect.objectContaining({ email: "alice@example.com" }));
+  });
+});

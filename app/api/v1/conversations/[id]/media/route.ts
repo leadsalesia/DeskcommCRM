@@ -11,7 +11,7 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { resolveAuthDual, tetoDeEscritaDoToken } from "@/lib/api/auth-dual";
 import { IDIOMA_PADRAO } from "@/lib/i18n/idiomas";
 import { extFromMime, MAX_MEDIA_BYTES } from "@/lib/messaging/media/types";
-import { type MessageKind, validateOutboundMedia } from "@/lib/messaging/media/upload-validation";
+import { conteudoConfere, type MessageKind, validateOutboundMedia } from "@/lib/messaging/media/upload-validation";
 import { notaDeVozNoFormatoWhatsapp } from "@/lib/messaging/media/nota-de-voz-config";
 import {
   converterArquivoEmNotaDeVoz,
@@ -102,6 +102,9 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<Response> {
   }
 
   const bruto = Buffer.from(await file.arrayBuffer());
+  if (!comoNotaDeVoz && !conteudoConfere(mime, bruto)) {
+    return fail("unsupported_media_type", t("O conteúdo do arquivo não é do tipo informado."), 415, { requestId });
+  }
 
   // PC-074: áudio escolhido no computador e enviado "como gravado na hora".
   // Sempre convertido para nota de voz (ogg/opus mono), sem depender da chave
