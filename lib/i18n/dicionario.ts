@@ -17506,6 +17506,14 @@ export const DICIONARIO: Traducoes = {
     {
       es: "Activada, el audio que el equipo envía al cliente desde el celular del número conectado no se convierte en texto. El audio sigue en la conversación y se reproduce normalmente; la IA solo sabe que el equipo envió un audio, sin saber qué se dijo. El audio del cliente se sigue transcribiendo siempre. Ahorra la transcripción pagada de cada audio del equipo.",
     },
+  // PC-113: Configurações › Atendimento › confirmar o nome do contato.
+  "Confirmar o nome que já está no contato": { es: "Confirmar el nombre que ya está en el contacto" },
+  "Confirmação do nome salva.": { es: "Confirmación del nombre guardada." },
+  "Salvar confirmação do nome": { es: "Guardar confirmación del nombre" },
+  "Ligada, a IA recebe o primeiro nome de quem escreve quando o nome do perfil do WhatsApp é nome de pessoa, e pode perguntar “Posso te chamar de Aline?” em vez de “Como posso te chamar?”. O sistema confere numa lista de nomes brasileiros: frase, elogio, emoji, apelido e nome de loja não passam, e aí a IA pergunta o nome como sempre. Só tem efeito se as instruções do agente usarem o campo nome_para_confirmar.":
+    {
+      es: "Activada, la IA recibe el primer nombre de quien escribe cuando el nombre del perfil de WhatsApp es nombre de persona, y puede preguntar “¿Puedo llamarte Aline?” en vez de “¿Cómo puedo llamarte?”. El sistema lo verifica en una lista de nombres brasileños: frase, elogio, emoji, apodo y nombre de tienda no pasan, y ahí la IA pregunta el nombre como siempre. Solo tiene efecto si las instrucciones del agente usan el campo nome_para_confirmar.",
+    },
   "Regra de quem volta a escrever salva.": { es: "Regla de quien vuelve a escribir guardada." },
   "Quem já tem história não volta para o começo do funil": {
     es: "Quien ya tiene historia no vuelve al comienzo del embudo",

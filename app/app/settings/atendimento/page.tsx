@@ -28,6 +28,8 @@ import { AssinaturaForm } from "./_assinatura-form";
 import { NotaDeVozForm } from "./_nota-de-voz-form";
 import { AudioDaEquipeForm } from "./_audio-da-equipe-form";
 import { ClienteQueVoltaForm } from "./_cliente-que-volta-form";
+import { ConfirmarNomeForm } from "./_confirmar-nome-form";
+import { confirmarNomeDoContato } from "@/lib/contacts/confirmar-nome-config";
 import { ConversaParadaForm } from "./_conversa-parada-form";
 import { FunilPorEtapaForm } from "./_funil-por-etapa-form";
 import { configConversaParada } from "@/lib/atendimento/conversa-parada";
@@ -141,6 +143,7 @@ export default async function AtendimentoSettingsPage() {
       <AssinaturaForm initial={assinaturaInicial} />
       <NotaDeVozForm inicial={notaDeVozNoFormatoWhatsapp(settings)} />
       <AudioDaEquipeForm inicial={naoTranscreverAudioDaEquipe(settings)} />
+      <ConfirmarNomeForm inicial={confirmarNomeDoContato(settings)} />
       <ClienteQueVoltaForm inicial={configClienteQueVolta(settings)} />
       <FunilPorEtapaForm inicial={configFunilPorEtapa(settings).ligado} />
       <ConversaParadaForm inicial={configConversaParada(settings)} />

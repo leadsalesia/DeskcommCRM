@@ -1293,6 +1293,9 @@ export const AUDIT_ACTIONS = [
   // A chave "não transcrever o áudio da equipe" (Configurações › Atendimento).
   // Metadata com o valor gravado.
   "settings.audio_da_equipe_atualizado",
+  // PC-113: a chave "confirmar o nome que já está no contato" (Configurações ›
+  // Atendimento). Metadata com o valor gravado.
+  "settings.confirmar_nome_atualizado",
   // PC-068: a chave "cliente que volta não abre card novo" (Configurações ›
   // Atendimento). Metadata com ligado e quantos motivos voltam à entrada.
   "settings.cliente_que_volta_atualizado",

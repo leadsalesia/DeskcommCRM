@@ -68,6 +68,8 @@ export interface ContextoProjetado {
     telefone: string | null;
     email: string | null;
     marcadores: string[];
+    /** PC-113: só existe com a chave da organização ligada. Ver `LeadContext.contact`. */
+    nome_para_confirmar?: string | null;
   };
   ultima_decisao_humana: { sobre: string; decisao: 'aprovada' | 'recusada'; quando: string } | null;
   /**
@@ -104,6 +106,9 @@ export function projetarContexto(ctx: LeadContext): ContextoProjetado {
       telefone: ctx.contact.phone,
       email: ctx.contact.email,
       marcadores: ctx.contact.tags,
+      ...(ctx.contact.nome_para_confirmar !== undefined
+        ? { nome_para_confirmar: ctx.contact.nome_para_confirmar }
+        : {}),
     },
     ultima_decisao_humana:
       ctx.last_human_decision === null

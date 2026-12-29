@@ -17,6 +17,7 @@ import type { CrmEdgeConfig } from './mcp-client';
 import { deriveLgpdFromContact, type LgpdInput } from '../../guardrails/lgpd/legal-basis';
 import { isoLocalComOffset } from '@/lib/tempo/agora';
 import { logger } from '@/lib/logger';
+import { primeiroNomeDeGente } from '@/lib/contacts/nome-de-gente';
 import { nomeDoContato } from '@/lib/contacts/rotulo-do-contato';
 
 /**
@@ -151,6 +152,13 @@ export interface LeadContext {
      * sempre preenche; quem constrói contexto à mão num teste não precisa.
      */
     is_personal?: boolean;
+    /**
+     * PC-113: o primeiro nome já conferido, para a IA confirmar em vez de
+     * perguntar ("Posso te chamar de Aline?"), ou `null` quando o nome do perfil
+     * não é nome de gente. O campo só EXISTE com a chave da organização ligada:
+     * desligada, o payload é o de sempre.
+     */
+    nome_para_confirmar?: string | null;
   };
   conversation_id: string | null;
   previous_service?: { label: string; outcomes: string[] };
@@ -213,6 +221,8 @@ interface ContactRow {
   source: string | null;
   consent: Record<string, unknown> | null;
   is_anonymized: boolean;
+  /** PC-113: a chave da organização, lida junto do contato ('true' = ligada). */
+  confirmar_nome?: string | null;
 }
 
 interface DecisionRow {
@@ -263,7 +273,8 @@ export async function getLeadContext(
   knobs: LeadContextKnobs,
 ): Promise<LeadContextResult> {
   const { rows: contactRows } = await db.query<ContactRow>(
-    `select name, display_name, email, phone_number, tags, is_blocked, is_personal, source, consent, is_anonymized
+    `select name, display_name, email, phone_number, tags, is_blocked, is_personal, source, consent, is_anonymized,
+            (select o.settings->'confirmar_nome_do_contato'->>'ligado' from organizations o where o.id = $1) as confirmar_nome
      from contacts where organization_id = $1 and id = $2`,
     [input.tenantId, input.leadId],
   );
@@ -428,6 +439,9 @@ export async function getLeadContext(
         tags: contact.tags ?? [],
         is_blocked: contact.is_blocked,
         is_personal: contact.is_personal,
+        ...(contact.confirmar_nome === 'true'
+          ? { nome_para_confirmar: primeiroNomeDeGente(nomeDoContato(contact)) }
+          : {}),
       },
       conversation_id: conversationId,
       last_human_decision: lastHumanDecision,
