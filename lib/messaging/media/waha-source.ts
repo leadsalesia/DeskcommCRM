@@ -19,7 +19,7 @@ const FETCH_TIMEOUT_MS = 30_000;
 /** O arquivo da sessão, na base configurada; `null` quando a URL não é de lá. */
 function enderecoDoArquivo(mediaUrl: string, sessionRef: string): string | null {
   try {
-    const partes = new URL(mediaUrl).pathname.split("/");
+    const partes = new URL(mediaUrl, process.env.WAHA_API_BASE_URL).pathname.split("/");
     const [vazio, api, files, sessao, arquivo] = partes;
     if (partes.length !== 5 || vazio !== "" || api !== "api" || files !== "files") return null;
     if (sessao !== sessionRef || !nomeDaSessaoCabeNoWaha(sessionRef)) return null;

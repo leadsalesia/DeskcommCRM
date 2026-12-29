@@ -46,11 +46,23 @@ describe("fetchWahaMedia", () => {
   });
 
   it.each([
+    ["relativo", `/api/files/${SESSAO}/x.jpg`, "x.jpg"],
+    ["com usuário e senha", `http://u:p@outro.example.com/api/files/${SESSAO}/x.jpg`, "x.jpg"],
+    ["com o id da mensagem", `${WAHA_BASE}/api/files/${SESSAO}/false_5500000000000@c.us_3EB0AB.oga`, "false_5500000000000@c.us_3EB0AB.oga"],
+    ["com lid", `${WAHA_BASE}/api/files/${SESSAO}/false_100000@lid_AC.jpeg`, "false_100000@lid_AC.jpeg"],
+  ])("aceita endereço %s, sempre na base do WAHA", async (_caso, url, nome) => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(new ArrayBuffer(2), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await fetchWahaMedia(url, "image/jpeg", SESSAO);
+    expect(fetchMock).toHaveBeenCalledWith(arquivo(nome), expect.anything());
+  });
+
+  it.each([
     ["fora do diretório de arquivos", `${WAHA_BASE}/api/sessions/${SESSAO}/x.jpg`],
     ["sem a sessão no caminho", `${WAHA_BASE}/api/files/x.jpg`],
     ["de outra conexão", `${WAHA_BASE}/api/files/org_ffffffff/x.jpg`],
-    ["com barra dupla no começo", `${WAHA_BASE}//outro.example.com/api/files/${SESSAO}/x.jpg`],
-    ["só a barra dupla e um host", `${WAHA_BASE}//outro.example.com/x.jpg`],
+    ["fora do formato (1)", `${WAHA_BASE}//outro.example.com/api/files/${SESSAO}/x.jpg`],
+    ["fora do formato (2)", `${WAHA_BASE}//outro.example.com/x.jpg`],
     ["que sobe de diretório", `${WAHA_BASE}/api/files/${SESSAO}/../../sessions`],
     ["que sobe de diretório, codificado", `${WAHA_BASE}/api/files/${SESSAO}/%2e%2e%2fsessions`],
     ["com barra invertida codificada", `${WAHA_BASE}/api/files/${SESSAO}/a%5cb.jpg`],

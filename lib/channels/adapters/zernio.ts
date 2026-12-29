@@ -341,11 +341,12 @@ export const zernioAdapter: ChannelAdapter = {
     assertSafeOutboundUrl(input.url);
     await assertDestinoResolvidoSeguro(new URL(input.url).hostname);
 
-    // A chave da organização só acompanha o pedido ao próprio provedor, como no
-    // adapter social. Em outro endereço o arquivo é buscado sem ela.
+    // A chave da organização só acompanha o pedido de MÍDIA ao próprio provedor,
+    // como no adapter social. Em outro endereço o arquivo é buscado sem ela.
     const url = new URL(input.url);
     const doProvedor =
-      url.origin === new URL(creds.baseUrl).origin && url.pathname.startsWith("/api/v1/");
+      url.origin === new URL(creds.baseUrl).origin &&
+      /^\/api\/v1\/(?:whatsapp\/)?media\//.test(url.pathname);
     const res = await fetch(
       input.url,
       doProvedor ? zernioMediaFetchInit(creds.apiKey) : { redirect: "error" },
