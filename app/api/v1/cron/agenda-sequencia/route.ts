@@ -202,6 +202,29 @@ async function handle(req: NextRequest): Promise<Response> {
     return organizacoes.get(id) ?? null;
   };
 
+  /** As peças do texto, as mesmas para o aquecimento e para a confirmação. */
+  const pecasDe = async (
+    linha: CompromissoDaSequencia,
+    contato: Parameters<typeof nomeDoContato>[0],
+    locale: string | null | undefined,
+    fuso: string,
+  ) => {
+    const idioma = normalizarIdioma(locale);
+    const t = (texto: string) => traduzir(texto, idioma);
+    const especialista = linha.owner_user_id
+      ? ((await nomesDosAtendentes([linha.owner_user_id])).get(linha.owner_user_id) ?? null)
+      : null;
+    return pecasDaSequencia({
+      nomeDoContato: nomeDoContato(contato),
+      especialista,
+      comeca: new Date(linha.starts_at),
+      envio: agora,
+      fuso,
+      etiquetaDeIdioma: tagDeIdioma(idioma),
+      palavras: { amanha: t("amanhã"), hoje: t("hoje"), as: t("às") },
+    });
+  };
+
   let comEnvio = 0;
   for (const linha of linhas.values()) {
     if (comEnvio >= TETO_DE_ENVIOS_POR_RODADA) {
@@ -328,7 +351,11 @@ async function handle(req: NextRequest): Promise<Response> {
         const conversaId = await ensureConversation(admin, org, contato.id, canal.id);
         const envios: Array<Parameters<typeof sendMessageHandler>[2]> = [];
         if (config.aquecimento.texto) {
-          envios.push({ conversation_id: conversaId, type: "text", body: config.aquecimento.texto } as Parameters<
+          const corpo = aplicarTextoDaSequencia(
+            config.aquecimento.texto,
+            await pecasDe(linha, contato, organizacao?.locale, fuso),
+          );
+          envios.push({ conversation_id: conversaId, type: "text", body: corpo } as Parameters<
             typeof sendMessageHandler
           >[2]);
         }
@@ -472,27 +499,13 @@ async function handle(req: NextRequest): Promise<Response> {
       } else {
         const idioma = normalizarIdioma(organizacao?.locale);
         const t = (texto: string) => traduzir(texto, idioma);
-        const especialista = linha.owner_user_id
-          ? ((await nomesDosAtendentes([linha.owner_user_id])).get(linha.owner_user_id) ?? null)
-          : null;
         const molde =
           passo.passo === "confirmacao_vespera"
             ? (config.confirmacao.textoVespera ?? textoPadraoDaVespera(t))
             : passo.passo === "confirmacao_reforco"
               ? (config.reforco.texto ?? textoPadraoDoReforco(t))
               : (config.confirmacao.textoDoDia ?? textoPadraoDoDia(t));
-        const corpo = aplicarTextoDaSequencia(
-          molde,
-          pecasDaSequencia({
-            nomeDoContato: nomeDoContato(contato),
-            especialista,
-            comeca: new Date(linha.starts_at),
-            envio: agora,
-            fuso,
-            etiquetaDeIdioma: tagDeIdioma(idioma),
-            palavras: { amanha: t("amanhã"), hoje: t("hoje"), as: t("às") },
-          }),
-        );
+        const corpo = aplicarTextoDaSequencia(molde, await pecasDe(linha, contato, organizacao?.locale, fuso));
         await sendMessageHandler(
           admin,
           {

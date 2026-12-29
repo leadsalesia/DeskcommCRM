@@ -103,6 +103,7 @@ import {
   lerMidiaDoAquecimento,
 } from "@/lib/agenda/midia-do-aquecimento";
 import {
+  aplicarTextoDaSequencia,
   aquecimentoLigadoEm,
   lerSequencia,
   ocasiaoDaConfirmacao,
@@ -537,6 +538,57 @@ describe("a configuração", () => {
   });
 });
 
+describe("{{nome_conferido}}: o nome só quando é nome de gente", () => {
+  const texto = (molde: string, nomeDoContato: string | null) =>
+    aplicarTextoDaSequencia(
+      molde,
+      pecasDaSequencia({
+        nomeDoContato,
+        especialista: null,
+        comeca: local("2026-12-07T10:00:00"),
+        envio: local("2026-12-06T19:30:00"),
+        fuso: FUSO,
+        etiquetaDeIdioma: "pt-BR",
+        palavras: { amanha: "amanhã", hoje: "hoje", as: "às" },
+      }),
+    );
+  const NO_COMECO = "{{nome_conferido}}, quero confirmar a ligação {{dia_relativo}}, às {{hora}}.";
+  const NO_FIM = "Separei este vídeo para você, {{nome_conferido}} 💜\n\nVocê já nos segue?";
+
+  it("nome de gente entra, só o primeiro, sem emoji", () => {
+    expect(texto(NO_COMECO, "ana souza 🦋")).toBe("Ana, quero confirmar a ligação amanhã, às 10:00.");
+    expect(texto(NO_FIM, "Ana Souza")).toBe("Separei este vídeo para você, Ana 💜\n\nVocê já nos segue?");
+  });
+
+  it.each(["Contato do grupo", ".", "Deus no comando", "Ana & Beto", null])(
+    "%s não é nome: a frase sai inteira, sem vírgula sobrando",
+    (nome) => {
+      expect(texto(NO_COMECO, nome)).toBe("Quero confirmar a ligação amanhã, às 10:00.");
+      expect(texto(NO_FIM, nome)).toBe("Separei este vídeo para você 💜\n\nVocê já nos segue?");
+      expect(texto("Oi, {{nome_conferido}}! Tudo certo?", nome)).toBe("Oi! Tudo certo?");
+      expect(texto("Oi!\n\n{{ nome_conferido }}, é hoje.", nome)).toBe("Oi!\n\nÉ hoje.");
+    },
+  );
+
+  it.each([
+    ["Oi! {{nome_conferido}}, quero confirmar", "Oi! Quero confirmar", "Oi! Ana, quero confirmar"],
+    ["Bom dia. {{nome_conferido}}, é hoje.", "Bom dia. É hoje.", "Bom dia. Ana, é hoje."],
+    ["Tudo bem? {{nome_conferido}}", "Tudo bem?", "Tudo bem? Ana"],
+    ["💜 {{nome_conferido}}, quero confirmar", "💜 Quero confirmar", "💜 Ana, quero confirmar"],
+    ["❤️ {{nome_conferido}}, quero confirmar", "❤️ Quero confirmar", "❤️ Ana, quero confirmar"],
+    ["Oi! {{nome_conferido}} 💜", "Oi! 💜", "Oi! Ana 💜"],
+    ["Bom dia {{nome_conferido}}, tudo certo?", "Bom dia, tudo certo?", "Bom dia Ana, tudo certo?"],
+    ["*{{nome_conferido}}*, quero confirmar", "Quero confirmar", "*Ana*, quero confirmar"],
+  ])("no meio da linha, depois de pontuação ou emoji: %s", (molde, semNome, comNome) => {
+    expect(texto(molde, "Contato do grupo")).toBe(semNome);
+    expect(texto(molde, "Ana Souza")).toBe(comNome);
+  });
+
+  it("quem usa {{primeiro_nome}} continua como antes", () => {
+    expect(texto("Oi, {{primeiro_nome}}!", "Contato do grupo")).toBe("Oi, Contato!");
+  });
+});
+
 describe("o diálogo da conexão fora da janela", () => {
   it("salvar por uma tela antiga (sem o campo) não apaga os diálogos", () => {
     const atual = lerConfigDoAtendimentoExterno({ roteiros_fora_da_janela: { lembrete: "dlg_lembrete" } });
@@ -763,6 +815,30 @@ describe("cron agenda-sequencia", () => {
     expect(tipos).toEqual(["video", "image"]);
     // O remetente do aquecimento é pedido SEM uso de diálogo: vídeo não sai fora da janela.
     expect(mocks.remetente.mock.calls[0]?.[5]).toBeNull();
+  });
+
+  it("o texto do aquecimento troca os campos, e sai sem nome quando o perfil não é nome de gente", async () => {
+    vi.setSystemTime(local("2026-12-07T19:05:00"));
+    const base = compromisso({ warmup_sent_at: null });
+    mocks.compromissos = [
+      {
+        ...base,
+        calendar_event_types: {
+          ...base.calendar_event_types,
+          post_booking_sequence: {
+            ...configLigada,
+            aquecimento: { ...configLigada.aquecimento, texto: "Separei este vídeo para você, {{nome_conferido}} 💜" },
+          },
+        },
+      },
+    ];
+    await GET(pedido());
+    expect(mocks.enviar.mock.calls[0]?.[2]).toMatchObject({ type: "text", body: "Separei este vídeo para você, Ana 💜" });
+
+    mocks.enviar.mockClear();
+    mocks.contato = { ...mocks.contato, name: null, display_name: "Contato do grupo" };
+    await GET(pedido());
+    expect(mocks.enviar.mock.calls[0]?.[2]).toMatchObject({ type: "text", body: "Separei este vídeo para você 💜" });
   });
 
   it("aquecimento para quem recusou marketing: não sai", async () => {
