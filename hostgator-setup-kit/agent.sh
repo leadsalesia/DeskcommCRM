@@ -8,6 +8,26 @@
 source "$(dirname "$0")/_common.sh"
 enter_project
 
+# ── PC-116: o que sobrou na fila de webhooks ─────────────────────────────────
+# Durante a atualização o guardião guarda o que chega por webhook e entrega
+# quando o CRM volta. Se ele morreu com item guardado (o servidor reiniciou no
+# meio, o CRM levou mais de uma hora), a fila ficava parada até a versão
+# seguinte. A cada batida, e nunca durante uma atualização disparada daqui, o
+# agente manda entregar o que sobrou e apaga o que passou de 3 dias.
+#
+# Vem ANTES das saídas antecipadas logo abaixo (sem segredo, sem endereço): a
+# fila não depende de o agente conseguir falar com o app.
+#
+# Num processo à parte e com `timeout`: o manutencao.sh liga `set -e`, e um
+# Docker travado não pode prender o agente — o cron empilharia um a cada 5 min.
+# Com a fila vazia a função sai antes de chamar o Docker.
+KIT_DO_AGENTE="$(cd "$(dirname "$0")" && pwd)" || KIT_DO_AGENTE=""
+if [ -n "$KIT_DO_AGENTE" ] && [ -f "$KIT_DO_AGENTE/manutencao.sh" ] && flock -n "${PROJECT_DIR}/.update.lock" true 2>/dev/null; then
+  # shellcheck disable=SC2016  # as variáveis são do bash filho, de propósito
+  timeout 90 bash -c 'source "$1/_common.sh" && enter_project && KIT_DIR="$1" && source "$1/manutencao.sh" && manutencao_reentrega_pendente' \
+    _ "$KIT_DO_AGENTE" >/dev/null 2>&1 || true
+fi
+
 SECRET="${INTERNAL_CRON_SECRET:-${INTERNAL_SECRET:-}}"
 [ -n "$SECRET" ] || exit 0
 [ -n "${NEXT_PUBLIC_APP_URL:-}" ] || exit 0

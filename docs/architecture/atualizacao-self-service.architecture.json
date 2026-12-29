@@ -106,6 +106,14 @@
       "type": "frontend",
       "label": "/app/settings/atualizacao",
       "sublabel": "4 estados · avisos de TODAS as versões da faixa, antes do botão"
+    },
+    {
+      "id": "guardiao",
+      "lane": "host",
+      "col": 2,
+      "type": "service",
+      "label": "guardião de webhooks",
+      "sublabel": "manutencao/guardiao.mjs · guarda o POST de /webhooks/ com o CRM parado, repassa com ele de pé, reentrega na ordem"
     }
   ],
   "edges": [
@@ -182,6 +190,24 @@
       "from": "runs",
       "to": "painel",
       "label": "polling 5s — progresso e desfecho"
+    },
+    {
+      "id": "e13",
+      "from": "updatesh",
+      "to": "guardiao",
+      "label": "manutencao_sobe antes de pausar; manutencao_desce avisa (pode-sair) antes do up -d"
+    },
+    {
+      "id": "e14",
+      "from": "guardiao",
+      "to": "updatesh",
+      "label": "estado.txt: guardadas / entregues / pendentes — o relato no fim da atualização"
+    },
+    {
+      "id": "e15",
+      "from": "agentsh",
+      "to": "guardiao",
+      "label": "a cada batida, fora de atualização: reentrega o que sobrou na fila (modo só-entrega) e apaga o que passou de 3 dias"
     }
   ],
   "cards": [
@@ -217,6 +243,18 @@
         "quem não é is_platform_admin não vê o aviso nem a rota — 404, não uma tela de 'sem permissão'",
         "o bloco 'Requer atenção' é EXCLUÍDO de 'O que muda' (não duplicado) e sempre acima do botão",
         "o alvo do update.sh é a última TAG publicada, nunca o topo da main — atualizar não pode levar a um commit não testado"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "A janela em que o CRM está parado não perde mensagem (PC-116)",
+      "items": [
+        "o guardião atende no apelido `app` no lugar do aviso: POST em /api/v1/webhooks/ vira arquivo (pasta 700, arquivo 600) e recebe 200; o resto segue 503",
+        "com o CRM de pé ele é um túnel para o contêiner do CRM pelo NOME — por isso pode ficar de pé durante o `up -d` sem mostrar o aviso a ninguém",
+        "só fala com endereço das redes do Docker que o kit informou: nome que resolva para fora é recusado",
+        "sai sozinho: CRM atendendo + fila vazia + aviso do kit. O que sobra na fila o agente reentrega a cada batida, por até 3 dias",
+        "cobrança fica de fora: a assinatura do provedor vence em 5 min e ele mesmo repete por dias",
+        "piso: se o guardião não puder subir, sobe o aviso antigo (nginx), como antes"
       ]
     }
   ]

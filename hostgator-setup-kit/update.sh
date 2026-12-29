@@ -139,17 +139,40 @@ if [ -n "$MESMA_TAG" ] && [ -z "$FORCE" ] && ! image_desatualizada; then
   # atualizar" e saía — sem nunca tocar no aviso. O CRM ficou 6h30 fora do ar
   # e nem o botão da tela voltava, porque o agente do host também levava 503.
   #
-  # `manutencao_desce` é `docker rm -f ... || true`: idempotente, custa nada
-  # quando não há aviso nenhum de pé, que é o caso comum desta saída.
+  # `manutencao_desce` é idempotente e custa nada quando não há aviso nenhum de
+  # pé, que é o caso comum desta saída.
   if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$NOME_DA_MANUTENCAO"; then
-    manutencao_desce
-    c_ylw "⚠ Havia um aviso de manutenção preso de uma atualização anterior — removido."
-    c_ylw "  Enquanto ele estava de pé, o CRM respondia 503 para todo mundo."
-    # Aviso preso = a execução anterior morreu no meio (banco e/ou imagem pela
-    # metade); "nada a atualizar" sozinho deixaria o app na imagem antiga.
-    c_ylw "  A atualização anterior não terminou. Para concluí-la:"
-    c_ylw "    bash hostgator-setup-kit/update.sh --to $TARGET_TAG --force"
+    # O guardião de webhooks (PC-116) preso NÃO derruba o CRM como o aviso
+    # antigo derrubava: com o app de pé ele repassa tudo. Para ele a frase do
+    # 503 seria falsa, e `manutencao_desce` não o remove — avisa que pode sair.
+    INACABADA=1
+    if declare -F manutencao_guardiao_de_pe >/dev/null 2>&1 && manutencao_guardiao_de_pe; then
+      # Já avisado = a atualização anterior TERMINOU e ele só está acabando de
+      # entregar o que guardou. Mandar rodar `--force` aqui seria alarme falso.
+      if manutencao_guardiao_avisado; then INACABADA=""; fi
+      manutencao_desce
+      if [ -n "$INACABADA" ]; then
+        c_ylw "⚠ O guardião de webhooks de uma atualização anterior ainda estava de pé — avisei que ele pode sair."
+        c_ylw "  Ele repassa tudo ao CRM enquanto está de pé e sai sozinho depois de entregar o que guardou."
+      else
+        c_ylw "  (o guardião de webhooks ainda está entregando ao CRM o que guardou na última atualização; ele sai sozinho.)"
+      fi
+    else
+      manutencao_desce
+      c_ylw "⚠ Havia um aviso de manutenção preso de uma atualização anterior — removido."
+      c_ylw "  Enquanto ele estava de pé, o CRM respondia 503 para todo mundo."
+    fi
+    if [ -n "$INACABADA" ]; then
+      # Aviso preso = a execução anterior morreu no meio (banco e/ou imagem pela
+      # metade); "nada a atualizar" sozinho deixaria o app na imagem antiga.
+      c_ylw "  A atualização anterior não terminou. Para concluí-la:"
+      c_ylw "    bash hostgator-setup-kit/update.sh --to $TARGET_TAG --force"
+    fi
   fi
+  # PC-116: sobrou mensagem guardada de uma atualização que não terminou de
+  # entregar? Esta saída é a mais comum do script, e sem isto a fila só andaria
+  # na próxima versão. Em segundo plano, e nunca falha.
+  if declare -F manutencao_reentrega_pendente >/dev/null 2>&1; then manutencao_reentrega_pendente || true; fi
   c_grn "✓ Você já está na versão mais recente ($TARGET_TAG). Nada a atualizar."
   exit 0
 fi
@@ -770,6 +793,11 @@ esac
 # `restaurar_servicos` segue chamando o mesmo `manutencao_desce` — ele e
 # `docker rm -f ... || true`, idempotente de proposito, e la ele cobre o caminho
 # de ERRO, onde este ponto aqui nunca chega a ser alcancado.
+#
+# Com o GUARDIAO de webhooks (PC-116) no lugar do aviso, esta mesma chamada nao
+# remove nada: ela AVISA que o CRM vai subir, e o guardiao — que repassa tudo ao
+# CRM assim que ele atende — sai sozinho depois de entregar o que guardou. O
+# lugar da chamada e o mesmo de proposito (cabecalho de manutencao.sh).
 manutencao_desce
 CONSTRUIU_AQUI=""
 if ! subir_o_parque; then
@@ -879,6 +907,10 @@ if [ -n "$ok" ]; then
     aviso_do_site_url "${NEXT_PUBLIC_APP_URL:-https://SEU_DOMINIO}"
     : > "$MARCA_AVISO_SITE_URL" 2>/dev/null || true
   fi
+  # PC-116: o que chegou por webhook com o CRM parado foi guardado e é
+  # reentregue agora que ele respondeu. Dito aqui para o dono saber quantas
+  # mensagens passaram pela janela — e se alguma ficou para trás. Nunca falha.
+  if declare -F manutencao_relata >/dev/null 2>&1; then manutencao_relata || true; fi
 else
   c_ylw "⚠ Atualizei, mas o app não respondeu 'ok'. Veja os logs:"
   c_ylw "  docker compose $(dc_files) logs --tail=50 app"
