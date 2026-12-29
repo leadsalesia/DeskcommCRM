@@ -1,3 +1,5 @@
+import { extFromMime } from "@/lib/messaging/media/types";
+
 /**
  * Como um arquivo de conversa é ENTREGUE ao navegador: aberto na tela ou baixado.
  *
@@ -25,7 +27,7 @@ function tipoBase(mime: string | null | undefined): string {
 /** O navegador pode mostrar este tipo direto na tela? */
 export function abreNaTela(mime: string | null | undefined): boolean {
   const base = tipoBase(mime);
-  if (!/^[a-z0-9]+\/[a-z0-9.+-]+$/.test(base)) return false;
+  if (!/^[a-z0-9]+\/[a-z0-9.+-]+$/.test(base) || base.endsWith("+xml")) return false;
   return (
     base.startsWith("audio/") ||
     base.startsWith("video/") ||
@@ -40,7 +42,8 @@ export function cabecalhosDoArquivo(mime: string | null | undefined): Record<str
   const abre = abreNaTela(mime);
   return {
     "Content-Type": abre ? (mime as string) : "application/octet-stream",
-    "Content-Disposition": abre ? "inline" : "attachment",
+    // Com a extensão: sem ela o Word do cliente desce como um arquivo sem tipo.
+    "Content-Disposition": abre ? "inline" : `attachment; filename="arquivo.${extFromMime(tipoBase(mime))}"`,
     "X-Content-Type-Options": "nosniff",
   };
 }

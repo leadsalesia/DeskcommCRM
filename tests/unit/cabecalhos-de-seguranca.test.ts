@@ -1,8 +1,9 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { cabecalhosDeSeguranca, politicaDeConteudo } from "@/lib/http/cabecalhos-de-seguranca";
+import { CAMINHOS_COM_A_POLITICA, HSTS, politicaDeConteudo } from "@/lib/http/cabecalhos-de-seguranca";
 
 describe("cabeçalhos de segurança", () => {
   it("em produção, código só da própria origem e sem eval", () => {
@@ -18,13 +19,26 @@ describe("cabeçalhos de segurança", () => {
     expect(politicaDeConteudo(false)).not.toMatch(/default-src|img-src|style-src|connect-src|form-action/);
   });
 
-  it("HSTS sem alcançar os subdomínios de quem hospeda", () => {
-    const hsts = cabecalhosDeSeguranca(false).find((c) => c.key === "Strict-Transport-Security");
-    expect(hsts?.value).toBe("max-age=31536000");
+  it("HSTS curto e sem alcançar os subdomínios de quem hospeda", () => {
+    expect(HSTS.value).toBe("max-age=604800");
   });
 
-  it("o next.config põe os dois em toda resposta", () => {
+  it("vale em todo caminho, menos nas páginas que trazem a própria política", () => {
+    const vale = new RegExp(`^${CAMINHOS_COM_A_POLITICA}$`);
+    for (const c of ["/", "/login", "/app/inbox", "/admin/marca", "/api/v1/health"]) expect(c).toMatch(vale);
+
+    // Quem monta resposta com `respostaDaPonte`: rota nova da ponte entra na exceção.
+    const rotas = execFileSync("git", ["grep", "-l", "ponte-de-volta", "--", "app/**/route.ts"], { encoding: "utf8" })
+      .trim()
+      .split("\n")
+      .map((f) => f.replace(/^app/, "").replace(/\/route\.ts$/, "").replace(/\/\([^)]+\)/g, ""));
+    expect(rotas.length).toBeGreaterThan(0);
+    for (const c of rotas) expect(c).not.toMatch(vale);
+  });
+
+  it("o next.config usa os dois", () => {
     const config = readFileSync("next.config.ts", "utf8");
-    expect(config).toMatch(/source: "\/\(\.\*\)",\s*headers: \[\s*\.\.\.cabecalhosDeSeguranca\(/);
+    expect(config).toMatch(/source: CAMINHOS_COM_A_POLITICA,\s*headers: \[\s*\{\s*key: "Content-Security-Policy"/);
+    expect(config).toMatch(/source: "\/\(\.\*\)",\s*headers: \[\s*HSTS,/);
   });
 });

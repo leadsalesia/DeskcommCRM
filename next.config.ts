@@ -1,7 +1,7 @@
 import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
 
-import { cabecalhosDeSeguranca } from "./lib/http/cabecalhos-de-seguranca";
+import { CAMINHOS_COM_A_POLITICA, HSTS, politicaDeConteudo } from "./lib/http/cabecalhos-de-seguranca";
 
 /** Performance budget (EPIC-12 §S-12.05):
  *  - LCP < 2.5s p75
@@ -101,9 +101,18 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        source: CAMINHOS_COM_A_POLITICA,
+        headers: [
+          {
+            key: "Content-Security-Policy",
+            value: politicaDeConteudo(process.env.NODE_ENV === "development"),
+          },
+        ],
+      },
+      {
         source: "/(.*)",
         headers: [
-          ...cabecalhosDeSeguranca(process.env.NODE_ENV === "development"),
+          HSTS,
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },

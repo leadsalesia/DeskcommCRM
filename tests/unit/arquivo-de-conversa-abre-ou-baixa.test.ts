@@ -20,12 +20,12 @@ describe("arquivo de conversa: abre na tela ou desce como download", () => {
   it.each([
     "image/svg+xml", "text/html", "text/html; charset=utf-8", "application/xhtml+xml", "text/xml",
     "text/plain", "application/zip", "multipart/related", "application/octet-stream", "", null, undefined,
-    "audio/ogg\r\nX: y", "video/", "IMAGE/SVG+XML",
+    "audio/ogg\r\nX: y", "video/", "IMAGE/SVG+XML", "video/x+xml",
   ])("%s baixa, com tipo neutro", (mime) => {
     expect(abreNaTela(mime)).toBe(false);
     expect(cabecalhosDoArquivo(mime)).toEqual({
       "Content-Type": "application/octet-stream",
-      "Content-Disposition": "attachment",
+      "Content-Disposition": expect.stringMatching(/^attachment; filename="arquivo\.[a-z0-9]+"$/),
       "X-Content-Type-Options": "nosniff",
     });
   });
@@ -48,6 +48,8 @@ describe("o conteúdo do upload confere com o tipo declarado", () => {
     ["pdf", "application/pdf", bytes("%PDF-1.7\n<?xpacket begin?>")],
     ["docx sem compressão", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", bytes("PK", [3, 4], "[Content_Types].xml<?xml version=\"1.0\"?>")],
     ["csv", "text/csv", bytes("<nome>;telefone")],
+    ["xls exportado como tabela HTML", "application/vnd.ms-excel", bytes("<html><table>")],
+    ["doc exportado como HTML", "application/msword", bytes("<html><body>")],
     ["áudio do navegador", "audio/webm;codecs=opus", bytes([0x1a, 0x45, 0xdf, 0xa3])],
   ])("aceita %s", (_n, mime, conteudo) => {
     expect(conteudoConfere(mime, conteudo)).toBe(true);

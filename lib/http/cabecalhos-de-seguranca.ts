@@ -14,7 +14,13 @@
  * ── HSTS ─────────────────────────────────────────────────────────────────────
  * O navegador só obedece a este cabeçalho quando ele chega por HTTPS, então a
  * instalação aberta por IP em HTTP não muda. Sem `includeSubDomains` nem
- * `preload`: os outros subdomínios não são nossos.
+ * `preload`: os outros subdomínios não são nossos. Uma semana, e não um ano: com
+ * o certificado vencido o navegador não deixa passar, e nenhuma versão desfaz isso.
+ *
+ * ── As páginas que trazem a própria política ─────────────────────────────────
+ * O Next aplica os cabeçalhos de `next.config` antes dos da rota e descarta o que
+ * já existe. As páginas-ponte (`lib/auth/ponte-de-volta.ts`) têm uma política mais
+ * fechada que esta, então ficam fora do caminho da nossa.
  */
 export function politicaDeConteudo(desenvolvimento: boolean): string {
   return [
@@ -28,9 +34,7 @@ export function politicaDeConteudo(desenvolvimento: boolean): string {
   ].join("; ");
 }
 
-export function cabecalhosDeSeguranca(desenvolvimento: boolean): { key: string; value: string }[] {
-  return [
-    { key: "Content-Security-Policy", value: politicaDeConteudo(desenvolvimento) },
-    { key: "Strict-Transport-Security", value: "max-age=31536000" },
-  ];
-}
+/** Todo caminho, menos as páginas-ponte. */
+export const CAMINHOS_COM_A_POLITICA = "/((?!auth/callback|auth/social-return|cobranca/volta).*)";
+
+export const HSTS = { key: "Strict-Transport-Security", value: "max-age=604800" };

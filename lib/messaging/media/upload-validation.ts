@@ -107,17 +107,25 @@ function parecePagina(bytes: Uint8Array): boolean {
   return /^[\s\0]*</.test(inicio);
 }
 
+const PODE_COMECAR_COMO_PAGINA = new Set([
+  "text/plain",
+  "text/csv",
+  "application/vnd.ms-excel",
+  "application/msword",
+]);
+
 /**
  * O CONTEÚDO confere com o tipo declarado? Vem depois de `validateOutboundMedia`,
  * que só olha o rótulo: `file.type` é escolhido por quem sobe o arquivo.
  *
  * Imagem precisa ser foto pela assinatura (SVG não é: é texto que o navegador
- * executa). Nos demais tipos basta não ser uma página disfarçada; texto e
- * planilha CSV passam, porque são servidos como download.
+ * executa). Nos demais tipos basta não ser uma página disfarçada. Texto, CSV e os
+ * formatos antigos do Office passam: muito sistema exporta `.xls` e `.doc` como
+ * tabela HTML, e todos são servidos como download.
  */
 export function conteudoConfere(mime: string, bytes: Uint8Array): boolean {
   const base = (mime || "").split(";")[0]!.trim().toLowerCase();
   if (base.startsWith("image/")) return ehFoto(bytes);
-  if (base === "text/plain" || base === "text/csv") return true;
+  if (PODE_COMECAR_COMO_PAGINA.has(base)) return true;
   return !parecePagina(bytes);
 }
