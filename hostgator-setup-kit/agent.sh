@@ -298,6 +298,22 @@ fi
 DISCO_JSON=""
 [ -n "$DISCO_PCT" ] && DISCO_JSON=",\"disco_usado_pct\":${DISCO_PCT}"
 
+# ── PC-116: o que sobrou na fila de webhooks ─────────────────────────────────
+# Durante a atualização o guardião guarda o que chega por webhook e entrega
+# quando o CRM volta. Se ele morreu com item guardado (o servidor reiniciou no
+# meio, o CRM levou mais de uma hora), a fila ficava parada até a versão
+# seguinte. A cada batida, e nunca durante uma atualização, o agente manda
+# entregar o que sobrou e apaga o que passou de 3 dias. Num subshell, porque o
+# manutencao.sh liga `set -e`: nada daqui pode derrubar o agente.
+if flock -n "$LOCK" true 2>/dev/null && [ -f "$(dirname "$0")/manutencao.sh" ]; then
+  (
+    KIT_DIR="$(cd "$(dirname "$0")" && pwd)"
+    # shellcheck source=manutencao.sh
+    source "$KIT_DIR/manutencao.sh"
+    manutencao_reentrega_pendente
+  ) >/dev/null 2>&1 || log_err "a reentrega da fila de webhooks falhou" || true
+fi
+
 BODY="{\"kind\":\"heartbeat\",\"current_version\":\"${CURRENT}\",\"current_sha\":\"${CURRENT_SHA}\",\"off_release\":${OFF_RELEASE},\"latest_version\":\"${LATEST_TAG}\",\"compare_failed\":${COMPARE_FAILED},\"has_known_release\":${HAS_KNOWN_RELEASE},\"changelog\":\"$(esc "$CHANGELOG")\"${DISCO_JSON}}" || true
 
 # Só no log do host, de propósito. Mandar isto no heartbeat seria inútil: o

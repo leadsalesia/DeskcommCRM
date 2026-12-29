@@ -47,6 +47,8 @@ function pedir(porta, { metodo = "GET", caminho = "/", cabecalhos = {}, corpo = 
       res.on("end", () => resolver({ status: res.statusCode, cabecalhos: res.headers, corpo: Buffer.concat(partes).toString("utf8") }));
     });
     req.on("error", rejeitar);
+    // Pedido sem resposta e um defeito a relatar, nao um teste pendurado.
+    req.setTimeout(8000, () => req.destroy(new Error("sem resposta em 8 s")));
     req.end(corpo);
   });
 }
@@ -83,6 +85,8 @@ function subirGuardiao({ porta, portaDoApp, fila, extra = {} }) {
       GUARDIAO_ESTAVEL_MS: "150",
       GUARDIAO_ESPERAS_MS: "30,30,30",
       GUARDIAO_ADIADOS_MS: "80",
+      GUARDIAO_RECUSA_MS: "120",
+      GUARDIAO_SUBREDES: "127.0.0.0/8",
       ...extra,
     },
     stdio: ["ignore", "ignore", "pipe"],
@@ -207,7 +211,8 @@ diga("caso 4 — erro passageiro do CRM: tenta de novo e entrega UMA vez; recusa
   const crm = await subirCrm(portaDoApp, (item, vez) => (vez === 1 ? 500 : JSON.parse(item.corpo).n === 2 ? 400 : 200));
   await ate(() => g.estado.saiu !== null);
   const ns = crm.recebidos.map((r) => JSON.parse(r.corpo).n).join(",");
-  confere(ns === "1,1,2", "o 500 foi repetido ate o 200, e so entao veio o seguinte", ns);
+  confere(ns.startsWith("1,1,2"), "o 500 foi repetido ate o 200, e so entao veio o seguinte", ns);
+  confere(crm.recebidos.filter((r) => JSON.parse(r.corpo).n === 2).length >= 3, "a recusa do CRM (400) so vale depois de conferida pelo menos 3 vezes", ns);
   confere(itens(fila).length === 0 && valorDoEstado(fila, "entregues") === "1" && valorDoEstado(fila, "recusados") === "1", "1 entregue, 1 recusado pelo CRM, fila vazia", `itens=${itens(fila).length} e=${valorDoEstado(fila, "entregues")} r=${valorDoEstado(fila, "recusados")}`);
   await crm.fechar();
 }
@@ -352,6 +357,135 @@ diga("caso 12 — ⛔ com o CRM rodando na partida, o guardiao so assume a porta
   const escutou = await ate(() => valorDoEstado(fila2, "escutando") === "1");
   confere(escutou && g2.estado.saiu === null, "CRM alcancado → assume a porta e grava escutando=1 (a prova que o kit espera)", `escutando=${valorDoEstado(fila2, "escutando")} saiu=${g2.estado.saiu}`);
   g2.matar();
+  await crm.fechar();
+}
+
+diga("caso 13 — ⛔ corpo GRANDE (300 KB) com o CRM parado: guardado inteiro e reentregue inteiro");
+{
+  // Achado da revisao independente: o roteador soltava a conexao antes de liga-la
+  // ao destino, e tudo que chegava nesse intervalo se perdia. Corpo de 64 KB ou
+  // mais ficava sem resposta e sem item guardado.
+  const { fila, porta, portaDoApp, g } = await cenario("c13");
+  const grande = "A".repeat(300 * 1024);
+  const r = await pedir(porta, { metodo: "POST", caminho: WEBHOOK, cabecalhos: { "content-type": "text/plain" }, corpo: grande }).catch((e) => ({ status: 0, corpo: String(e) }));
+  confere(r.status === 200 && itens(fila).length === 1, "300 KB: 200 e guardado", `status=${r.status} itens=${itens(fila).length}`);
+  const crm = await subirCrm(portaDoApp);
+  await ate(() => crm.recebidos.length === 1);
+  confere(crm.recebidos[0]?.corpo === grande, "o CRM recebe os 300 KB, byte a byte", `tamanho=${crm.recebidos[0]?.corpo.length}`);
+  g.matar();
+  await crm.fechar();
+}
+
+diga("caso 14 — ⛔ envio grande (2 MB) pelo tunel, com o CRM de pe");
+{
+  const { fila, porta, portaDoApp, g } = await cenario("c14");
+  const crm = await subirCrm(portaDoApp);
+  await ate(() => valorDoEstado(fila, "app_no_ar") === "1");
+  const arquivo = "B".repeat(2 * 1024 * 1024);
+  const r = await Promise.race([pedir(porta, { metodo: "POST", caminho: "/api/v1/uploads", cabecalhos: { "content-type": "application/octet-stream" }, corpo: arquivo }), dormir(6000).then(() => ({ status: 0, corpo: "sem resposta em 6 s" }))]);
+  confere(r.status === 200 && crm.recebidos[0]?.corpo.length === arquivo.length, "os 2 MB chegam inteiros ao CRM e a resposta volta", `status=${r.status} recebido=${crm.recebidos[0]?.corpo.length}`);
+  g.matar();
+  await crm.fechar();
+}
+
+diga("caso 15 — ⛔ item que o CRM nunca responde nao prende a fila");
+{
+  // Achado da revisao independente: tempo esgotado era tratado como CRM fora e
+  // nao contava tentativa — o mesmo item era reenviado para sempre.
+  const { fila, porta, portaDoApp, g } = await cenario("c15", { GUARDIAO_ENTREGA_MS: "150", GUARDIAO_TENTATIVAS_SEGUIDAS: "4", GUARDIAO_ADIADOS_MS: "5000" });
+  await post(porta, 1);
+  await post(porta, 2);
+  const recebidos = [];
+  const srv = http.createServer((req, res) => {
+    const partes = [];
+    req.on("data", (p) => partes.push(p));
+    req.on("end", () => {
+      const n = JSON.parse(Buffer.concat(partes).toString("utf8")).n;
+      recebidos.push(n);
+      if (n === 1) return; // nunca responde
+      res.writeHead(200);
+      res.end("{}");
+    });
+  });
+  await new Promise((r) => srv.listen(portaDoApp, "127.0.0.1", r));
+  const passou = await ate(() => recebidos.includes(2), 6000);
+  confere(passou, "o item 2 chega ao CRM mesmo com o 1 sem resposta", `recebidos=${recebidos.join(",")}`);
+  const novo = await post(porta, 3);
+  await ate(() => recebidos.includes(3), 3000);
+  confere(novo.status === 200 && recebidos.includes(3), "e mensagem nova continua chegando ao CRM", `status=${novo.status} recebidos=${recebidos.join(",")}`);
+  const antes = recebidos.filter((n) => n === 1).length;
+  confere(antes <= 3, "o item sem resposta nao e reenviado sem parar", `reenvios=${antes}`);
+  confere(itens(fila).length === 1, "e continua no disco (nao foi apagado sem ter sido entregue)", `itens=${itens(fila).length}`);
+  g.matar();
+  srv.closeAllConnections?.();
+  srv.close();
+}
+
+diga("caso 16 — pedido que o CRM ainda esta respondendo nao e cortado pela saida do guardiao");
+{
+  const { fila, porta, portaDoApp, g } = await cenario("c16", { GUARDIAO_OCIOSA_MS: "100" });
+  const crm = await subirCrm(portaDoApp, () => 200, 1200);
+  await ate(() => valorDoEstado(fila, "app_no_ar") === "1");
+  const emCurso = pedir(porta, { caminho: "/app/relatorio-lento" }).catch((e) => ({ status: 0, corpo: String(e) }));
+  await ate(() => crm.recebidos.length === 1);
+  fs.writeFileSync(path.join(fila, "pode-sair"), "");
+  const r = await emCurso;
+  confere(r.status === 200, "o pedido lento termina com a resposta do CRM", `status=${r.status} ${r.corpo.slice(0, 60)}`);
+  const saiu = await ate(() => g.estado.saiu !== null, 5000);
+  confere(saiu && g.estado.saiu === 0, "e so depois o guardiao sai", `saiu=${g.estado.saiu}`);
+  await crm.fechar();
+}
+
+diga("caso 17 — recusa passageira na subida do CRM (404 e depois 200) NAO apaga a mensagem");
+{
+  const { fila, porta, portaDoApp, g } = await cenario("c17");
+  await post(porta, 1);
+  fs.writeFileSync(path.join(fila, "pode-sair"), "");
+  const crm = await subirCrm(portaDoApp, (_item, vez) => (vez === 1 ? 404 : 200));
+  await ate(() => g.estado.saiu !== null);
+  confere(crm.recebidos.length === 2 && valorDoEstado(fila, "entregues") === "1" && valorDoEstado(fila, "recusados") === "0", "o 404 foi tentado de novo e a mensagem foi entregue", `recebidos=${crm.recebidos.length} e=${valorDoEstado(fila, "entregues")} r=${valorDoEstado(fila, "recusados")}`);
+  await crm.fechar();
+}
+
+diga("caso 18 — modo so-entrega (o agente o usa quando sobrou fila): entrega e sai, sem atender porta nenhuma");
+{
+  const { fila, porta, g } = await cenario("c18");
+  await post(porta, 1);
+  await post(porta, 2);
+  g.matar();
+  await ate(() => g.estado.saiu !== null);
+  const portaDoApp = await portaLivre();
+  const crm = await subirCrm(portaDoApp);
+  const portaQueNaoAbre = await portaLivre();
+  const so = subirGuardiao({ porta: portaQueNaoAbre, portaDoApp, fila, extra: { GUARDIAO_SO_ENTREGA: "1" } });
+  vivos.push(so);
+  await ate(() => so.estado.saiu !== null, 6000);
+  confere(so.estado.saiu === 0 && crm.recebidos.map((r) => JSON.parse(r.corpo).n).join(",") === "1,2" && itens(fila).length === 0, "entrega os dois na ordem, esvazia a fila e sai com 0", `saiu=${so.estado.saiu} recebidos=${crm.recebidos.length} itens=${itens(fila).length}`);
+  const abriu = await pedir(portaQueNaoAbre, { caminho: "/" }).then(() => true, () => false);
+  confere(!abriu, "e nunca abriu a porta de atendimento", "");
+  await crm.fechar();
+  // Sem o CRM: nao entrega nada, nao apaga nada, e sai sozinho no limite de tempo.
+  await post((await cenario("c18b")).porta, 7);
+  const filaB = path.join(raiz, "c18b");
+  vivos[vivos.length - 1].matar();
+  const soB = subirGuardiao({ porta: await portaLivre(), portaDoApp: await portaLivre(), fila: filaB, extra: { GUARDIAO_SO_ENTREGA: "1", GUARDIAO_SO_ENTREGA_MAX_MS: "400" } });
+  vivos.push(soB);
+  await ate(() => soB.estado.saiu !== null, 6000);
+  confere(soB.estado.saiu === 0 && itens(filaB).length === 1, "com o CRM fora, o item fica no disco e o processo termina no limite de tempo", `saiu=${soB.estado.saiu} itens=${itens(filaB).length}`);
+}
+
+diga("caso 19 — ⛔ endereco fora da rede do Docker e recusado (o nome nao pode resolver para fora)");
+{
+  // Num servidor com dominio de busca no DNS, o nome do conteiner parado pode
+  // resolver para um endereco de FORA. Repassar ou reentregar para la vazaria
+  // texto de cliente e segredo de canal.
+  const fila = path.join(raiz, "c19");
+  const portaDoApp = await portaLivre();
+  const crm = await subirCrm(portaDoApp);
+  const g = subirGuardiao({ porta: await portaLivre(), portaDoApp, fila, extra: { GUARDIAO_EXIGE_APP: "1", GUARDIAO_SUBREDES: "10.99.0.0/16" } });
+  vivos.push(g);
+  await ate(() => g.estado.saiu !== null, 6000);
+  confere(g.estado.saiu === 4 && crm.recebidos.length === 0, "CRM de pe num endereco fora das redes permitidas → o guardiao nao o reconhece e nao sobe", `saiu=${g.estado.saiu} recebidos=${crm.recebidos.length}`);
   await crm.fechar();
 }
 

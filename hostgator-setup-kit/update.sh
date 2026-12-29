@@ -145,20 +145,34 @@ if [ -n "$MESMA_TAG" ] && [ -z "$FORCE" ] && ! image_desatualizada; then
     # O guardião de webhooks (PC-116) preso NÃO derruba o CRM como o aviso
     # antigo derrubava: com o app de pé ele repassa tudo. Para ele a frase do
     # 503 seria falsa, e `manutencao_desce` não o remove — avisa que pode sair.
+    INACABADA=1
     if declare -F manutencao_guardiao_de_pe >/dev/null 2>&1 && manutencao_guardiao_de_pe; then
+      # Já avisado = a atualização anterior TERMINOU e ele só está acabando de
+      # entregar o que guardou. Mandar rodar `--force` aqui seria alarme falso.
+      if manutencao_guardiao_avisado; then INACABADA=""; fi
       manutencao_desce
-      c_ylw "⚠ O guardião de webhooks de uma atualização anterior ainda estava de pé — avisei que ele pode sair."
-      c_ylw "  Ele repassa tudo ao CRM enquanto está de pé e sai sozinho depois de entregar o que guardou."
+      if [ -n "$INACABADA" ]; then
+        c_ylw "⚠ O guardião de webhooks de uma atualização anterior ainda estava de pé — avisei que ele pode sair."
+        c_ylw "  Ele repassa tudo ao CRM enquanto está de pé e sai sozinho depois de entregar o que guardou."
+      else
+        c_ylw "  (o guardião de webhooks ainda está entregando ao CRM o que guardou na última atualização; ele sai sozinho.)"
+      fi
     else
       manutencao_desce
       c_ylw "⚠ Havia um aviso de manutenção preso de uma atualização anterior — removido."
       c_ylw "  Enquanto ele estava de pé, o CRM respondia 503 para todo mundo."
     fi
-    # Aviso preso = a execução anterior morreu no meio (banco e/ou imagem pela
-    # metade); "nada a atualizar" sozinho deixaria o app na imagem antiga.
-    c_ylw "  A atualização anterior não terminou. Para concluí-la:"
-    c_ylw "    bash hostgator-setup-kit/update.sh --to $TARGET_TAG --force"
+    if [ -n "$INACABADA" ]; then
+      # Aviso preso = a execução anterior morreu no meio (banco e/ou imagem pela
+      # metade); "nada a atualizar" sozinho deixaria o app na imagem antiga.
+      c_ylw "  A atualização anterior não terminou. Para concluí-la:"
+      c_ylw "    bash hostgator-setup-kit/update.sh --to $TARGET_TAG --force"
+    fi
   fi
+  # PC-116: sobrou mensagem guardada de uma atualização que não terminou de
+  # entregar? Esta saída é a mais comum do script, e sem isto a fila só andaria
+  # na próxima versão. Em segundo plano, e nunca falha.
+  if declare -F manutencao_reentrega_pendente >/dev/null 2>&1; then manutencao_reentrega_pendente || true; fi
   c_grn "✓ Você já está na versão mais recente ($TARGET_TAG). Nada a atualizar."
   exit 0
 fi

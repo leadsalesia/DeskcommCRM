@@ -96,9 +96,17 @@
 # `up -d` perderia a fila justamente na primeira atualizacao.
 #
 # O AVISO ANTIGO (nginx) CONTINUA SENDO O PISO. Se o guardiao nao puder subir —
-# conteiner do CRM nao encontrado, nome ou rede que nao da para provar, pasta
-# que nao aceita escrita, `DESKCOMM_GUARDIAO_DE_WEBHOOKS=off` — sobe o nginx
-# exatamente como antes, e para ele `manutencao_desce` segue removendo.
+# conteiner do CRM nao encontrado, nome, rede ou faixa de enderecos que nao da
+# para provar, pasta que nao aceita escrita, CRM rodando e nao alcancado,
+# `DESKCOMM_GUARDIAO_DE_WEBHOOKS=off` — sobe o nginx exatamente como antes, e
+# para ele `manutencao_desce` segue removendo.
+#
+# O QUE SOBRA NA FILA NAO FICA ESQUECIDO. Se o guardiao morreu com item
+# guardado (o servidor reiniciou no meio, o CRM levou mais que o prazo),
+# `manutencao_reentrega_pendente` sobe o mesmo programa no modo so-entrega —
+# sem apelido, sem rotulo, sem atender porta. Quem a chama e o agente de
+# atualizacao, a cada batida, e a saida "ja esta na versao mais recente" do
+# update.sh. Item com mais de 3 dias e apagado: a fila guarda texto de cliente.
 #
 # A fila guarda texto de cliente e o caminho com o segredo do canal: pasta 700,
 # arquivo 600, apagado item a item depois da entrega, nada disso em registro.
@@ -107,6 +115,7 @@
 set -euo pipefail
 
 NOME_DA_MANUTENCAO="deskcomm-manutencao"
+NOME_DA_REENTREGA="deskcomm-reentrega"
 
 # Fora do controle de versao (`.runtime/` esta no .gitignore) e fora do backup.
 # Devolve vazio quando nao da para saber onde fica — e quem chama desiste.
@@ -121,12 +130,80 @@ manutencao_fila_dir() {
   printf '%s/.runtime/fila-de-webhooks' "$raiz"
 }
 
+manutencao_pendentes() {
+  local fila
+  fila="$(manutencao_fila_dir)"
+  if [ -z "$fila" ] || [ ! -d "$fila" ]; then
+    printf '0'
+    return 0
+  fi
+  find "$fila" -maxdepth 1 -name '*.json' 2>/dev/null | wc -l | tr -d ' '
+}
+
 # Verdade so para o guardiao EM EXECUCAO. O nginx do aviso antigo nao tem o
 # rotulo, e conteiner parado nao segura apelido nenhum.
 manutencao_guardiao_de_pe() {
   local estado
   estado="$(docker inspect --format '{{.State.Running}}|{{index .Config.Labels "deskcomm.guardiao"}}' "$NOME_DA_MANUTENCAO" 2>/dev/null || true)"
   [ "$estado" = "true|1" ]
+}
+
+# As faixas de endereco (IPv4) de uma rede do Docker, separadas por espaco.
+# O guardiao so fala com endereco que esteja numa delas.
+manutencao_subredes() {
+  local bruto s saida=""
+  bruto="$(docker network inspect --format '{{range .IPAM.Config}}{{.Subnet}} {{end}}' "$1" 2>/dev/null || true)"
+  for s in $bruto; do
+    case "$s" in
+      *[!0-9./]* | '') ;;
+      *.*.*.*/*) saida="${saida}${saida:+ }${s}" ;;
+    esac
+  done
+  printf '%s' "$saida"
+}
+
+# Le do conteiner do CRM que EXISTE (parado serve) o que o guardiao precisa
+# saber: nome, imagem, se esta rodando e em que redes esta. Devolve 1 quando
+# qualquer parte nao pode ser provada — e sem prova nao ha guardiao.
+# Preenche: ALVO_NOME ALVO_IMAGEM ALVO_RODANDO ALVO_REDES
+manutencao_alvo_do_crm() {
+  ALVO_NOME="" ALVO_IMAGEM="" ALVO_RODANDO="" ALVO_REDES=""
+  declare -F dc >/dev/null 2>&1 || return 1
+  local c dados resto
+  c="$(dc ps -aq app 2>/dev/null | head -1 || true)"
+  [ -n "$c" ] || return 1
+  dados="$(docker inspect --format '{{.Name}}|{{.Image}}|{{.State.Running}}|{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$c" 2>/dev/null || true)"
+  ALVO_NOME="${dados%%|*}"
+  ALVO_NOME="${ALVO_NOME#/}"
+  resto="${dados#*|}"
+  ALVO_IMAGEM="${resto%%|*}"
+  resto="${resto#*|}"
+  ALVO_RODANDO="${resto%%|*}"
+  ALVO_REDES="${resto#*|}"
+  # O alvo do repasse e o conteiner do CRM pelo NOME — nunca o apelido `app`,
+  # que o proprio guardiao vai dividir com ele.
+  case "$ALVO_NOME" in '' | app | *[!A-Za-z0-9_.-]*) return 1 ;; esac
+  case "$ALVO_IMAGEM" in sha256:?*) ;; *) return 1 ;; esac
+  return 0
+}
+
+# O que os dois modos tem em comum no `docker run`: sem variavel de ambiente do
+# CRM e sem o .env, so a fila gravavel, sem privilegio. `--user` e quem roda a
+# atualizacao, para a fila ficar com o mesmo dono no servidor; `--rm` porque o
+# programa sai sozinho e nao deve sobrar conteiner parado.
+# manutencao_roda_guardiao <nome do conteiner> <pasta> <fila> <subredes> [args do docker run...]
+manutencao_roda_guardiao() {
+  local nome="$1" html="$2" fila="$3" subredes="$4"
+  shift 4
+  docker run -d --rm --name "$nome" "$@" \
+    --user "$(id -u):$(id -g)" --read-only --cap-drop ALL --security-opt no-new-privileges \
+    -e "GUARDIAO_APP_HOST=$ALVO_NOME" -e GUARDIAO_APP_PORTA=3000 -e GUARDIAO_PORTA=3000 \
+    -e GUARDIAO_FILA=/fila -e GUARDIAO_PAGINA=/guardiao/index.html \
+    -e "GUARDIAO_SUBREDES=$subredes" \
+    -v "$html/guardiao.mjs:/guardiao/guardiao.mjs:ro" \
+    -v "$html/index.html:/guardiao/index.html:ro" \
+    -v "$fila:/fila" \
+    --entrypoint node "$ALVO_IMAGEM" /guardiao/guardiao.mjs >/dev/null 2>&1
 }
 
 # manutencao_sobe_guardiao <pasta> <rede> [rotulos de roteamento...]
@@ -136,28 +213,32 @@ manutencao_sobe_guardiao() {
   shift 2
   [ "${DESKCOMM_GUARDIAO_DE_WEBHOOKS:-on}" != "off" ] || return 1
   [ -f "$html/guardiao.mjs" ] || return 1
-  declare -F dc >/dev/null 2>&1 || return 1
-
-  # O alvo do repasse e o conteiner do CRM pelo NOME — nunca o apelido `app`,
-  # que o proprio guardiao vai dividir com ele. Nome, imagem e redes saem do
-  # conteiner que EXISTE (parado serve: o `up -d` recria com o mesmo nome).
-  local c dados nome resto imagem rodando redes fila exige=0 i=0
-  c="$(dc ps -aq app 2>/dev/null | head -1 || true)"
-  [ -n "$c" ] || return 1
-  dados="$(docker inspect --format '{{.Name}}|{{.Image}}|{{.State.Running}}|{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$c" 2>/dev/null || true)"
-  nome="${dados%%|*}"
-  nome="${nome#/}"
-  resto="${dados#*|}"
-  imagem="${resto%%|*}"
-  resto="${resto#*|}"
-  rodando="${resto%%|*}"
-  redes="${resto#*|}"
-  case "$nome" in '' | *[!A-Za-z0-9_.-]*) return 1 ;; esac
-  case "$imagem" in sha256:?*) ;; *) return 1 ;; esac
+  manutencao_alvo_do_crm || return 1
   # ⛔ Sem PROVA de que o CRM esta na rede em que o guardiao vai entrar, nao ha
   # guardiao: ele nunca alcancaria o CRM, mostraria o aviso a metade das pessoas
   # com o sistema no ar e nunca sairia.
-  case " $redes " in *" $rede "*) ;; *) return 1 ;; esac
+  case " $ALVO_REDES " in *" $rede "*) ;; *) return 1 ;; esac
+
+  local fila subredes interna extra exige=0 i=0
+  subredes="$(manutencao_subredes "$rede")"
+  # Com proxy externo o guardiao nasce na rede DO PROXY. O WhatsApp por QR e as
+  # rotinas falam com o CRM pela rede INTERNA (`http://app:3000`), e la o que
+  # eles mandassem nao seria guardado: por isso ele entra nas duas.
+  interna="$(nome_do_projeto_atual)_internal"
+  if [ "$rede" != "$interna" ]; then
+    case " $ALVO_REDES " in
+      *" $interna "*)
+        extra="$(manutencao_subredes "$interna")"
+        subredes="${subredes}${extra:+ }${extra}"
+        ;;
+      *) interna="" ;;
+    esac
+  else
+    interna=""
+  fi
+  # Sem saber a faixa de enderecos da rede, nao ha como recusar um nome que
+  # resolva para FORA do Docker (cabecalho do guardiao.mjs, "Para onde ele fala").
+  [ -n "$subredes" ] || return 1
 
   fila="$(manutencao_fila_dir)"
   [ -n "$fila" ] || return 1
@@ -170,21 +251,14 @@ manutencao_sobe_guardiao() {
   # Na atualizacao normal o CRM esta RODANDO agora (o aviso sobe antes da
   # pausa). Entao o guardiao tem de alcanca-lo antes de assumir a porta: e a
   # prova, feita na rede de verdade, de que nome e rede estao certos.
-  [ "$rodando" = "true" ] && exige=1
+  [ "$ALVO_RODANDO" = "true" ] && exige=1
 
-  # Sem variavel de ambiente do CRM e sem o .env: so o que o guardiao precisa.
-  # `--user` e quem roda a atualizacao, para a fila ficar com o mesmo dono no
-  # servidor; `--rm` porque ele sai sozinho e nao deve sobrar conteiner parado.
-  docker run -d --rm --name "$NOME_DA_MANUTENCAO" \
+  manutencao_roda_guardiao "$NOME_DA_MANUTENCAO" "$html" "$fila" "$subredes" \
     --network-alias app --network "$rede" "$@" \
-    --label deskcomm.guardiao=1 \
-    --user "$(id -u):$(id -g)" --read-only --cap-drop ALL --security-opt no-new-privileges \
-    -e "GUARDIAO_APP_HOST=$nome" -e GUARDIAO_APP_PORTA=3000 -e GUARDIAO_PORTA=3000 \
-    -e GUARDIAO_FILA=/fila -e GUARDIAO_PAGINA=/guardiao/index.html -e "GUARDIAO_EXIGE_APP=$exige" \
-    -v "$html/guardiao.mjs:/guardiao/guardiao.mjs:ro" \
-    -v "$html/index.html:/guardiao/index.html:ro" \
-    -v "$fila:/fila" \
-    --entrypoint node "$imagem" /guardiao/guardiao.mjs >/dev/null 2>&1 || return 1
+    --label deskcomm.guardiao=1 -e "GUARDIAO_EXIGE_APP=$exige" || return 1
+  if [ -n "$interna" ]; then
+    docker network connect --alias app "$interna" "$NOME_DA_MANUTENCAO" >/dev/null 2>&1 || true
+  fi
 
   # Subir nao e ficar de pe. A prova e POSITIVA, nao um tempo de espera: o
   # guardiao grava `escutando=1` so depois de assumir a porta (e, com o CRM
@@ -205,6 +279,9 @@ manutencao_sobe() {
   local html="$KIT_DIR/manutencao"
   [ -d "$html" ] || return 0
   docker rm -f "$NOME_DA_MANUTENCAO" >/dev/null 2>&1 || true
+  # Uma reentrega do agente que estivesse rodando sairia entregando os mesmos
+  # arquivos que o guardiao novo: um so mexe na fila.
+  docker rm -f "$NOME_DA_REENTREGA" >/dev/null 2>&1 || true
 
   local rede roteamento=()
   if [ "${REVERSE_PROXY:-caddy}" = "traefik" ]; then
@@ -281,20 +358,51 @@ manutencao_desce() {
   docker rm -f "$NOME_DA_MANUTENCAO" >/dev/null 2>&1 || true
 }
 
-manutencao_pendentes() {
+# Verdade quando a atualizacao ja avisou o guardiao de que ele pode sair: ele
+# so esta terminando de entregar, e nao ha atualizacao pela metade a concluir.
+manutencao_guardiao_avisado() {
   local fila
   fila="$(manutencao_fila_dir)"
-  if [ -z "$fila" ] || [ ! -d "$fila" ]; then
-    printf '0'
+  [ -n "$fila" ] && [ -f "$fila/pode-sair" ]
+}
+
+# O que sobrou na fila sem guardiao de pe e reentregue aqui, em segundo plano.
+# Nunca falha, nunca espera, e nao faz nada quando nao ha o que entregar.
+# Chamada pelo agente (a cada batida, fora de atualizacao) e pela saida
+# antecipada do update.sh.
+manutencao_reentrega_pendente() {
+  local fila html="$KIT_DIR/manutencao" rede interna subredes
+  [ "${DESKCOMM_GUARDIAO_DE_WEBHOOKS:-on}" != "off" ] || return 0
+  fila="$(manutencao_fila_dir)"
+  [ -n "$fila" ] && [ -d "$fila" ] || return 0
+  # Texto de cliente nao fica guardado para sempre: mais de 3 dias, apaga.
+  find "$fila" -maxdepth 1 -type f -name '*.json' -mmin "+${MANUTENCAO_VALIDADE_MIN:-4320}" -delete 2>/dev/null || true
+  [ "$(manutencao_pendentes)" != "0" ] || return 0
+  [ -f "$html/guardiao.mjs" ] || return 0
+  # Um guardiao de pe ja esta cuidando da fila; uma reentrega rodando, tambem.
+  if docker ps --format '{{.Names}}' 2>/dev/null | grep -qxE "${NOME_DA_MANUTENCAO}|${NOME_DA_REENTREGA}"; then
     return 0
   fi
-  find "$fila" -maxdepth 1 -name '*.json' 2>/dev/null | wc -l | tr -d ' '
+  manutencao_alvo_do_crm || return 0
+  [ "$ALVO_RODANDO" = "true" ] || return 0
+  interna="$(nome_do_projeto_atual)_internal"
+  case " $ALVO_REDES " in
+    *" $interna "*) rede="$interna" ;;
+    *" ${TRAEFIK_NETWORK:-traefik} "*) rede="${TRAEFIK_NETWORK:-traefik}" ;;
+    *) return 0 ;;
+  esac
+  subredes="$(manutencao_subredes "$rede")"
+  [ -n "$subredes" ] || return 0
+  # Sem apelido e sem rotulo: este conteiner nao atende ninguem, so entrega.
+  manutencao_roda_guardiao "$NOME_DA_REENTREGA" "$html" "$fila" "$subredes" \
+    --network "$rede" -e GUARDIAO_SO_ENTREGA=1 || true
+  return 0
 }
 
 # Diz, no fim da atualizacao, o que aconteceu com o que chegou na janela. Nunca
 # falha, e nunca segura a atualizacao por mais que a espera curta abaixo.
 manutencao_relata() {
-  local fila estado guardados entregues recusados pendentes i=0
+  local fila estado guardados entregues recusados desistidos vencidos pendentes i=0
   fila="$(manutencao_fila_dir)"
   [ -n "$fila" ] || return 0
   estado="$fila/estado.txt"
@@ -303,22 +411,32 @@ manutencao_relata() {
     sleep 1
     i=$((i + 1))
   done
-  guardados="$(sed -n 's/^guardados=\([0-9][0-9]*\)$/\1/p' "$estado" 2>/dev/null | head -1 || true)"
-  entregues="$(sed -n 's/^entregues=\([0-9][0-9]*\)$/\1/p' "$estado" 2>/dev/null | head -1 || true)"
-  recusados="$(sed -n 's/^recusados=\([0-9][0-9]*\)$/\1/p' "$estado" 2>/dev/null | head -1 || true)"
+  ler() { sed -n "s/^$1=\\([0-9][0-9]*\\)\$/\\1/p" "$estado" 2>/dev/null | head -1 || true; }
+  guardados="$(ler guardados)"
+  entregues="$(ler entregues)"
+  recusados="$(ler recusados)"
+  desistidos="$(ler desistidos)"
+  vencidos="$(ler vencidos)"
   pendentes="$(manutencao_pendentes)"
-  if [ "${guardados:-0}" = "0" ] && [ "${pendentes:-0}" = "0" ]; then
+  if [ "${guardados:-0}" = "0" ] && [ "${pendentes:-0}" = "0" ] && [ "${vencidos:-0}" = "0" ]; then
     return 0
   fi
   c_grn "✓ Mensagens que chegaram por webhook durante a atualização: ${guardados:-0} guardada(s), ${entregues:-0} entregue(s) ao CRM."
   if [ "${recusados:-0}" != "0" ]; then
-    c_ylw "  ${recusados} o CRM recusou (teria recusado do mesmo jeito se estivesse no ar)."
+    c_ylw "  ${recusados} o CRM recusou, conferidas mais de uma vez (teria recusado do mesmo jeito se estivesse no ar)."
+  fi
+  if [ "${vencidos:-0}" != "0" ]; then
+    c_ylw "  ⚠ ${vencidos} de uma atualização anterior tinham mais de 3 dias e foram apagadas sem entrega."
   fi
   if [ "${pendentes:-0}" != "0" ]; then
     if manutencao_guardiao_de_pe; then
       c_ylw "  ⚠ ${pendentes} ainda na fila — o guardião segue entregando e sai sozinho quando terminar."
     else
-      c_ylw "  ⚠ ${pendentes} ficaram guardadas no servidor e NÃO foram entregues. A próxima atualização tenta de novo."
+      c_ylw "  ⚠ ${pendentes} ficaram guardadas no servidor e ainda NÃO foram entregues."
+      if [ "${desistidos:-0}" != "0" ]; then
+        c_ylw "    (${desistidos} depois de 1 hora de tentativas com o CRM respondendo erro.)"
+      fi
+      c_ylw "    O agente de atualização tenta de novo a cada 5 minutos, por até 3 dias."
     fi
   fi
   return 0

@@ -202,6 +202,12 @@
       "from": "guardiao",
       "to": "updatesh",
       "label": "estado.txt: guardadas / entregues / pendentes — o relato no fim da atualização"
+    },
+    {
+      "id": "e15",
+      "from": "agentsh",
+      "to": "guardiao",
+      "label": "a cada batida, fora de atualização: reentrega o que sobrou na fila (modo só-entrega) e apaga o que passou de 3 dias"
     }
   ],
   "cards": [
@@ -245,7 +251,8 @@
       "items": [
         "o guardião atende no apelido `app` no lugar do aviso: POST em /api/v1/webhooks/ vira arquivo (pasta 700, arquivo 600) e recebe 200; o resto segue 503",
         "com o CRM de pé ele é um túnel para o contêiner do CRM pelo NOME — por isso pode ficar de pé durante o `up -d` sem mostrar o aviso a ninguém",
-        "sai sozinho: CRM atendendo + fila vazia + aviso do kit. Se o CRM não volta, a fila fica em disco e o próximo guardião reentrega",
+        "só fala com endereço das redes do Docker que o kit informou: nome que resolva para fora é recusado",
+        "sai sozinho: CRM atendendo + fila vazia + aviso do kit. O que sobra na fila o agente reentrega a cada batida, por até 3 dias",
         "cobrança fica de fora: a assinatura do provedor vence em 5 min e ele mesmo repete por dias",
         "piso: se o guardião não puder subir, sobe o aviso antigo (nginx), como antes"
       ]
