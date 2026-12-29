@@ -17511,9 +17511,9 @@ export const DICIONARIO: Traducoes = {
   "Confirmar o nome que já está no contato": { es: "Confirmar el nombre que ya está en el contacto" },
   "Confirmação do nome salva.": { es: "Confirmación del nombre guardada." },
   "Salvar confirmação do nome": { es: "Guardar confirmación del nombre" },
-  "Ligada, a IA recebe o primeiro nome de quem escreve quando o nome do perfil do WhatsApp é nome de pessoa, e pode perguntar “Posso te chamar de Aline?” em vez de “Como posso te chamar?”. O sistema confere numa lista de nomes brasileiros: frase, elogio, emoji, apelido e nome de loja não passam, e aí a IA pergunta o nome como sempre. Só tem efeito se as instruções do agente usarem o campo nome_para_confirmar.":
+  "Ligada, a IA recebe o primeiro nome de quem escreve quando o nome do perfil do WhatsApp é nome de pessoa, e pode perguntar “Posso te chamar de Aline?” em vez de “Como posso te chamar?”. O sistema confere numa lista de nomes brasileiros. Na dúvida (frase, elogio, emoji, nome de loja), a IA pergunta o nome como sempre. Só tem efeito se as instruções do agente usarem o campo nome_para_confirmar.":
     {
-      es: "Activada, la IA recibe el primer nombre de quien escribe cuando el nombre del perfil de WhatsApp es nombre de persona, y puede preguntar “¿Puedo llamarte Aline?” en vez de “¿Cómo puedo llamarte?”. El sistema lo verifica en una lista de nombres brasileños: frase, elogio, emoji, apodo y nombre de tienda no pasan, y ahí la IA pregunta el nombre como siempre. Solo tiene efecto si las instrucciones del agente usan el campo nome_para_confirmar.",
+      es: "Activada, la IA recibe el primer nombre de quien escribe cuando el nombre del perfil de WhatsApp es nombre de persona, y puede preguntar “¿Puedo llamarte Aline?” en vez de “¿Cómo puedo llamarte?”. El sistema lo verifica en una lista de nombres brasileños. En caso de duda (frase, elogio, emoji, nombre de tienda), la IA pregunta el nombre como siempre. Solo tiene efecto si las instrucciones del agente usan el campo nome_para_confirmar.",
     },
   "Regra de quem volta a escrever salva.": { es: "Regla de quien vuelve a escribir guardada." },
   "Quem já tem história não volta para o começo do funil": {

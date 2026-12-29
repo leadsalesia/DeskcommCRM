@@ -16,7 +16,7 @@ const CONTATO = "22222222-2222-4222-8222-222222222222";
 async function contexto(contato: {
   display_name: string | null;
   name?: string | null;
-  confirmar_nome?: string | null;
+  confirmar_nome?: boolean | null;
 }) {
   const consultas: string[] = [];
   const db = {
@@ -55,7 +55,7 @@ async function contexto(contato: {
 
 describe("o nome para confirmar no contexto da IA", () => {
   it("desligada (ausente ou false): o campo não existe, nem cru nem projetado", async () => {
-    for (const confirmar_nome of [undefined, null, "false"]) {
+    for (const confirmar_nome of [undefined, null, false]) {
       const { context } = await contexto({ display_name: "Aline Exemplo", confirmar_nome });
       expect("nome_para_confirmar" in context.contact).toBe(false);
       expect("nome_para_confirmar" in projetarContexto(context).contato).toBe(false);
@@ -66,15 +66,18 @@ describe("o nome para confirmar no contexto da IA", () => {
   it("ligada: entrega o primeiro nome quando é nome de gente", async () => {
     const { context } = await contexto({
       display_name: "Aline Exemplo 🌸",
-      confirmar_nome: "true",
+      confirmar_nome: true,
     });
     expect(context.contact.nome_para_confirmar).toBe("Aline");
     expect(projetarContexto(context).contato.nome_para_confirmar).toBe("Aline");
   });
 
   it("ligada: entrega null, e não o apelido, quando não é nome", async () => {
-    const { context } = await contexto({ display_name: "lindona", confirmar_nome: "true" });
+    const { context } = await contexto({ display_name: "lindona", confirmar_nome: true });
     expect(context.contact.nome_para_confirmar).toBeNull();
+    // Nem pelo outro campo: o modelo não pode ler "lindona" em lugar nenhum.
+    expect(JSON.stringify(projetarContexto(context))).not.toContain("lindona");
+    expect(context.contact.name).toBeNull();
     expect(projetarContexto(context).contato).toHaveProperty("nome_para_confirmar", null);
   });
 
@@ -82,13 +85,23 @@ describe("o nome para confirmar no contexto da IA", () => {
     const { context } = await contexto({
       name: "Marta Exemplo",
       display_name: "lindona",
-      confirmar_nome: "true",
+      confirmar_nome: true,
     });
     expect(context.contact.nome_para_confirmar).toBe("Marta");
   });
 
+  it("o que a equipe escreveu continua em `name` mesmo sem passar na conferência", async () => {
+    const { context } = await contexto({
+      name: "Lili",
+      display_name: "lindona",
+      confirmar_nome: true,
+    });
+    expect(context.contact.nome_para_confirmar).toBeNull();
+    expect(context.contact.name).toBe("Lili");
+  });
+
   it("a chave é lida da organização do turno, junto do contato, sem consulta a mais", async () => {
-    const { consultas } = await contexto({ display_name: "Aline", confirmar_nome: "true" });
+    const { consultas } = await contexto({ display_name: "Aline", confirmar_nome: true });
     const doContato = consultas.filter((s) => /from contacts\b/.test(s));
     expect(doContato).toHaveLength(1);
     expect(doContato[0]).toMatch(/from organizations o where o\.id = \$1/);
