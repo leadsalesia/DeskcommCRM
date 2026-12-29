@@ -487,12 +487,18 @@ export function aplicarTextoDaSequencia(molde: string, pecas: Record<string, str
 /**
  * O molde sem `{{nome_conferido}}`: "Olá, {{nome_conferido}}!" vira "Olá!", e
  * "{{nome_conferido}}, quero confirmar" vira "Quero confirmar" (a frase passa a
- * começar ali, então a letra sobe).
+ * começar ali, então a letra sobe). Começo de frase é o começo da linha e também
+ * o que vem depois de ponto, exclamação, interrogação ou emoji: sem isso,
+ * "Oi! {{nome_conferido}}, quero" sairia "Oi!, quero". O negrito em volta do
+ * campo (`*{{nome_conferido}}*`) sai com ele.
  */
 function semONomeConferido(molde: string): string {
   return molde
-    .replace(/(^|\n)([ \t]*)\{\{\s*nome_conferido\s*\}\}[ \t]*[,!.]?[ \t]*(\p{L}?)/giu, (_, quebra: string, recuo: string, letra: string) =>
-      `${quebra}${recuo}${letra.toUpperCase()}`,
+    .replace(/([*_~])(\{\{\s*nome_conferido\s*\}\})\1/giu, "$2")
+    .replace(
+      /(^|\n|[.!?…]|\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]*)([ \t]*)\{\{\s*nome_conferido\s*\}\}[ \t]*[,!.]?[ \t]*(\S?)/giu,
+      (_, antes: string, espaco: string, seguinte: string) =>
+        seguinte ? `${antes}${espaco}${seguinte.toUpperCase()}` : antes,
     )
     .replace(/[ \t]*,?[ \t]*\{\{\s*nome_conferido\s*\}\}/giu, "");
 }

@@ -570,6 +570,20 @@ describe("{{nome_conferido}}: o nome só quando é nome de gente", () => {
     },
   );
 
+  it.each([
+    ["Oi! {{nome_conferido}}, quero confirmar", "Oi! Quero confirmar", "Oi! Ana, quero confirmar"],
+    ["Bom dia. {{nome_conferido}}, é hoje.", "Bom dia. É hoje.", "Bom dia. Ana, é hoje."],
+    ["Tudo bem? {{nome_conferido}}", "Tudo bem?", "Tudo bem? Ana"],
+    ["💜 {{nome_conferido}}, quero confirmar", "💜 Quero confirmar", "💜 Ana, quero confirmar"],
+    ["❤️ {{nome_conferido}}, quero confirmar", "❤️ Quero confirmar", "❤️ Ana, quero confirmar"],
+    ["Oi! {{nome_conferido}} 💜", "Oi! 💜", "Oi! Ana 💜"],
+    ["Bom dia {{nome_conferido}}, tudo certo?", "Bom dia, tudo certo?", "Bom dia Ana, tudo certo?"],
+    ["*{{nome_conferido}}*, quero confirmar", "Quero confirmar", "*Ana*, quero confirmar"],
+  ])("no meio da linha, depois de pontuação ou emoji: %s", (molde, semNome, comNome) => {
+    expect(texto(molde, "Contato do grupo")).toBe(semNome);
+    expect(texto(molde, "Ana Souza")).toBe(comNome);
+  });
+
   it("quem usa {{primeiro_nome}} continua como antes", () => {
     expect(texto("Oi, {{primeiro_nome}}!", "Contato do grupo")).toBe("Oi, Contato!");
   });
