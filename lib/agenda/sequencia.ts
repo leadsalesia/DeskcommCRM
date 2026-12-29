@@ -46,6 +46,7 @@
 import { z } from "zod";
 
 import { instanteDe, partesNoFuso } from "@/lib/agenda/fuso";
+import { primeiroNomeDeGente } from "@/lib/contacts/nome-de-gente";
 
 export const HORA_HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const TETO_DO_TEXTO_DA_SEQUENCIA = 1_000;
@@ -465,16 +466,35 @@ export function ocasiaoAberta(o: Ocasiao, agora: Date): boolean {
 // ─── O texto ───────────────────────────────────────────────────────────────
 
 /**
- * As peças que o texto pode usar: `{{nome}}`, `{{primeiro_nome}}`, `{{dia}}`,
+ * As peças que o texto pode usar: `{{nome}}`, `{{primeiro_nome}}`, `{{nome_conferido}}`, `{{dia}}`,
  * `{{hora}}`, `{{quando}}`, `{{dia_relativo}}` ("amanhã" ou o dia da semana,
  * quando a véspera recuou) e `{{especialista}}` (o primeiro nome de quem atende).
  * Chave desconhecida fica no texto, para quem digitou ver o erro.
+ *
+ * `{{nome_conferido}}` é o primeiro nome só quando o CRM reconhece nome de gente
+ * (`primeiroNomeDeGente`): o perfil do WhatsApp traz também "Contato do grupo",
+ * "." e nome de loja. Na dúvida ele sai do texto JUNTO com a vírgula que o
+ * prendia à frase, e a mensagem segue inteira, sem nome.
  */
 export function aplicarTextoDaSequencia(molde: string, pecas: Record<string, string>): string {
-  return molde.replace(/\{\{\s*([a-zA-Z_]+)\s*\}\}/g, (literal, raw: string) => {
+  const texto = pecas.nome_conferido === "" ? semONomeConferido(molde) : molde;
+  return texto.replace(/\{\{\s*([a-zA-Z_]+)\s*\}\}/g, (literal, raw: string) => {
     const v = pecas[raw.toLowerCase()];
     return v === undefined ? literal : v;
   });
+}
+
+/**
+ * O molde sem `{{nome_conferido}}`: "Olá, {{nome_conferido}}!" vira "Olá!", e
+ * "{{nome_conferido}}, quero confirmar" vira "Quero confirmar" (a frase passa a
+ * começar ali, então a letra sobe).
+ */
+function semONomeConferido(molde: string): string {
+  return molde
+    .replace(/(^|\n)([ \t]*)\{\{\s*nome_conferido\s*\}\}[ \t]*[,!.]?[ \t]*(\p{L}?)/giu, (_, quebra: string, recuo: string, letra: string) =>
+      `${quebra}${recuo}${letra.toUpperCase()}`,
+    )
+    .replace(/[ \t]*,?[ \t]*\{\{\s*nome_conferido\s*\}\}/giu, "");
 }
 
 export function pecasDaSequencia(input: {
@@ -510,6 +530,7 @@ export function pecasDaSequencia(input: {
   return {
     nome,
     primeiro_nome: nome.split(/\s+/)[0] ?? "",
+    nome_conferido: primeiroNomeDeGente(nome) ?? "",
     dia,
     hora,
     quando: `${dia} ${input.palavras.as} ${hora}`,

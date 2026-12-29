@@ -130,6 +130,7 @@ function TipoDaSequencia({ tipo, podeMudar }: { tipo: TipoNaTela; podeMudar: boo
               value={c.aquecimento.texto ?? ""}
               onChange={(e) => aq({ texto: e.target.value })}
             />
+            <p className="text-xs text-text-muted">{t("Aqui valem os mesmos campos do texto da confirmação.")}</p>
           </fieldset>
           <fieldset className="space-y-2" disabled={travado}>
             <label className="flex items-center gap-2 text-sm font-medium">
@@ -171,7 +172,7 @@ function TipoDaSequencia({ tipo, podeMudar }: { tipo: TipoNaTela; podeMudar: boo
             />
             <p className="text-xs text-text-muted">
               {t(
-                "Pode usar {{primeiro_nome}}, {{hora}}, {{dia}}, {{dia_relativo}} (amanhã ou o dia da semana) e {{especialista}}.",
+                "Pode usar {{nome_conferido}} (o primeiro nome, só quando é nome de gente), {{hora}}, {{dia}}, {{dia_relativo}} (amanhã ou o dia da semana) e {{especialista}}.",
               )}
             </p>
             {c.confirmacao.ativo && c.tardia ? (
