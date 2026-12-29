@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { requirePlatformAdmin } from "@/lib/auth/requirePlatformAdmin";
+import { SinalDeUso } from "@/hooks/auth/SinalDeUso";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { IdiomaProvider } from "@/lib/i18n/IdiomaProvider";
 import { modulosLigados } from "@/lib/instalacao/modulos";
@@ -28,6 +29,7 @@ export default async function ProtectedAdminLayout({ children }: { children: Rea
   ]);
   return (
     <IdiomaProvider locale={locale}>
+      <SinalDeUso />
       <AdminShell userEmail={user.email ?? ""} modulosLigados={modulos} semSmtp={semSmtp}>
         {children}
       </AdminShell>

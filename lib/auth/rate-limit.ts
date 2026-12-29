@@ -127,6 +127,9 @@ export const AUTH_LIMITS = {
   // Janela curta: quem souber só o e-mail também gasta este teto, e a pessoa certa não
   // pode ficar uma hora do lado de fora.
   recovery_code: { ip: 20, id: 10, windowSec: 600 },
+  // Código do autenticador ERRADO, por conta. Só erro conta, e a contagem é do
+  // servidor: num cookie, quem tenta adivinhar apaga o cookie.
+  mfa: { ip: 60, id: 5, windowSec: 300 },
   // Recuperação do primeiro acesso: o teto mais apertado da lista, e de
   // propósito. Cada acerto CRIA uma organização, e o caminho legítimo é
   // usado UMA vez na vida de uma conta — 3 por hora por identidade já é
@@ -157,6 +160,22 @@ export async function contaBloqueadaPorFalhas(email: string, limits: AuthRateLim
 export async function registrarFalhaDeLogin(email: string, limits: AuthRateLimits): Promise<void> {
   if (limits.id === undefined) return;
   await checkRateLimit(`auth:login_fail:id:${opaque(email)}`, limits.id, limits.windowSec);
+}
+
+/**
+ * Segundos que faltam para a conta poder tentar outro código do autenticador, ou
+ * `null` se pode tentar já. Consulta sem contar, como `contaBloqueadaPorFalhas`.
+ */
+export async function esperaPorCodigosErrados(userId: string): Promise<number | null> {
+  const { id, windowSec } = AUTH_LIMITS.mfa;
+  if ((await peekRateLimit(`auth:mfa_fail:id:${opaque(userId)}`, windowSec)) < id) return null;
+  // A janela do contador é fixa: a espera é o que resta dela.
+  return windowSec - (Math.floor(Date.now() / 1000) % windowSec);
+}
+
+export async function registrarCodigoErrado(userId: string): Promise<void> {
+  const { id, windowSec } = AUTH_LIMITS.mfa;
+  await checkRateLimit(`auth:mfa_fail:id:${opaque(userId)}`, id, windowSec);
 }
 
 /**
