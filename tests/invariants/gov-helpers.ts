@@ -85,8 +85,19 @@ export function writeCountAs(userId: string, dml: string): number {
   } catch (err) {
     const stderr = (err as { stderr?: string }).stderr ?? "";
     if (stderr.includes("row-level security")) return 0;
-    // Tabela só do servidor (migration 9070): nem chega à policy, e nada foi gravado.
-    if (stderr.includes("permission denied for table")) return 0;
+    throw err;
+  }
+}
+
+/**
+ * `writeCountAs` para tabela que só o servidor grava: a sessão é barrada no GRANT,
+ * antes da policy, e a resposta certa continua sendo "nada gravado".
+ */
+export function gravadasPelaSessao(userId: string, dml: string): number {
+  try {
+    return writeCountAs(userId, dml);
+  } catch (err) {
+    if (((err as { stderr?: string }).stderr ?? "").includes("permission denied for table")) return 0;
     throw err;
   }
 }

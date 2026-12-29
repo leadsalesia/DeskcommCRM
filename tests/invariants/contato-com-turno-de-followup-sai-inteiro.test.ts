@@ -154,9 +154,10 @@ describe("excluir contato com turno de follow-up (#1862)", () => {
 
   it("(b) o DELETE DIRETO do turno de follow-up continua recusado para auth.uid()", () => {
     // A 42501 não afrouxa: quem tem sessão não apaga job de follow-up por conta
-    // própria. Se isto deixar de falhar, a guarda virou porta aberta.
+    // própria. Se isto deixar de falhar, a guarda virou porta aberta. A fila
+    // é só do servidor (9070): a recusa chega antes do gatilho.
     const doTurno = stderrDe(GOV_AGENT_A, `delete from public.job_queue where id = '${TURNO_A}';`);
-    expect(doTurno).toContain("followup_job_internal");
+    expect(doTurno).toContain("permission denied for table job_queue");
 
     // O outro alvo: o evento interno (idempotency_key 'nó:1'). Desde a 0490
     // (#1915) a trilha não tem policy de DELETE para a sessão, então a recusa

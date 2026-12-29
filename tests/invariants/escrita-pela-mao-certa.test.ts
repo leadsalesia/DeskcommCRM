@@ -1,7 +1,7 @@
 /**
- * Quem GRAVA no banco pela própria sessão (migration 9070): fila, registro de
- * envio, memória da IA e auditoria só pelo servidor; o resto com o cargo que a
- * rota cobra; e vínculo só entre linhas do mesmo escritório.
+ * Quem grava em cada tabela (migration 9070): fila, registro de envio, memória da
+ * IA e auditoria são do servidor; o resto segue o cargo da rota; e vínculo só
+ * entre linhas do mesmo escritório.
  */
 import { execFileSync } from "node:child_process";
 import { beforeAll, describe, expect, it } from "vitest";

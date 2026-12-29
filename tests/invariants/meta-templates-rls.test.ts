@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { countAs, sql, writeCountAs } from "./gov-helpers";
+import { countAs, sql, gravadasPelaSessao } from "./gov-helpers";
 
 /**
  * O que a migration 0088 promete, cobrado no banco que o CLONE recebe.
@@ -90,13 +90,10 @@ describe("0088 · o espelho de templates da Meta chega ao clone", () => {
     ).toBe("tenant_isolation_meta_templates_all");
   });
 
-  it("membro da org A escreve na própria org e lê de volta", () => {
-    expect(
-      writeCountAs(
-        MT_MEMBER_A,
-        `insert into public.meta_templates ${COLS} values ${values(MT_ORG_A, "pedido_confirmado", "pt_BR")}`,
-      ),
-    ).toBe(1);
+  it("o servidor grava, e o membro da org A lê; pela sessão ninguém grava", () => {
+    const linha = `insert into public.meta_templates ${COLS} values ${values(MT_ORG_A, "pedido_confirmado", "pt_BR")}`;
+    expect(gravadasPelaSessao(MT_MEMBER_A, linha)).toBe(0);
+    sql(`${linha};`);
     expect(
       countAs(
         MT_MEMBER_A,
@@ -116,7 +113,7 @@ describe("0088 · o espelho de templates da Meta chega ao clone", () => {
 
   it("membro da org B NÃO escreve COM o organization_id da org A (o lado `with check`)", () => {
     expect(
-      writeCountAs(
+      gravadasPelaSessao(
         MT_MEMBER_B,
         `insert into public.meta_templates ${COLS} values ${values(MT_ORG_A, "invadido", "pt_BR")}`,
       ),

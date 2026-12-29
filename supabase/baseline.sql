@@ -65725,19 +65725,19 @@ alter table public.agenda_grupos_postagens
 notify pgrst, 'reload schema';
 
 -- ---- escrita no banco pela mão certa (migration 9070) ----
--- ─── Escrita no banco pela mão certa ────────────────────────────────────────
+-- ─── Quem grava em cada tabela ──────────────────────────────────────────────
 --
--- Três regras, todas sobre quem GRAVA. A leitura de cada tabela não muda.
+-- Três regras de escrita. A leitura de cada tabela não muda.
 --
---   1. O que só o servidor grava (filas, registros de envio, memória da IA,
---      auditoria) deixa de aceitar escrita da sessão de quem está logado. As
+--   1. Filas, registros de envio, memória da IA e auditoria são do servidor: as
 --      rotas do CRM usam a service role nelas, e a service role não muda.
---   2. O que a equipe grava pela própria sessão passa a cobrar no banco o cargo
---      que a rota já cobra, e só os comandos que alguma rota usa.
+--   2. O que a equipe grava pela própria sessão segue, no banco, o cargo da rota,
+--      e só os comandos que alguma rota usa.
 --   3. Mensagem, conversa, contato e canal ligados entre si são do mesmo
 --      escritório.
 --
--- Só GRANT e policy restritiva: nenhuma policy existente é recriada.
+-- Só GRANT e policy restritiva: nenhuma policy existente é recriada, fora a do
+-- arquivo de exportação LGPD.
 do $$
 declare
   r record;
@@ -65832,7 +65832,7 @@ create policy vinculos_do_mesmo_escritorio_update on public.conversations as res
 
 -- Exportação de dados do titular: a leitura do arquivo segue o cargo das rotas de LGPD.
 drop policy if exists "tenant_read_lgpd_exports" on storage.objects;
-create policy "tenant_read_lgpd_exports" on storage.objects for select
+create policy "tenant_read_lgpd_exports" on storage.objects for select to authenticated
   using (
     bucket_id = 'lgpd-exports'
     and public.fn_role_at_least((split_part(name, '/', 1))::uuid, 'admin')
