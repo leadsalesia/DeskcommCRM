@@ -474,6 +474,24 @@ diga("caso 18 — modo so-entrega (o agente o usa quando sobrou fila): entrega e
   confere(soB.estado.saiu === 0 && itens(filaB).length === 1, "com o CRM fora, o item fica no disco e o processo termina no limite de tempo", `saiu=${soB.estado.saiu} itens=${itens(filaB).length}`);
 }
 
+diga("caso 18c — so-entrega com item que o CRM derruba sempre: poucas tentativas, item no disco e marca de espera");
+{
+  const { porta, g } = await cenario("c18c");
+  await post(porta, 1);
+  g.matar();
+  await ate(() => g.estado.saiu !== null);
+  const filaC = path.join(raiz, "c18c");
+  const portaDoApp = await portaLivre();
+  const crm = await subirCrm(portaDoApp, () => 500);
+  const so = subirGuardiao({ porta: await portaLivre(), portaDoApp, fila: filaC, extra: { GUARDIAO_SO_ENTREGA: "1", GUARDIAO_SO_ENTREGA_MAX_MS: "700" } });
+  vivos.push(so);
+  await ate(() => so.estado.saiu !== null, 6000);
+  confere(so.estado.saiu === 0 && itens(filaC).length === 1, "sai no limite e o item continua no disco", `saiu=${so.estado.saiu} itens=${itens(filaC).length}`);
+  confere(crm.recebidos.length === 2, "so 2 tentativas nesta passada (a proxima e de outra batida)", `tentativas=${crm.recebidos.length}`);
+  confere(fs.existsSync(path.join(filaC, "reentrega-espera")), "e deixa a marca que faz o kit esperar meia hora", "");
+  await crm.fechar();
+}
+
 diga("caso 19 — ⛔ endereco fora da rede do Docker e recusado (o nome nao pode resolver para fora)");
 {
   // Num servidor com dominio de busca no DNS, o nome do conteiner parado pode

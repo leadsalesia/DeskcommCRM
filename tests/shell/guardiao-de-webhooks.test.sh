@@ -215,9 +215,43 @@ APP_EXISTE=1 APP_RODANDO=false manutencao_reentrega_pendente >/dev/null 2>&1
 [ ! -f "$velho" ] && ok "o de 4 dias foi apagado" || nao "validade" "(apagado)" "ainda existe"
 [ -f "$item" ] && ok "⛔ CONTROLE: o recente continua na fila" || nao "controle da validade" "$item" "apagado junto"
 
+echo "caso 29e2 — ⛔ a limpeza so toca em arquivo com NOME de item da fila"
+alheio="$fila/configuracao.json"
+printf '{}' > "$alheio"
+touch -d '10 days ago' "$alheio" 2>/dev/null || touch -t "$(date -v-10d +%Y%m%d%H%M 2>/dev/null)" "$alheio"
+orfao="$fila/1700000000001-000002-0a0b0c0d.json.tmp"
+printf 'meio' > "$orfao"
+touch -d '2 hours ago' "$orfao" 2>/dev/null || touch -t "$(date -v-2H +%Y%m%d%H%M 2>/dev/null)" "$orfao"
+printf '{}' > "$velho"
+touch -d '4 days ago' "$velho" 2>/dev/null || touch -t "$(date -v-4d +%Y%m%d%H%M 2>/dev/null)" "$velho"
+APP_EXISTE=1 APP_RODANDO=false manutencao_reentrega_pendente >/dev/null 2>&1
+[ -f "$alheio" ] && ok "um .json que nao e item (pasta apontada para o lugar errado) nao e apagado" || nao "arquivo alheio" "preservado" "apagado"
+[ ! -f "$orfao" ] && ok "escrita interrompida com mais de 1 hora e limpa" || nao "orfao" "(apagado)" "ainda existe"
+grep -q 'vencidos_apagados=1' "$fila/guardiao.log" 2>/dev/null && ok "e o que venceu fica contado no registro (so a contagem)" || nao "registro do vencido" "vencidos_apagados=1" "$(cat "$fila/guardiao.log" 2>/dev/null)"
+(cd "$fila" && rm -f ./configuracao.json ./guardiao.log)
+
+echo "caso 29e3 — item que o CRM derruba sempre nao e reenviado a cada batida"
+: > "$fila/reentrega-espera"
+: > "$diario"
+APP_EXISTE=1 GUARDIAO_VIVO=0 manutencao_reentrega_pendente >/dev/null 2>&1
+grep -aq '^run ' "$diario" && nao "espera" "(nenhum docker run)" "$(linha_do_run)" || ok "com a marca de espera recente, esta batida nao tenta"
+touch -d '45 minutes ago' "$fila/reentrega-espera" 2>/dev/null || touch -t "$(date -v-45M +%Y%m%d%H%M 2>/dev/null)" "$fila/reentrega-espera"
+: > "$diario"
+APP_EXISTE=1 GUARDIAO_VIVO=0 manutencao_reentrega_pendente >/dev/null 2>&1
+grep -aq '^run .*deskcomm-reentrega' "$diario" && ok "passada meia hora, tenta de novo" || nao "depois da espera" "run ... deskcomm-reentrega" "$(tr '\n' ';' < "$diario")"
+(cd "$fila" && rm -f ./reentrega-espera)
+
 echo "caso 29f — quem chama a reentrega: o agente (fora de atualizacao) e a saida antecipada do update.sh"
 AG="$(cat "$RAIZ/hostgator-setup-kit/agent.sh")"
-case "$AG" in *'flock -n "$LOCK" true'*'manutencao_reentrega_pendente'*) ok "o agente chama, e so com a trava da atualizacao livre" ;; *) nao "agente" 'flock -n "$LOCK" true ... manutencao_reentrega_pendente' "ausente" ;; esac
+case "$AG" in *'flock -n "${PROJECT_DIR}/.update.lock" true'*'timeout 90 bash -c'*'manutencao_reentrega_pendente'*) ok "o agente chama so com a trava da atualizacao livre, e com limite de tempo (Docker travado nao prende o agente)" ;; *) nao "agente" 'flock -n .update.lock ... timeout 90 bash -c ... manutencao_reentrega_pendente' "ausente" ;; esac
+l_bloco="$(printf '%s' "$AG" | grep -n 'manutencao_reentrega_pendente' | head -1 | cut -d: -f1)"
+l_saida="$(printf '%s' "$AG" | grep -n '\[ -n "\$SECRET" \] || exit 0' | head -1 | cut -d: -f1)"
+if [ -n "$l_bloco" ] && [ -n "$l_saida" ] && [ "$l_bloco" -lt "$l_saida" ]; then ok "e antes das saidas antecipadas do agente: a fila nao depende de ele falar com o app"; else nao "lugar no agente" "reentrega antes de '[ -n \$SECRET ] || exit 0'" "bloco=$l_bloco saida=$l_saida"; fi
+# O comando que o agente monta, EXECUTADO de verdade (com o duble de docker).
+printf '{}' > "$item"
+: > "$diario"
+( cd "$RAIZ" && APP_EXISTE=1 GUARDIAO_VIVO=0 timeout 90 bash -c 'source "$1/_common.sh" && KIT_DIR="$1" && source "$1/manutencao.sh" && manutencao_reentrega_pendente' _ "$KIT_DIR" >/dev/null 2>&1 )
+case "$(linha_do_run)" in *"--name deskcomm-reentrega"*) ok "o comando do agente, executado, sobe a reentrega" ;; *) nao "comando do agente" "run ... --name deskcomm-reentrega" "$(tr '\n' ';' < "$diario")" ;; esac
 UP0="$(cat "$RAIZ/hostgator-setup-kit/update.sh")"
 l_r="$(printf '%s' "$UP0" | grep -n 'manutencao_reentrega_pendente || true' | head -1 | cut -d: -f1)"
 l_n="$(printf '%s' "$UP0" | grep -n 'Nada a atualizar' | head -1 | cut -d: -f1)"
@@ -240,7 +274,7 @@ case "$saida" in *"4 guardada(s), 4 entregue(s)"*) ok "diz quantas foram guardad
 case "$saida" in *"ainda na fila"* | *"NÃO foram entregues"*) nao "sem alarme falso" "(nenhum aviso de pendencia)" "$saida" ;; *) ok "sem pendencia, sem alarme" ;; esac
 printf '{}' > "$item"
 saida="$(GUARDIAO_VIVO=0 manutencao_relata 2>&1)"
-case "$saida" in *"1 ficaram guardadas"*"NÃO foram entregues"*"a cada 5 minutos"*) ok "com item no disco e sem guardiao, avisa que ficou para tras e quem tenta de novo" ;; *) nao "aviso de pendencia" "1 ficaram guardadas ... NÃO foram entregues ... a cada 5 minutos" "$saida" ;; esac
+case "$saida" in *"1 ficaram guardadas"*"NÃO foram entregues"*"tenta de novo sozinho"*) ok "com item no disco e sem guardiao, avisa que ficou para tras e quem tenta de novo" ;; *) nao "aviso de pendencia" "1 ficaram guardadas ... NÃO foram entregues ... tenta de novo sozinho" "$saida" ;; esac
 case "$saida" in *"depois de 1 hora"*) nao "sem desistencia, sem a frase" "(ausente)" "$saida" ;; *) ok "sem desistencia, nao fala de 1 hora de tentativas" ;; esac
 printf 'guardados=4\nentregues=3\nrecusados=0\ndesistidos=1\nvencidos=2\npendentes=0\n' > "$fila/estado.txt"
 saida="$(GUARDIAO_VIVO=0 manutencao_relata 2>&1)"

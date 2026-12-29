@@ -247,7 +247,7 @@ manutencao_sobe_guardiao() {
   # Uma fila nova comeca sem o aviso de saida e sem a contagem da vez anterior.
   # Os ITENS ficam: se sobraram de uma atualizacao que nao terminou, este
   # guardiao os reentrega.
-  (cd "$fila" && rm -f ./pode-sair ./estado.txt) 2>/dev/null || true
+  (cd "$fila" && rm -f ./pode-sair ./estado.txt ./reentrega-espera) 2>/dev/null || true
   # Na atualizacao normal o CRM esta RODANDO agora (o aviso sobe antes da
   # pausa). Entao o guardiao tem de alcanca-lo antes de assumir a porta: e a
   # prova, feita na rede de verdade, de que nome e rede estao certos.
@@ -375,12 +375,27 @@ manutencao_reentrega_pendente() {
   [ "${DESKCOMM_GUARDIAO_DE_WEBHOOKS:-on}" != "off" ] || return 0
   fila="$(manutencao_fila_dir)"
   [ -n "$fila" ] && [ -d "$fila" ] || return 0
-  # Texto de cliente nao fica guardado para sempre: mais de 3 dias, apaga.
-  find "$fila" -maxdepth 1 -type f -name '*.json' -mmin "+${MANUTENCAO_VALIDADE_MIN:-4320}" -delete 2>/dev/null || true
+  # Texto de cliente nao fica guardado para sempre: mais de 3 dias, apaga — e
+  # deixa a contagem no registro. So arquivo com o NOME de item da fila: se a
+  # pasta for apontada para o lugar errado, nenhum outro `.json` e tocado.
+  local item='[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].json'
+  local vencidos
+  vencidos="$(find "$fila" -maxdepth 1 -type f -name "$item" -mmin "+${MANUTENCAO_VALIDADE_MIN:-4320}" -print -delete 2>/dev/null | wc -l | tr -d ' ' || true)"
+  if [ "${vencidos:-0}" != "0" ]; then
+    printf '%s [agente] vencidos_apagados=%s\n' "$(date -u +%FT%TZ)" "$vencidos" >> "$fila/guardiao.log" 2>/dev/null || true
+  fi
+  # Escrita interrompida que ficou para tras (nunca recebeu 200): sem guardiao
+  # completo subindo, ninguem mais a limparia.
+  find "$fila" -maxdepth 1 -type f -name "$item.tmp" -mmin +60 -delete 2>/dev/null || true
   [ "$(manutencao_pendentes)" != "0" ] || return 0
   [ -f "$html/guardiao.mjs" ] || return 0
   # Um guardiao de pe ja esta cuidando da fila; uma reentrega rodando, tambem.
   if docker ps --format '{{.Names}}' 2>/dev/null | grep -qxE "${NOME_DA_MANUTENCAO}|${NOME_DA_REENTREGA}"; then
+    return 0
+  fi
+  # Item que o CRM derruba sempre nao e reenviado a cada batida: depois de uma
+  # passada que nao esvaziou a fila, a proxima espera meia hora.
+  if [ -n "$(find "$fila/reentrega-espera" -mmin "-${MANUTENCAO_ESPERA_DA_REENTREGA_MIN:-30}" 2>/dev/null)" ]; then
     return 0
   fi
   manutencao_alvo_do_crm || return 0
@@ -399,6 +414,8 @@ manutencao_reentrega_pendente() {
   return 0
 }
 
+manutencao_le_estado() { sed -n "s/^$2=\\([0-9][0-9]*\\)\$/\\1/p" "$1" 2>/dev/null | head -1 || true; }
+
 # Diz, no fim da atualizacao, o que aconteceu com o que chegou na janela. Nunca
 # falha, e nunca segura a atualizacao por mais que a espera curta abaixo.
 manutencao_relata() {
@@ -411,12 +428,11 @@ manutencao_relata() {
     sleep 1
     i=$((i + 1))
   done
-  ler() { sed -n "s/^$1=\\([0-9][0-9]*\\)\$/\\1/p" "$estado" 2>/dev/null | head -1 || true; }
-  guardados="$(ler guardados)"
-  entregues="$(ler entregues)"
-  recusados="$(ler recusados)"
-  desistidos="$(ler desistidos)"
-  vencidos="$(ler vencidos)"
+  guardados="$(manutencao_le_estado "$estado" guardados)"
+  entregues="$(manutencao_le_estado "$estado" entregues)"
+  recusados="$(manutencao_le_estado "$estado" recusados)"
+  desistidos="$(manutencao_le_estado "$estado" desistidos)"
+  vencidos="$(manutencao_le_estado "$estado" vencidos)"
   pendentes="$(manutencao_pendentes)"
   if [ "${guardados:-0}" = "0" ] && [ "${pendentes:-0}" = "0" ] && [ "${vencidos:-0}" = "0" ]; then
     return 0
@@ -436,7 +452,7 @@ manutencao_relata() {
       if [ "${desistidos:-0}" != "0" ]; then
         c_ylw "    (${desistidos} depois de 1 hora de tentativas com o CRM respondendo erro.)"
       fi
-      c_ylw "    O agente de atualização tenta de novo a cada 5 minutos, por até 3 dias."
+      c_ylw "    O agente de atualização tenta de novo sozinho, por até 3 dias; depois disso são apagadas."
     fi
   fi
   return 0

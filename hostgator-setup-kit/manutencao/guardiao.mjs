@@ -91,7 +91,8 @@ const ENTREGA_MS = inteiro(process.env.GUARDIAO_ENTREGA_MS, 20000);
 // Um item que o CRM derruba com erro passageiro sai da frente depois destas
 // tentativas seguidas, para nao segurar os que vieram atras dele. Entrega que
 // estoura o tempo conta por duas: ela ja segurou a fila por ENTREGA_MS.
-const TENTATIVAS_SEGUIDAS = inteiro(process.env.GUARDIAO_TENTATIVAS_SEGUIDAS, 6);
+// No modo so-entrega bastam duas: a passada se repete sozinha mais tarde.
+const TENTATIVAS_SEGUIDAS = inteiro(process.env.GUARDIAO_TENTATIVAS_SEGUIDAS, SO_ENTREGA ? 2 : 6);
 const ESPERAS_MS = (process.env.GUARDIAO_ESPERAS_MS || "1000,2000,5000,10000,20000").split(",").map((v) => inteiro(v, 1000));
 const ADIADOS_MS = inteiro(process.env.GUARDIAO_ADIADOS_MS, 60000);
 const PRAZO_MS = inteiro(process.env.GUARDIAO_PRAZO_MS, 60 * 60 * 1000);
@@ -185,6 +186,7 @@ let noArDesde = 0;
 let entregando = false;
 let saindo = false;
 let escutando = false;
+let viuOCrm = false;
 const inicio = Date.now();
 
 function gravarEstado() {
@@ -617,6 +619,9 @@ async function tentarAdiados() {
   try {
     for (const [nome, info] of [...adiados]) {
       if (!appNoAr) break;
+      // No modo so-entrega, so a recusa e conferida de novo na mesma passada;
+      // o que o CRM derrubou com erro fica para a passada seguinte.
+      if (SO_ENTREGA && info.recusas === 0) continue;
       const r = await entregarUm(nome).catch(() => "rede");
       if (r === "ok" || r === "invalido") {
         tirarDoDisco(nome);
@@ -706,6 +711,7 @@ async function volta() {
   const antes = appNoAr;
   const agora = await sondar();
   if (agora && !antes) noArDesde = Date.now();
+  if (agora) viuOCrm = true;
   appNoAr = agora;
   if (agora !== antes) {
     registrar(agora ? "crm_no_ar" : "crm_fora");
@@ -719,6 +725,15 @@ async function volta() {
   if (SO_ENTREGA) {
     if (livre() || Date.now() - inicio >= SO_ENTREGA_MAX_MS) {
       // O que nao foi entregue segue no disco para a proxima passada do agente.
+      // Se o CRM estava de pe e mesmo assim sobrou, a culpa e do item: o kit
+      // le esta marca e espera meia hora antes de tentar de novo.
+      if (!livre() && viuOCrm) {
+        try {
+          fs.writeFileSync(path.join(FILA, "reentrega-espera"), "", { mode: 0o600 });
+        } catch {
+          // Sem a marca, a proxima batida so tenta mais cedo.
+        }
+      }
       registrar(`saida motivo=${livre() ? "fila_vazia" : "limite_de_tempo"} entregues=${contagem.entregues} recusados=${contagem.recusados} pendentes=${fila.length + adiados.size}`);
       gravarEstado();
       process.exit(0);
