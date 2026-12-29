@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { countAs, sql, writeCountAs } from "./gov-helpers";
+import { countAs, gravadasPelaSessao, sql } from "./gov-helpers";
 
 /**
  * ISOLAMENTO DE `demandas` E `demanda_conversas` ENTRE ORGANIZAÇÕES, por JWT.
@@ -9,9 +9,8 @@ import { countAs, sql, writeCountAs } from "./gov-helpers";
  * `DEBITO_CONHECIDO` de `rls-completude-varredura.test.ts`: RLS ligada, nenhuma
  * prova de comportamento. A demanda carrega quem é o cliente (`contact_id`), o
  * que ele pediu (`assunto`), o que lhe foi prometido (`proximo_passo`) e o
- * desfecho — o dossiê do atendimento. As duas tabelas recebem CRUD inteiro de
- * `authenticated` pelo `ALTER DEFAULT PRIVILEGES` do baseline, então a única
- * coisa entre a organização A e o que o cliente da B pediu é a policy.
+ * desfecho — o dossiê do atendimento. Na LEITURA, a única coisa entre a
+ * organização A e o que o cliente da B pediu é a policy.
  *
  * Arquivo NOVO em vez de linha em `TABLES` de `rls-isolation.test.ts`, porque
  * `tests/invariants/` é congelado para edição. A consequência, declarada: as
@@ -94,13 +93,13 @@ describe.each(["demandas", "demanda_conversas"] as const)("RLS de %s", (tabela) 
 
   it("usuário de A NÃO altera nem apaga a linha de B", () => {
     expect(
-      writeCountAs(
+      gravadasPelaSessao(
         USER_A,
         `update public.${tabela} set organization_id = organization_id where organization_id = '${ORG_B}'`,
       ),
     ).toBe(0);
     expect(
-      writeCountAs(USER_A, `delete from public.${tabela} where organization_id = '${ORG_B}'`),
+      gravadasPelaSessao(USER_A, `delete from public.${tabela} where organization_id = '${ORG_B}'`),
     ).toBe(0);
     expect(
       countAs(USER_B, `select count(*) from public.${tabela} where organization_id = '${ORG_B}';`),
@@ -111,7 +110,7 @@ describe.each(["demandas", "demanda_conversas"] as const)("RLS de %s", (tabela) 
 describe("o lado `with check`: usuário de A NÃO escreve COM o organization_id de B", () => {
   it("demandas", () => {
     expect(
-      writeCountAs(
+      gravadasPelaSessao(
         USER_A,
         `insert into public.demandas (organization_id, contact_id, origem, estado, dono_kind)
            values ('${ORG_B}', '${CT_B}', 'manual', 'aberta', 'ia')`,
@@ -123,7 +122,7 @@ describe("o lado `with check`: usuário de A NÃO escreve COM o organization_id 
     // A demanda e a conversa são de B: o vínculo novo só pode ser recusado pela
     // policy. O par (DM_B, CV_A) não existe, então não há conflito de chave.
     expect(
-      writeCountAs(
+      gravadasPelaSessao(
         USER_A,
         `insert into public.demanda_conversas (organization_id, demanda_id, conversation_id)
            values ('${ORG_B}', '${DM_B}', '${CV_A}')`,

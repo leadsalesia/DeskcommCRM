@@ -22,8 +22,8 @@ import { pgComoSupabase } from "../pg-como-supabase";
  * nunca SQL escrito à mão: SQL à mão prova que o banco se defende, e o que
  * está em disputa é o que o código manda.
  *
- * As duas bordas de autenticação da rota de LGPD são as ÚNICAS coisas
- * substituídas (`createClient` e `requireRole`). O corpo da rota — a cascata,
+ * As bordas da rota de LGPD são as ÚNICAS coisas
+ * substituídas (`createClient`, `createAdminClient` e `requireRole`). O corpo da rota — a cascata,
  * a ordem, o objeto do UPDATE — é o de produção.
  */
 const container = process.env.TEST_DB_CONTAINER;
@@ -71,6 +71,14 @@ vi.mock("@/lib/supabase/server", () => ({
       },
     };
   },
+}));
+
+/**
+ * A redação dos títulos e das atividades roda com o cliente do servidor, porque
+ * alcança tabelas que a sessão não grava. Mesmo transporte, no papel que ele tem.
+ */
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: () => pgComoSupabase(pool),
 }));
 
 vi.mock("@/lib/auth/require-role", () => ({

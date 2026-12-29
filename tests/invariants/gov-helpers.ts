@@ -89,6 +89,19 @@ export function writeCountAs(userId: string, dml: string): number {
   }
 }
 
+/**
+ * `writeCountAs` para tabela que só o servidor grava: a sessão é barrada no GRANT,
+ * antes da policy, e a resposta certa continua sendo "nada gravado".
+ */
+export function gravadasPelaSessao(userId: string, dml: string): number {
+  try {
+    return writeCountAs(userId, dml);
+  } catch (err) {
+    if (((err as { stderr?: string }).stderr ?? "").includes("permission denied for table")) return 0;
+    throw err;
+  }
+}
+
 export function tableExists(table: string): boolean {
   return (
     sql(
