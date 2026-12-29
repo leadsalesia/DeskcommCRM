@@ -74,9 +74,10 @@ export async function useRecoveryCode(
   let targetUser: { id: string } | null = null;
   for (let page = 1; page <= MAX_PAGES && !targetUser; page++) {
     const { data: list, error: listErr } = await admin.auth.admin.listUsers({ page, perPage: PER_PAGE });
-    if (listErr) break;
+    // Página VAZIA encerra, nunca página curta: o servidor de login pode devolver
+    // menos que o pedido por página, e parar ali perderia as contas seguintes.
+    if (listErr || list.users.length === 0) break;
     targetUser = list.users.find((u) => u.email?.toLowerCase() === email) ?? null;
-    if (list.users.length < PER_PAGE) break;
   }
   if (!targetUser) {
     await delay(200);

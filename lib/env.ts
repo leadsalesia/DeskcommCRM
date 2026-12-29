@@ -468,6 +468,13 @@ const schema = z.object({
   IMPERSONATE_COOKIE_SECRET: z.string().optional().default(""),
 
   /**
+   * Horas sem uso até a pessoa ter de entrar de novo. Vazio = 4; 0 desliga.
+   * Texto e não número: valor torto cai no padrão em vez de derrubar o boot.
+   * Quem interpreta é `limiteSemUsoMs`, em `lib/auth/uso-da-sessao.ts`.
+   */
+  SESSAO_OCIOSA_HORAS: z.string().optional().default(""),
+
+  /**
    * Retenção do histórico que o cron `data-retention` poda (issue #261).
    *
    * As DUAS entram como `z.string()` e nunca como `z.coerce.number()`, pelo

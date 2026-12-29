@@ -6,6 +6,16 @@ import { fetchDoServidor } from "@/lib/supabase/fetch-do-servidor";
 import { urlDoSupabaseNoServidor } from "@/lib/supabase/url-do-servidor";
 import { isPublicPath } from "@/lib/auth/public-paths";
 import {
+  avaliarUso,
+  COOKIE_DE_USO,
+  dadosDoToken,
+  deveOSegundoFator,
+  limiteSemUsoMs,
+  MOTIVO_SEM_USO,
+  navegou,
+  ROTA_DE_USO,
+} from "@/lib/auth/uso-da-sessao";
+import {
   CABECALHO_DO_SELO,
   ehUsuarioDeServico,
   emailDoCookieDeSessao,
@@ -18,6 +28,36 @@ import {
 } from "@/lib/impersonate/cookie-edge";
 
 const COOKIE_NAME = "sb-deskcomm-auth";
+/** Longo de propósito: cookie de uso que some equivale a "começou agora". */
+const UM_ANO_EM_SEGUNDOS = 365 * 24 * 3600;
+
+/**
+ * Recusa DEPOIS da sessão validada: JSON na API, desvio na tela. Leva os cookies
+ * que o Supabase já pôs em `base` (token renovado ou sessão encerrada), que se
+ * perderiam numa resposta nova.
+ */
+function recusar(
+  request: NextRequest,
+  base: NextResponse,
+  recusa: { status: number; code: string; message: string; tela: string; params?: Record<string, string> },
+): NextResponse {
+  const { pathname, search } = request.nextUrl;
+  let resposta: NextResponse;
+  if (pathname.startsWith("/api/")) {
+    resposta = NextResponse.json(
+      { error: { code: recusa.code, message: recusa.message } },
+      { status: recusa.status },
+    );
+  } else {
+    const destino = new URL(recusa.tela, request.url);
+    for (const [k, v] of Object.entries(recusa.params ?? {})) destino.searchParams.set(k, v);
+    destino.searchParams.set("next", pathname + search);
+    resposta = NextResponse.redirect(destino);
+  }
+  resposta.headers.set("x-request-id", base.headers.get("x-request-id") ?? "");
+  base.cookies.getAll().forEach((c) => resposta.cookies.set(c));
+  return resposta;
+}
 
 export async function proxy(request: NextRequest) {
   // Saída de emergência do CSS personalizado. ANTES do `NextResponse.next`: ele
@@ -154,6 +194,61 @@ export async function proxy(request: NextRequest) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("next", pathname + search);
     return NextResponse.redirect(loginUrl);
+  }
+
+  if (!ehUsuarioDeServico(user.email)) {
+    // `getSession` aqui não autentica (o `getUser` acima já validou este token):
+    // só entrega o JWT de onde saem a sessão e o nível de verificação.
+    const { data } = await supabase.auth.getSession();
+    const { sessionId, aal } = dadosDoToken(data.session?.access_token);
+
+    const limiteMs = limiteSemUsoMs(env.SESSAO_OCIOSA_HORAS);
+    if (limiteMs !== null && sessionId) {
+      const uso = avaliarUso({
+        cookie: request.cookies.get(COOKIE_DE_USO)?.value,
+        sessionId,
+        agora: Date.now(),
+        limiteMs,
+        usou:
+          (pathname === ROTA_DE_USO && request.nextUrl.searchParams.has("ativo")) ||
+          navegou(request.method, pathname, request.headers.get("accept")),
+      });
+      if (uso.estado === "expirou") {
+        await supabase.auth.signOut({ scope: "local" });
+        // O `signOut` não limpa os cookies quando o servidor de login falha.
+        for (const { name } of request.cookies.getAll()) {
+          if (name === COOKIE_NAME || name.startsWith(`${COOKIE_NAME}.`)) response.cookies.delete(name);
+        }
+        response.cookies.delete(COOKIE_DE_USO);
+        return recusar(request, response, {
+          status: 401,
+          code: "unauthenticated",
+          message: "Session closed after inactivity.",
+          tela: "/login",
+          params: { motivo: MOTIVO_SEM_USO },
+        });
+      }
+      if (uso.carimbo) {
+        response.cookies.set(COOKIE_DE_USO, uso.carimbo, {
+          httpOnly: true,
+          sameSite: "strict",
+          secure: cookieSecure(),
+          path: "/",
+          maxAge: UM_ANO_EM_SEGUNDOS,
+        });
+      }
+    }
+
+    // Quem ativou a verificação em duas etapas digita o código antes de ver
+    // qualquer tela ou dado.
+    if (deveOSegundoFator(user.factors, aal)) {
+      return recusar(request, response, {
+        status: 403,
+        code: "mfa_required",
+        message: "Two-step verification required.",
+        tela: "/login/mfa",
+      });
+    }
   }
 
   // EPIC-11 S-11.07: validate impersonate cookie on /app/* paths. Middleware

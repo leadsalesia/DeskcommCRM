@@ -1,4 +1,5 @@
 import { InterfaceRefresh } from "@/hooks/auth/InterfaceRefresh";
+import { SinalDeUso } from "@/hooks/auth/SinalDeUso";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { isMfaEnrolled, loadAuthUser, requiresMfa, resolveActiveOrg } from "@/lib/auth/server";
@@ -307,6 +308,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         sobreviver ao portão, e não ser relido quando ele sai.
       */}
       <ProvedorDeCoresDasEtiquetas>
+      <SinalDeUso />
       <InterfaceRefresh userId={user.id} org={activeOrg} support={!!user.support} />
       {/*
         O MARCADOR da marca da organização — o elemento cuja existência define o

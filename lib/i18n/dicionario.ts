@@ -10600,6 +10600,9 @@ export const DICIONARIO: Traducoes = {
     es: "¿No puedes escanear? Escribe el código manualmente",
   },
   "Digite o código de 6 dígitos": { es: "Escribe el código de 6 dígitos" },
+  "Sua sessão foi encerrada por falta de uso. Entre de novo para continuar.": {
+    es: "Tu sesión se cerró por falta de uso. Entra de nuevo para continuar.",
+  },
   "Muitas tentativas. Aguarde": { es: "Demasiados intentos. Espera" },
   "e tente novamente.": { es: "e intenta de nuevo." },
   "Muitas tentativas. Tente novamente em": { es: "Demasiados intentos. Intenta de nuevo en" },

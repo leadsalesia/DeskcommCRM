@@ -1,6 +1,6 @@
 "use server";
 
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { safeNext } from "@/lib/auth/safe-next";
@@ -8,24 +8,16 @@ import { safeNext } from "@/lib/auth/safe-next";
 import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 import { createClient } from "@/lib/supabase/server";
 import { audit } from "@/lib/audit";
-import { cookieSecure } from "@/lib/supabase/cookie-secure";
+import { esperaPorCodigosErrados, registrarCodigoErrado } from "@/lib/auth/rate-limit";
 
 export type VerifyMfaResult =
   | { ok: false; error: "mfa_invalid" }
   | { ok: false; error: "mfa_locked"; retry_in_seconds: number };
 
-const ATTEMPT_COOKIE = "mfa_attempts";
-const ATTEMPT_TTL_SECONDS = 60;
-const MAX_ATTEMPTS = 3;
-
 /**
  * Verifies a TOTP code against the user's verified factor and (on success)
- * elevates the session to AAL2. On failure, increments an attempt counter
- * stored in a short-lived cookie. After 3 failures within 60s, the user is
- * locked out and must wait.
- *
- * Note: per-cookie counter is MVP. Hardening = Upstash Redis sliding window
- * keyed on user_id + IP.
+ * elevates the session to AAL2. Wrong codes are counted per user on the server
+ * (`AUTH_LIMITS.mfa`); past the limit the user waits for the window to end.
  */
 export async function verifyMfa(code: string, next?: string): Promise<VerifyMfaResult> {
   const supabase = await createClient();
@@ -44,17 +36,8 @@ export async function verifyMfa(code: string, next?: string): Promise<VerifyMfaR
   const totp = factorsData?.totp?.find((f) => f.status === "verified");
   if (!totp) redirect("/app");
 
-  // Lockout check (cookie counter).
-  const store = await cookies();
-  const raw = store.get(ATTEMPT_COOKIE)?.value;
-  let attempts = 0;
-  if (raw) {
-    const parsed = parseInt(raw, 10);
-    if (!Number.isNaN(parsed)) attempts = parsed;
-  }
-  if (attempts >= MAX_ATTEMPTS) {
-    return { ok: false, error: "mfa_locked", retry_in_seconds: ATTEMPT_TTL_SECONDS };
-  }
+  const espera = await esperaPorCodigosErrados(user.id);
+  if (espera !== null) return { ok: false, error: "mfa_locked", retry_in_seconds: espera };
 
   if (!/^\d{6}$/.test(code)) {
     return { ok: false, error: "mfa_invalid" };
@@ -75,31 +58,21 @@ export async function verifyMfa(code: string, next?: string): Promise<VerifyMfaR
   });
 
   if (verifyErr) {
-    const newAttempts = attempts + 1;
-    store.set(ATTEMPT_COOKIE, String(newAttempts), {
-      httpOnly: true,
-      sameSite: "strict",
-      secure: cookieSecure(),
-      maxAge: ATTEMPT_TTL_SECONDS,
-      path: "/",
-    });
-    const locked = newAttempts >= MAX_ATTEMPTS;
+    await registrarCodigoErrado(user.id);
+    const retry = await esperaPorCodigosErrados(user.id);
     await audit({
       action: "auth.mfa_failed",
       actorUserId: user.id,
-      metadata: { locked, attempts: newAttempts },
+      metadata: { locked: retry !== null },
       requestId,
       ip,
       userAgent,
     });
-    if (locked) {
-      return { ok: false, error: "mfa_locked", retry_in_seconds: ATTEMPT_TTL_SECONDS };
-    }
-    return { ok: false, error: "mfa_invalid" };
+    return retry === null
+      ? { ok: false, error: "mfa_invalid" }
+      : { ok: false, error: "mfa_locked", retry_in_seconds: retry };
   }
 
-  // Reset attempt counter and audit success.
-  store.delete(ATTEMPT_COOKIE);
   await audit({
     action: "auth.mfa_success",
     actorUserId: user.id,

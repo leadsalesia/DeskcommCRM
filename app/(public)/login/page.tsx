@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { EntrarComGoogle } from "@/components/auth/EntrarComGoogle";
 import { LoginForm } from "@/components/auth/LoginForm";
+import { MOTIVO_SEM_USO } from "@/lib/auth/uso-da-sessao";
 import { marcaDaSaida } from "@/lib/branding/saida";
 import { createClient } from "@/lib/supabase/server";
 import { idiomaDoVisitante } from "@/lib/i18n/idiomaAnonimo";
@@ -12,9 +13,9 @@ export const metadata = { title: "Entrar" };
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; reset?: string; error?: string }>;
+  searchParams: Promise<{ next?: string; reset?: string; error?: string; motivo?: string }>;
 }) {
-  const { next, reset, error } = await searchParams;
+  const { next, reset, error, motivo } = await searchParams;
   // Fora da árvore de `app/app/layout.tsx` — sem `IdiomaProvider` do lado do
   // servidor (o cliente já tem o seu, montado em `app/(public)/layout.tsx`).
   // Quase nunca há sessão aqui (é a própria tela de entrar), mas resolve do
@@ -57,6 +58,14 @@ export default async function LoginPage({
           role="status"
         >
           {t("Senha redefinida com sucesso. Entre com a nova senha.")}
+        </div>
+      )}
+      {motivo === MOTIVO_SEM_USO && !error && (
+        <div
+          className="rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-sm"
+          role="status"
+        >
+          {t("Sua sessão foi encerrada por falta de uso. Entre de novo para continuar.")}
         </div>
       )}
       {error === "link_invalido" && (

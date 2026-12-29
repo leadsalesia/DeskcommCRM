@@ -179,6 +179,7 @@ describe("urlDoSupabaseNoServidor — PRESENTE aponta o servidor para a URL nova
           return {
             auth: {
               getUser: async () => ({ data: { user: { id: "u1" } } }),
+              getSession: async () => ({ data: { session: null } }),
             },
             rpc: async () => ({ data: true }),
           };
