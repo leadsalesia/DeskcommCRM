@@ -85,6 +85,8 @@ export function writeCountAs(userId: string, dml: string): number {
   } catch (err) {
     const stderr = (err as { stderr?: string }).stderr ?? "";
     if (stderr.includes("row-level security")) return 0;
+    // Tabela só do servidor (migration 9070): nem chega à policy, e nada foi gravado.
+    if (stderr.includes("permission denied for table")) return 0;
     throw err;
   }
 }

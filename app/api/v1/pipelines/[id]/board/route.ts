@@ -30,6 +30,7 @@ import { anexarTarefasAosNegocios, type LinhaDaTarefaNoQuadro } from "@/lib/kanb
 import { buscaEmLotes } from "@/lib/supabase/em-lotes";
 import { calcularQualidade, sinaisDaLinha, type LinhaDaQualidade } from "@/lib/dados/qualidade";
 import { logger } from "@/lib/logger";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { idsDeContatosPessoais } from "@/app/api/v1/conversations/_handler";
 import type { BoardData, Pipeline, RecorteDoQuadro, Stage } from "@/lib/kanban/types";
@@ -139,7 +140,9 @@ async function withOwnerAgents(
  * do handler — o que não pode é o usuário perder o board por causa do aviso.
  */
 async function avisaAmbiguas(
-  supabase: Awaited<ReturnType<typeof createClient>>,
+  // Service role: na Central só o servidor grava, e quem abre o quadro pode ser
+  // só leitura. Toda consulta aqui filtra a organização da sessão.
+  supabase: ReturnType<typeof createAdminClient>,
   organizationId: string,
   ambiguas: PropostaAmbigua[],
 ): Promise<void> {
@@ -429,7 +432,7 @@ async function withNextActions(
   // de negócios abertos AGORA, e é aqui que esse olhar acontece. Fazer no
   // momento da escrita da proposta perderia o caso em que o segundo negócio
   // nasce depois dela.
-  await avisaAmbiguas(supabase, organizationId, ambiguas);
+  await avisaAmbiguas(createAdminClient(), organizationId, ambiguas);
 
   if (porLead.size === 0) return { leads, error: null };
 
