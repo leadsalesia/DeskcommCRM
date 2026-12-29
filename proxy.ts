@@ -239,9 +239,8 @@ export async function proxy(request: NextRequest) {
       }
     }
 
-    // Quem ativou a verificação em duas etapas digita o código ANTES de ver
-    // qualquer tela ou dado. As rotas com `requireRole` já cobravam; páginas e
-    // rotas que só pedem "estar logado", não.
+    // Quem ativou a verificação em duas etapas digita o código antes de ver
+    // qualquer tela ou dado.
     if (deveOSegundoFator(user.factors, aal)) {
       return recusar(request, response, {
         status: 403,

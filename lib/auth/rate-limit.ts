@@ -127,8 +127,7 @@ export const AUTH_LIMITS = {
   // Janela curta: quem souber só o e-mail também gasta este teto, e a pessoa certa não
   // pode ficar uma hora do lado de fora.
   recovery_code: { ip: 20, id: 10, windowSec: 600 },
-  // Código do autenticador ERRADO, por conta. Só erro conta, e a contagem é do
-  // servidor: num cookie, quem tenta adivinhar apaga o cookie.
+  // Código do autenticador ERRADO, por conta. Só erro conta, como na senha.
   mfa: { ip: 60, id: 5, windowSec: 300 },
   // Recuperação do primeiro acesso: o teto mais apertado da lista, e de
   // propósito. Cada acerto CRIA uma organização, e o caminho legítimo é

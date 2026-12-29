@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-/** Apagar os cookies do navegador não devolve tentativas a quem adivinha o código. */
+/** O teto de códigos errados é por conta, como o da senha. */
 const e = vi.hoisted(() => ({ usuario: "u1", certo: "123456", conferidos: 0 }));
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));

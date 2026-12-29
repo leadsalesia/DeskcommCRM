@@ -109,6 +109,8 @@ describe("4 horas sem uso", () => {
     const r = await pedir("/app/inbox", { html: true });
     expect(r.status).toBe(200);
     expect(carimbo(r)).toBeTruthy();
+    // A tela que já estava aberta só consulta sozinha: isso não começa a contagem.
+    expect(carimbo(await pedir("/api/v1/auth/interface"))).toBeUndefined();
   });
 
   it("0 desliga; vazio e valor torto valem 4", async () => {
@@ -120,9 +122,10 @@ describe("4 horas sem uso", () => {
   });
 
   it("cookie ilegível ou no futuro recomeça a contagem, sem derrubar", () => {
-    const base = { sessionId: "s", agora: 1_000, limiteMs: 10, usou: false };
+    const base = { sessionId: "s", agora: 1_000, limiteMs: 10, usou: true };
     for (const cookie of ["", "lixo", "s.", "s.abc", "s.5000"]) {
       expect(avaliarUso({ ...base, cookie })).toEqual({ estado: "em_uso", carimbo: "s.1000" });
+      expect(avaliarUso({ ...base, cookie, usou: false })).toEqual({ estado: "em_uso" });
     }
   });
 });
@@ -132,7 +135,7 @@ describe("segundo fator", () => {
     e.user = { ...e.user, factors: [TOTP] };
     const tela = await pedir("/app/contatos", { html: true });
     expect(new URL(tela.headers.get("location")!).pathname).toBe("/login/mfa");
-    const api = await pedir("/api/v1/leads/lost");
+    const api = await pedir("/api/v1/exemplo");
     expect(api.status).toBe(403);
     expect((await api.json()).error.code).toBe("mfa_required");
   });

@@ -74,9 +74,10 @@ export function avaliarUso(p: {
   const corte = (p.cookie ?? "").lastIndexOf(".");
   const dono = p.cookie?.slice(0, corte);
   const ultimo = Number(p.cookie?.slice(corte + 1));
-  // Sem carimbo, de outra sessão, ilegível ou no futuro: a contagem começa agora.
+  // Sem carimbo desta sessão, a contagem só começa num gesto da pessoa: a tela que
+  // já estava aberta quando esta regra chegou não sabe avisar que está em uso.
   if (corte < 1 || dono !== p.sessionId || !(ultimo > 0) || ultimo > p.agora) {
-    return { estado: "em_uso", carimbo: novo };
+    return p.usou ? { estado: "em_uso", carimbo: novo } : { estado: "em_uso" };
   }
   if (p.agora - ultimo >= p.limiteMs) return { estado: "expirou" };
   return p.usou && p.agora - ultimo >= RENOVA_DEPOIS_DE_MS

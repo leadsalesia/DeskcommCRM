@@ -8,6 +8,8 @@ const AVISA_A_CADA_MS = 5 * 60_000;
 const CONFERE_A_CADA_MS = 60_000;
 /** Abaixo disto a pessoa acabou de mexer: não há o que conferir. */
 const PARADA_MS = 30 * 60_000;
+/** Quem está trabalhando só sai no segundo 401: o primeiro pode ser uma oscilação. */
+const CONFIRMA_EM_MS = 15_000;
 const GESTOS = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
 
 /**
@@ -22,13 +24,20 @@ export function SinalDeUso() {
     let ultimoGesto = Date.now();
     let ultimoAviso = Date.now();
     let emVoo = false;
+    let confirmacao: ReturnType<typeof setTimeout> | undefined;
 
-    const perguntar = async (ativo: boolean, parada: number) => {
+    const perguntar = async (ativo: boolean, parada: number, segundo = false) => {
       if (emVoo) return;
       emVoo = true;
+      if (ativo) ultimoAviso = Date.now();
       try {
         const r = await fetch(ativo ? `${ROTA_DE_USO}?ativo=1` : ROTA_DE_USO, { cache: "no-store" });
         if (r.status !== 401) return;
+        if (parada < PARADA_MS && !segundo) {
+          clearTimeout(confirmacao);
+          confirmacao = setTimeout(() => void perguntar(false, parada, true), CONFIRMA_EM_MS);
+          return;
+        }
         const params = new URLSearchParams({ next: location.pathname + location.search });
         if (parada >= PARADA_MS) params.set("motivo", MOTIVO_SEM_USO);
         location.assign(`/login?${params.toString()}`);
@@ -43,9 +52,7 @@ export function SinalDeUso() {
       const agora = Date.now();
       const parada = agora - ultimoGesto;
       ultimoGesto = agora;
-      if (agora - ultimoAviso < AVISA_A_CADA_MS) return;
-      ultimoAviso = agora;
-      void perguntar(true, parada);
+      if (agora - ultimoAviso >= AVISA_A_CADA_MS) void perguntar(true, parada);
     };
     const conferir = () => {
       const parada = Date.now() - ultimoGesto;
@@ -55,10 +62,13 @@ export function SinalDeUso() {
     for (const g of GESTOS) window.addEventListener(g, gesto, { capture: true, passive: true });
     document.addEventListener("visibilitychange", conferir);
     const relogio = setInterval(conferir, CONFERE_A_CADA_MS);
+    // O login entra no app sem abrir página: este é o gesto que começa a contagem.
+    void perguntar(true, 0);
     return () => {
       for (const g of GESTOS) window.removeEventListener(g, gesto, { capture: true });
       document.removeEventListener("visibilitychange", conferir);
       clearInterval(relogio);
+      clearTimeout(confirmacao);
     };
   }, []);
   return null;
