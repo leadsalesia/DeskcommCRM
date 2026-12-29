@@ -190,8 +190,8 @@ const gravarMemoriaInputShape = {
 export const crmSaveOrgMemory: McpToolDefinition<typeof gravarMemoriaInputShape> = {
   name: "crm_save_org_memory",
   description:
-    "Registra um aprendizado que vale para toda a operação, não para um cliente só. Nasce com " +
-    "origem 'agent' para o humano distinguir o que a IA anotou do que ele mesmo escreveu.",
+    "Sugere um aprendizado que vale para toda a operação, não para um cliente só. Fica " +
+    "aguardando aprovação na tela Memória da IA; só passa a valer depois que uma pessoa aprova.",
   inputSchema: gravarMemoriaInputShape,
   category: "write",
   // `ai_operator`: a rota equivalente (`ai/memory/entries` POST) exige `manager`
@@ -207,7 +207,8 @@ export const crmSaveOrgMemory: McpToolDefinition<typeof gravarMemoriaInputShape>
         title: input.titulo,
         body: input.corpo,
         source: "agent",
-        status: "active",
+        // A memória vale para todas as conversas: o que a IA escreve espera uma pessoa.
+        status: "proposed",
       })
       .select("id, title, status, created_at")
       .single();

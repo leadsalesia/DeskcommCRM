@@ -966,7 +966,7 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
     outcome: "criado",
   });
 
-  // ELEGIBILIDADE DA IA (caso 1): uma submissão do Respondi é uma origem
+  // ELEGIBILIDADE DA IA (caso 1): uma submissão ASSINADA do Respondi é uma origem
   // elegível — autoriza o contato a ser atendido automaticamente. Só tem efeito
   // nos canais com o gate `allowlist` ligado; canal 'open' ignora a coluna.
   // Consent explicitamente NEGADO não autoriza (LGPD); `not_found` (o formulário
@@ -994,7 +994,12 @@ export async function POST(req: NextRequest, ctx: RouteCtx): Promise<NextRespons
         organization_id: source.organization_id, request_id: requestId,
       });
     }
-  } else if (!source.authorize_ai_on_capture && respondiMapped && contactId && !consentNegado) {
+  } else if (
+    // Só fonte com assinatura cadastrada: liberar a IA para um contato pede saber
+    // quem mandou o formulário. O negócio e o contato entram do mesmo jeito.
+    sourceSecret !== null &&
+    !source.authorize_ai_on_capture && respondiMapped && contactId && !consentNegado
+  ) {
     const formId = respondiMapped.custom_fields.respondi_form_id ?? "form";
     const submissionId = respondiMapped.custom_fields.respondi_respondent_id ?? "s";
     await autorizarContatoParaIA(admin, {
