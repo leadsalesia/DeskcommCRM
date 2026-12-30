@@ -9,6 +9,9 @@
  *      desligada ou incompleta, a fila é descartada (`sem_configuracao`). Em
  *      todos os casos o telefone é apagado: o número de quem entrou num grupo
  *      não fica guardado sem uso.
+ *   Pedido de reler votos antigos (`recuperar_votos_desde`, PC-124): uma porção
+ *   por rodada, na organização ativa e pronta, a qualquer hora (só põe na fila;
+ *   quem respeita o horário é o envio).
  * Depois, só para a organização ativa, ligada e com a configuração pronta:
  *   1. só dentro da janela dela (fuso da organização), com o espaço mínimo
  *      desde o último envio cumprido e sem outra rodada no meio de um envio —
@@ -47,6 +50,7 @@ import { canalDesativado } from "../desativado";
 import { encontrarContatoPorTelefoneComBloqueio, idsDoContatoEGemeos } from "../contato-por-telefone";
 
 import { contatoParadoPodeSerChamado, lerChaveContatoParado } from "./contato-parado";
+import { recuperarVotos } from "./recuperar";
 
 import {
   configPronta,
@@ -58,6 +62,7 @@ import {
   IDADE_MAXIMA_NA_FILA_H,
   lerConfig,
   passosDaSequencia,
+  roteiroDaPessoa,
   type ConfigDaAbordagem,
   type MensagemDoCanalProprio,
 } from "./regras";
@@ -78,6 +83,8 @@ export interface DepsDoEnvio {
   credenciais?: typeof resolverCredenciais;
   /** Troca o envio pelo número próprio (testes); o padrão abre a conversa e manda pela porta de saída. */
   enviarPeloCanal?: typeof enviarPeloCanalProprio;
+  /** Troca a releitura dos votos antigos (testes). */
+  recuperarVotos?: typeof recuperarVotos;
 }
 
 /**
@@ -126,6 +133,8 @@ export interface ResumoDaRodada {
   parados: Record<string, number>;
   pulados: Record<string, number>;
   arrumados: Record<string, number>;
+  /** Pessoas que entraram na fila por um voto antigo relido (PC-124). */
+  recuperados: number;
 }
 
 interface LinhaDaAbordagem {
@@ -135,6 +144,8 @@ interface LinhaDaAbordagem {
   telefone: string | null;
   group_chat_id: string;
   primeiro_toque_em: string | null;
+  /** Chamada de novo por um voto novo (PC-124): recebe a sequência própria. */
+  rechamada: boolean;
 }
 
 function somar(mapa: Record<string, number>, chave: string, n = 1): void {
@@ -220,17 +231,47 @@ async function devolverAFila(admin: SupabaseClient, org: string, linha: LinhaDaA
   await admin.from(TABELA).update({ estado: linha.estado }).eq("organization_id", org).eq("id", linha.id).eq("estado", "enviando");
 }
 
+/** A releitura não pode segurar o envio da rodada: falhou, tenta na próxima. */
+async function relerVotos(
+  admin: SupabaseClient,
+  org: string,
+  config: ConfigDaAbordagem,
+  desde: string,
+  agora: Date,
+  deps: DepsDoEnvio,
+  resumo: ResumoDaRodada,
+): Promise<void> {
+  try {
+    const r = await (deps.recuperarVotos ?? recuperarVotos)(admin, { org, config, desde, agora });
+    resumo.recuperados += r.chamados;
+    if (r.chamados > 0) {
+      void (deps.audit ?? auditReal)({
+        action: "grupo.votos_recuperados",
+        organizationId: org,
+        resourceType: TABELA,
+        metadata: { lidos: r.lidos, chamados: r.chamados },
+      });
+    }
+  } catch (err) {
+    logger.warn("abordagem-de-grupo: a releitura dos votos falhou", {
+      organization_id: org,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    somar(resumo.pulados, "releitura_falhou");
+  }
+}
+
 /** Uma organização ligada e pronta: no máximo UM envio por rodada. */
 async function rodadaDaOrganizacao(
   admin: SupabaseClient,
   org: string,
   fuso: string,
-  config: ConfigDaAbordagem,
+  configDaOrg: ConfigDaAbordagem,
   agora: Date,
   deps: DepsDoEnvio,
   resumo: ResumoDaRodada,
 ): Promise<void> {
-  if (!dentroDaJanela(agora, fuso, config)) return somar(resumo.pulados, "fora_da_janela");
+  if (!dentroDaJanela(agora, fuso, configDaOrg)) return somar(resumo.pulados, "fora_da_janela");
 
   // Outra rodada no meio de um envio desta organização: espera. É o que segura
   // o espaço entre envios quando duas rodadas se sobrepõem.
@@ -246,11 +287,11 @@ async function rodadaDaOrganizacao(
     .limit(1)
     .maybeSingle();
   const ultimoEnvio = ultimo?.ultimo_toque_em ? new Date(ultimo.ultimo_toque_em as string) : null;
-  if (!espacoCumprido(agora, ultimoEnvio, config.intervalo_envios_s)) return somar(resumo.pulados, "espacamento");
+  if (!espacoCumprido(agora, ultimoEnvio, configDaOrg.intervalo_envios_s)) return somar(resumo.pulados, "espacamento");
 
   const { data: candidata, error: erroFila } = await admin
     .from(TABELA)
-    .select("id, estado, toques, telefone, group_chat_id, primeiro_toque_em")
+    .select("id, estado, toques, telefone, group_chat_id, primeiro_toque_em, rechamada")
     .eq("organization_id", org)
     .in("estado", ["pendente", "em_sequencia"])
     .lte("proximo_toque_em", agora.toISOString())
@@ -260,6 +301,7 @@ async function rodadaDaOrganizacao(
   if (erroFila) return somar(resumo.pulados, "leitura_falhou");
   if (!candidata) return;
   const linha = candidata as LinhaDaAbordagem;
+  const config = roteiroDaPessoa(configDaOrg, linha.rechamada === true);
 
   // Número próprio: no máximo `limite_diario` 1ºs toques em 24 horas (anti-banimento).
   if (config.modo === "canal_proprio" && linha.toques === 0) {
@@ -461,14 +503,14 @@ async function gravarToque(
     resourceType: TABELA,
     resourceId: linha.id,
     // Só a forma: nada do número de quem recebeu.
-    metadata: { toque, acao, de: passosDaSequencia(config), modo: config.modo },
+    metadata: { toque, acao, de: passosDaSequencia(config), modo: config.modo, ...(linha.rechamada ? { rechamada: true } : {}) },
   });
 }
 
 /** Uma rodada inteira. Não lança por organização. */
 export async function rodadaDaAbordagem(admin: SupabaseClient, deps: DepsDoEnvio = {}): Promise<ResumoDaRodada> {
   const agora = deps.agora?.() ?? new Date();
-  const resumo: ResumoDaRodada = { organizacoes: 0, enviados: 0, falhas: 0, parados: {}, pulados: {}, arrumados: {} };
+  const resumo: ResumoDaRodada = { organizacoes: 0, enviados: 0, falhas: 0, parados: {}, pulados: {}, arrumados: {}, recuperados: 0 };
 
   const { data: configs, error } = await admin.from("abordagem_grupo_config").select("*").limit(TETO_DE_ORGANIZACOES);
   if (error) throw new Error(`abordagem_config_leitura: ${error.message}`);
@@ -499,6 +541,9 @@ export async function rodadaDaAbordagem(admin: SupabaseClient, deps: DepsDoEnvio
       }
       if (!pronta || paradas.has(org)) continue;
       resumo.organizacoes += 1;
+      if (typeof linha.recuperar_votos_desde === "string") {
+        await relerVotos(admin, org, config, linha.recuperar_votos_desde, agora, deps, resumo);
+      }
       await rodadaDaOrganizacao(admin, org, fusoDe.get(org) ?? FUSO_PADRAO, config, agora, deps, resumo);
     } catch (err) {
       logger.warn("abordagem-de-grupo: rodada da organização falhou", {

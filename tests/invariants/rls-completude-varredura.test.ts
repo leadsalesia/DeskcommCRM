@@ -112,6 +112,15 @@ const PROVA_PROPRIA: readonly Excecao[] = [
       "aviso do WAHA (organização da sessão) e pelo cron. Migration 9049 (fork, PC-076).",
   },
   {
+    tabela: "enquetes_vistas",
+    razao:
+      "tests/invariants/enquete-sem-cadastro.test.ts (\"⭐ só o service_role\") — só do servidor, sem " +
+      "policy e sem grant a anon/authenticated: com as linhas da própria organização existindo " +
+      "(controle positivo), o admin dessa organização por JWT e o anon recebem `permission " +
+      "denied` em SELECT, INSERT, UPDATE e DELETE; nem o service_role apaga. Escrita só pelo " +
+      "aviso do WAHA (organização da sessão), pelo cron e pela rota. Migration 9071 (fork, PC-124).",
+  },
+  {
     tabela: "agenda_grupos_config",
     razao:
       "tests/invariants/agenda-dos-grupos.test.ts (\"⭐ só o service_role\") — só do servidor, sem " +

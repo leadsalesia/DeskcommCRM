@@ -1405,6 +1405,10 @@ export const AUDIT_ACTIONS = [
   // A arrumação da fila na rodada do cron (presas, expiradas, descartadas por
   // configuração) — uma linha agregada por organização, só contagens.
   "grupo.abordagem_arrumada",
+  // PC-124: enquete que ninguém cadastrou — a escolha por opção feita na tela e
+  // os votos antigos relidos pelo cron. Só contagens, nunca o texto nem a pessoa.
+  "channel.enquete_vista_ajustada",
+  "grupo.votos_recuperados",
   // PC-092: agenda dos grupos — configuração salva, postagens programadas e
   // canceladas (só a forma: tipo e contagens), cada postagem enviada ou que
   // falhou na rodada do cron, e a arrumação das presas no envio. Nunca o conteúdo.

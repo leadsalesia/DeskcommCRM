@@ -33,6 +33,9 @@ interface Config {
   intervalo_envios_s: number;
   intervalo_toques_h: number;
   numeros_ignorados: string[];
+  chama_sem_cadastro: boolean;
+  rechama_apos_dias: number | null;
+  dialogos_rechamada: string[];
 }
 interface Estado {
   config: Config;
@@ -51,6 +54,7 @@ export function AbordagemDoGrupo() {
   const [salvando, setSalvando] = useState(false);
   // Os campos de texto ficam como o usuário digitou até salvar.
   const [dialogosTexto, setDialogosTexto] = useState<string[]>(["", "", ""]);
+  const [deNovoTexto, setDeNovoTexto] = useState<string[]>(["", "", ""]);
   const [ignoradosTexto, setIgnoradosTexto] = useState("");
 
   useEffect(() => {
@@ -63,6 +67,9 @@ export function AbordagemDoGrupo() {
         const d = [...data.config.dialogos];
         while (d.length < 3) d.push("");
         setDialogosTexto(d);
+        const deNovo = [...data.config.dialogos_rechamada];
+        while (deNovo.length < 3) deNovo.push("");
+        setDeNovoTexto(deNovo);
         setIgnoradosTexto(data.config.numeros_ignorados.join("\n"));
       })
       .catch(() => {
@@ -85,6 +92,8 @@ export function AbordagemDoGrupo() {
   const mudar = (parte: Partial<Config>) => setEstado({ ...estado, config: { ...c, ...parte } });
 
   const dialogos = dialogosTexto.map((d) => d.trim()).filter((d) => d !== "");
+  const deNovo = deNovoTexto.map((d) => d.trim()).filter((d) => d !== "");
+  const deNovoInvalido = deNovo.some((d) => !ID_DE_DIALOGO.test(d));
   const porGrupo = Object.fromEntries(
     Object.entries(c.dialogo_por_grupo ?? {})
       .map(([g, d]) => [g, d.trim()] as const)
@@ -110,7 +119,7 @@ export function AbordagemDoGrupo() {
   async function salvar() {
     setSalvando(true);
     try {
-      await apiClient.put(ROTA, { ...c, dialogos, dialogo_por_grupo: porGrupo, numeros_ignorados: ignorados });
+      await apiClient.put(ROTA, { ...c, dialogos, dialogo_por_grupo: porGrupo, dialogos_rechamada: deNovo, numeros_ignorados: ignorados });
       toast.success(t("Abordagem de grupo salva."));
     } catch (e) {
       showApiError(e);
@@ -211,6 +220,50 @@ export function AbordagemDoGrupo() {
         <p className="text-xs text-muted-foreground">
           {t("Com um diálogo próprio por grupo, o 1º toque pode etiquetar e anotar de qual grupo a pessoa veio. Sem ele, vale o 1º diálogo da lista.")}
         </p>
+      </div>
+
+      <div className="flex flex-col gap-2 rounded-md border border-border p-3">
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={c.chama_sem_cadastro}
+            onChange={(e) => mudar({ chama_sem_cadastro: e.target.checked })}
+          />
+          <span>{t("Chamar quem vota em qualquer enquete destes grupos, mesmo sem cadastrar")}</span>
+        </label>
+        <p className="text-xs text-muted-foreground">
+          {t("Vale para enquete postada pelo próprio número ou por um administrador do grupo. Quem vota numa opção de recusa (\"não\", \"prefiro particular\") não é chamado. Ao ligar, quem votou nos últimos 7 dias também entra na fila. O número precisa estar conectado na hora em que a enquete é postada.")}
+        </p>
+        <div className="flex flex-col gap-1.5 sm:max-w-sm">
+          <Label htmlFor="abordagem-rechamar">{t("Votou de novo: chamar quem já recebeu a sequência depois de (dias)")}</Label>
+          <Input
+            id="abordagem-rechamar"
+            type="number"
+            min={1}
+            max={90}
+            placeholder={t("Vazio = nunca chama de novo")}
+            value={c.rechama_apos_dias ?? ""}
+            onChange={(e) => mudar({ rechama_apos_dias: e.target.value === "" ? null : Number(e.target.value) })}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label>{t("Diálogos da segunda chamada, na ordem dos toques")}</Label>
+          {deNovoTexto.map((d, i) => (
+            <Input
+              key={i}
+              aria-label={t("Id do diálogo da segunda chamada")}
+              placeholder={i === 0 ? t("1º toque: id do diálogo (24 letras e números)") : t("Toque seguinte (opcional)")}
+              value={d}
+              onChange={(e) => setDeNovoTexto(deNovoTexto.map((x, j) => (j === i ? e.target.value : x)))}
+            />
+          ))}
+          <p className="text-xs text-muted-foreground">
+            {deNovoInvalido
+              ? t("Um dos ids não tem o formato do diálogo da plataforma (24 letras de a a f e números).")
+              : t("Quem já recebeu a primeira sequência recebe estes diálogos, nunca os mesmos outra vez. Cliente, contato bloqueado, quem conversou nas últimas 24 horas e quem tem ligação marcada não são chamados.")}
+          </p>
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
@@ -314,7 +367,7 @@ export function AbordagemDoGrupo() {
       </dl>
 
       <div>
-        <Button onClick={salvar} disabled={salvando || dialogoInvalido}>
+        <Button onClick={salvar} disabled={salvando || dialogoInvalido || deNovoInvalido}>
           {salvando ? t("Salvando…") : t("Salvar abordagem")}
         </Button>
       </div>

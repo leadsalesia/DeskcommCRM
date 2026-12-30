@@ -110,10 +110,30 @@ export const configSchema = z.strictObject({
   canal_proprio_id: z.string().uuid().nullable().optional(),
   mensagens_canal_proprio: z.array(mensagemDoCanalProprioSchema).max(MAX_MENSAGENS).optional(),
   limite_diario: z.number().int().min(1).max(500).optional(),
+  // PC-124: enquete que ninguém cadastrou também chama; e, em voto NOVO, quantos
+  // dias depois da última mensagem quem já recebeu a sequência volta (`null` = nunca).
+  chama_sem_cadastro: z.boolean().optional(),
+  rechama_apos_dias: z.number().int().min(1).max(90).nullable().optional(),
+  // A sequência de quem é chamado DE NOVO: diálogos (conexão externa) ou
+  // mensagens (número próprio). Vazia = ninguém é chamado de novo.
+  dialogos_rechamada: z.array(z.string().trim().regex(ID_DE_DIALOGO)).max(MAX_DIALOGOS).optional(),
+  mensagens_rechamada: z.array(mensagemDoCanalProprioSchema).max(MAX_MENSAGENS).optional(),
 });
 type EntradaDaConfig = z.infer<typeof configSchema>;
 export type ConfigDaAbordagem = EntradaDaConfig &
-  Required<Pick<EntradaDaConfig, "modo" | "canal_proprio_id" | "mensagens_canal_proprio" | "limite_diario">>;
+  Required<
+    Pick<
+      EntradaDaConfig,
+      | "modo"
+      | "canal_proprio_id"
+      | "mensagens_canal_proprio"
+      | "limite_diario"
+      | "chama_sem_cadastro"
+      | "rechama_apos_dias"
+      | "dialogos_rechamada"
+      | "mensagens_rechamada"
+    >
+  >;
 
 /** A configuração de quem nunca salvou: desligada, 9h–19h de segunda a sábado. */
 export const CONFIG_PADRAO: ConfigDaAbordagem = {
@@ -132,6 +152,10 @@ export const CONFIG_PADRAO: ConfigDaAbordagem = {
   canal_proprio_id: null,
   mensagens_canal_proprio: [],
   limite_diario: LIMITE_DIARIO_PADRAO,
+  chama_sem_cadastro: false,
+  rechama_apos_dias: null,
+  dialogos_rechamada: [],
+  mensagens_rechamada: [],
 };
 
 /**
@@ -157,6 +181,10 @@ export function lerConfig(linha: unknown): ConfigDaAbordagem {
     canal_proprio_id: l.canal_proprio_id ?? null,
     mensagens_canal_proprio: l.mensagens_canal_proprio ?? [],
     limite_diario: l.limite_diario ?? undefined,
+    chama_sem_cadastro: l.chama_sem_cadastro ?? undefined,
+    rechama_apos_dias: l.rechama_apos_dias ?? null,
+    dialogos_rechamada: l.dialogos_rechamada ?? [],
+    mensagens_rechamada: l.mensagens_rechamada ?? [],
   });
   if (!lido.success) return CONFIG_PADRAO;
   return {
@@ -165,7 +193,26 @@ export function lerConfig(linha: unknown): ConfigDaAbordagem {
     canal_proprio_id: lido.data.canal_proprio_id ?? null,
     mensagens_canal_proprio: lido.data.mensagens_canal_proprio ?? [],
     limite_diario: lido.data.limite_diario ?? LIMITE_DIARIO_PADRAO,
+    chama_sem_cadastro: lido.data.chama_sem_cadastro ?? false,
+    rechama_apos_dias: lido.data.rechama_apos_dias ?? null,
+    dialogos_rechamada: lido.data.dialogos_rechamada ?? [],
+    mensagens_rechamada: lido.data.mensagens_rechamada ?? [],
   };
+}
+
+/**
+ * A configuração com o ROTEIRO desta pessoa: quem é chamado de novo (PC-124)
+ * recebe a sequência própria, nunca a primeira outra vez, e sem o diálogo por
+ * grupo (que é de boas-vindas). Tudo o mais vale igual.
+ */
+export function roteiroDaPessoa(c: ConfigDaAbordagem, rechamada: boolean): ConfigDaAbordagem {
+  if (!rechamada) return c;
+  return { ...c, dialogos: c.dialogos_rechamada, mensagens_canal_proprio: c.mensagens_rechamada, dialogo_por_grupo: {} };
+}
+
+/** Depois de quantos dias um voto novo chama de novo; `null` = nunca (sem prazo ou sem sequência própria). */
+export function prazoParaRechamar(c: ConfigDaAbordagem): number | null {
+  return c.rechama_apos_dias !== null && passosDaSequencia(roteiroDaPessoa(c, true)) > 0 ? c.rechama_apos_dias : null;
 }
 
 /** Quantos toques a sequência tem, no modo em vigor. */
@@ -321,6 +368,8 @@ export function decidir(linha: LinhaDaFila, ctx: ContextoDaLinha): Decisao {
     return { faz: "parar", estado: "descartada", motivo: "numero_ignorado" };
   }
   if (linha.toques === 0 && ctx.jaEContato) return { faz: "parar", estado: "descartada", motivo: "ja_e_contato" };
+  // A sequência desta pessoa foi esvaziada depois que ela entrou na fila.
+  if (linha.toques === 0 && passosDaSequencia(config) === 0) return { faz: "parar", estado: "descartada", motivo: "sem_configuracao" };
   if (linha.toques >= passosDaSequencia(config)) return { faz: "parar", estado: "concluida", motivo: null };
   if (config.modo === "canal_proprio") {
     return { faz: "enviar", acao: "mensagem", mensagem: config.mensagens_canal_proprio[linha.toques]!, toque: linha.toques + 1 };

@@ -484,6 +484,15 @@ const PARES: Array<{
     simbolo: "MOTIVOS",
   },
   {
+    tabela: "enquetes_vistas",
+    coluna: "autor",
+    // lib/channels/abordagem-de-grupo/enquete-vista.ts → AUTORES_DA_ENQUETE.
+    // Nasce no MESMO commit da migration 9071 (fork, PC-124). É por ele que o
+    // voto decide se a enquete vale; um papel só no CHECK nunca chamaria ninguém.
+    arquivo: "lib/channels/abordagem-de-grupo/enquete-vista.ts",
+    simbolo: "AUTORES_DA_ENQUETE",
+  },
+  {
     tabela: "agenda_grupos_postagens",
     coluna: "tipo",
     // lib/channels/agenda-dos-grupos/regras.ts → TIPOS. Nasce no MESMO commit da

@@ -3,11 +3,13 @@
  *
  * Por padrão, a abordagem de grupo nunca chama quem já é contato da organização
  * (`ja_e_contato`). Com a chave da organização ligada, o contato que já existe
- * PODE receber o 1º toque quando as duas coisas valem:
+ * PODE receber o 1º toque quando as três coisas valem:
  *   - nenhuma mensagem com ele, em nenhum sentido (dele, da equipe ou da IA),
  *     nas últimas `HORAS_SEM_CONVERSA` horas;
  *   - ele não é cliente: nenhum card ganho (`status = 'won'`) e nenhum card no
- *     funil de clientes (`crm_pipelines.is_client_pipeline`).
+ *     funil de clientes (`crm_pipelines.is_client_pipeline`);
+ *   - ele não tem compromisso marcado para a frente (PC-124): quem já marcou a
+ *     ligação não recebe "ainda não consegui falar com você".
  *
  * Chave: `organizations.settings.abordagem_chama_contato_parado = { ligado: true }`.
  * Desligada (o padrão), nada muda. Na dúvida (leitura que falhou), conta como
@@ -40,8 +42,8 @@ export async function lerChaveContatoParado(admin: SupabaseClient, org: string):
 }
 
 /** Pura: o contato que já existe pode ser chamado? */
-export function podeChamarContato(p: { conversouNasUltimasHoras: boolean; ehCliente: boolean }): boolean {
-  return !p.conversouNasUltimasHoras && !p.ehCliente;
+export function podeChamarContato(p: { conversouNasUltimasHoras: boolean; ehCliente: boolean; temCompromisso: boolean }): boolean {
+  return !p.conversouNasUltimasHoras && !p.ehCliente && !p.temCompromisso;
 }
 
 /**
@@ -108,7 +110,21 @@ export async function contatoParadoPodeSerChamado(
       return c.status === "won" || funis.some((f) => f.is_client_pipeline === true);
     });
 
-    return podeChamarContato({ conversouNasUltimasHoras: (msgs ?? []).length > 0, ehCliente });
+    const { data: marcados, error: erroAgenda } = await admin
+      .from("calendar_appointments")
+      .select("id")
+      .eq("organization_id", org)
+      .in("contact_id", ids)
+      .is("cancelled_at", null)
+      .gte("starts_at", agora.toISOString())
+      .limit(1);
+    if (erroAgenda) return false;
+
+    return podeChamarContato({
+      conversouNasUltimasHoras: (msgs ?? []).length > 0,
+      ehCliente,
+      temCompromisso: (marcados ?? []).length > 0,
+    });
   } catch {
     return false;
   }

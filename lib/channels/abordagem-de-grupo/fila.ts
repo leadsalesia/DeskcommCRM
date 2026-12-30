@@ -9,6 +9,14 @@
  * - Já existia e parou ANTES de qualquer toque, por "não" na enquete ou por ter
  *   saído do grupo: volta à fila. Quem já recebeu toque, ou parou por ser
  *   contato, ignorado ou bloqueado, não volta.
+ * - VOTO NOVO (PC-124), só com `rechama_apos_dias` escolhido pela empresa: quem
+ *   terminou a sequência, respondeu ou foi deixado de fora por já ser contato
+ *   volta à fila do zero, se o voto veio pelo menos esses dias depois da última
+ *   mensagem. Recebe a sequência PRÓPRIA de quem é chamado de novo
+ *   (`rechamada`), nunca a primeira outra vez; quem saiu da fila sem receber
+ *   nada recebe a primeira. As travas do 1º toque valem de novo no envio (cliente, bloqueado,
+ *   ignorado e quem conversou nas últimas 24 h não recebem). Bloqueado,
+ *   ignorado e envio que falhou nunca voltam.
  *
  * Devolve quantas entraram (ou voltaram), ou `null` se a escrita falhou.
  */
@@ -25,6 +33,16 @@ export interface PedidoDeFila {
   telefone: string;
   hash: string;
   agora: Date;
+  /** Só para voto: chama de novo quem já passou pela sequência (`null` = nunca). */
+  rechamar?: { aposDias: number | null; votoEm: Date };
+  /** A enquete sem cadastro que trouxe a pessoa (PC-124), para a tela contar. */
+  enqueteVistaId?: string | null;
+}
+
+/** De onde uma linha parada pode voltar com um voto novo. */
+function podeSerRechamada(estado: string, motivo: string | null): boolean {
+  if (estado === "concluida" || estado === "respondeu") return true;
+  return estado === "descartada" && (motivo === "ja_e_contato" || motivo === "saiu_do_grupo" || motivo === "expirou");
 }
 
 export async function enfileirarNaAbordagem(admin: SupabaseClient, p: PedidoDeFila): Promise<number | null> {
@@ -40,6 +58,7 @@ export async function enfileirarNaAbordagem(admin: SupabaseClient, p: PedidoDeFi
         observado_por: p.sessaoId,
         estado: "pendente",
         proximo_toque_em: quando,
+        ...(p.enqueteVistaId ? { enquete_vista_id: p.enqueteVistaId } : {}),
       },
       { onConflict: "organization_id,telefone_hash", ignoreDuplicates: true },
     )
@@ -69,6 +88,7 @@ export async function enfileirarNaAbordagem(admin: SupabaseClient, p: PedidoDeFi
           group_chat_id: p.grupo,
           observado_por: p.sessaoId,
           proximo_toque_em: quando,
+          ...(p.enqueteVistaId ? { enquete_vista_id: p.enqueteVistaId } : {}),
         })
         .eq("organization_id", p.org)
         .eq("id", parada.id)
@@ -76,5 +96,44 @@ export async function enfileirarNaAbordagem(admin: SupabaseClient, p: PedidoDeFi
       if (!erroVolta) novas += 1;
     }
   }
+
+  if (novas === 0 && p.rechamar?.aposDias) novas += await rechamar(admin, p, p.rechamar.aposDias, p.rechamar.votoEm, quando);
   return novas;
+}
+
+async function rechamar(admin: SupabaseClient, p: PedidoDeFila, aposDias: number, votoEm: Date, quando: string): Promise<number> {
+  const { data } = await admin
+    .from("abordagens_de_grupo")
+    .select("id, estado, motivo, ultimo_toque_em")
+    .eq("organization_id", p.org)
+    .eq("telefone_hash", p.hash)
+    .maybeSingle();
+  const linha = data as { id: string; estado: string; motivo: string | null; ultimo_toque_em: string | null } | null;
+  if (!linha || !podeSerRechamada(linha.estado, linha.motivo)) return 0;
+  const limite = votoEm.getTime() - aposDias * 86_400_000;
+  if (linha.ultimo_toque_em && new Date(linha.ultimo_toque_em).getTime() > limite) return 0;
+  const { data: volta, error } = await admin
+    .from("abordagens_de_grupo")
+    .update({
+      estado: "pendente",
+      motivo: null,
+      toques: 0,
+      primeiro_toque_em: null,
+      // Já recebeu mensagem nossa, ou já é contato: a chamada é a segunda.
+      rechamada: linha.ultimo_toque_em !== null || linha.motivo === "ja_e_contato",
+      telefone: p.telefone,
+      group_chat_id: p.grupo,
+      observado_por: p.sessaoId,
+      proximo_toque_em: quando,
+      ...(p.enqueteVistaId ? { enquete_vista_id: p.enqueteVistaId } : {}),
+    })
+    .eq("organization_id", p.org)
+    .eq("id", linha.id)
+    .eq("estado", linha.estado)
+    .select("id");
+  if (error) {
+    logger.warn("abordagem-de-grupo: não devolvi à fila quem votou de novo", { organization_id: p.org, error: error.message });
+    return 0;
+  }
+  return volta?.length ?? 0;
 }

@@ -70,7 +70,13 @@ const tradutor = (tel: string | null = `+${TEL}`) => vi.fn(async (_lid: string) 
 
 describe("o aviso poll.vote (puro)", () => {
   it("lê grupo, quem votou e a opção", () => {
-    expect(lerVoto(aviso(["Quero"]))).toEqual({ grupo: GRUPO, quem: `${LID}@lid`, opcoes: ["Quero"], mensagem: `true_${GRUPO}_y` });
+    expect(lerVoto(aviso(["Quero"]))).toEqual({
+      grupo: GRUPO,
+      quem: `${LID}@lid`,
+      opcoes: ["Quero"],
+      mensagem: `true_${GRUPO}_y`,
+      autorDaEnquete: null,
+    });
   });
 
   it("`participant` vence `from` quando vem", () => {

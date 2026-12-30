@@ -44,7 +44,9 @@ import type { WahaEnvelope, WahaPayload } from "@/lib/waha/envelope";
 import { bareWaMessageId, chatIdFromWaMessageId, wahaEchoExternalIds } from "@/lib/waha/message-id";
 import { registrarMovimentoNoGrupo } from "@/lib/channels/abordagem-de-grupo/entrada";
 import { registrarInteracaoNaPostagem } from "@/lib/channels/agenda-dos-grupos/interacao";
-import { registrarVotoNaEnquete } from "@/lib/channels/abordagem-de-grupo/voto";
+import { registrarEnquetePostada } from "@/lib/channels/abordagem-de-grupo/enquete-vista";
+import { ferramentasDoCanal } from "@/lib/channels/abordagem-de-grupo/recuperar";
+import { registrarVotoIlegivel, registrarVotoNaEnquete } from "@/lib/channels/abordagem-de-grupo/voto";
 import { logger } from "@/lib/logger";
 import { numeroJaAquecido } from "@/lib/ai/pacing-knobs";
 import { nomeDeArquivoLimpo } from "@/lib/messaging/media/nome-de-arquivo";
@@ -1955,9 +1957,7 @@ async function handleReaction(admin: Admin, session: Session, p: WahaPayload): P
  */
 /** O tradutor de `@lid` em telefone da sessão (voto e interação no grupo). */
 function resolvedorDeLid(session: Session): { resolverLid?: (lid: string) => Promise<string | null> } {
-  const nome = session.waha_session_name;
-  const client = nome ? getWahaClient() : null;
-  return { resolverLid: client && nome ? (lid) => client.resolvePhoneForLid(nome, lid) : undefined };
+  return { resolverLid: ferramentasDoCanal(session.waha_session_name).resolverLid };
 }
 
 export async function dispatchWahaEvent(
@@ -1970,6 +1970,10 @@ export async function dispatchWahaEvent(
   const payload: WahaPayload = envelope.payload ?? {};
 
   if (eventType === "message" || eventType === "message.any") {
+    // PC-124: enquete postada num grupo da lista, pelo próprio número ou por um
+    // administrador, com a chave ligada: guarda para o voto saber quem chamar.
+    // Antes da mensagem, porque o voto pode chegar logo atrás. Nunca lança.
+    await registrarEnquetePostada(admin as unknown as SupabaseClient, session, payload, ferramentasDoCanal(session.waha_session_name));
     if (payload.fromMe) {
       await handleOutboundFromUserPhone(admin, session, payload, requestId);
     } else {
@@ -1998,8 +2002,11 @@ export async function dispatchWahaEvent(
   } else if (eventType === "poll.vote") {
     // PC-086: voto na enquete do grupo, numa opção cadastrada com "chamar",
     // entra na mesma fila de quem entra no grupo. Mesmas guardas (chave e
-    // grupo na lista da organização desta sessão). `poll.vote.failed` fica só
-    // no arquivo de webhooks. Nunca lança.
-    await registrarVotoNaEnquete(admin, session, payload, resolvedorDeLid(session));
+    // grupo na lista da organização desta sessão). Nunca lança.
+    await registrarVotoNaEnquete(admin, session, payload, ferramentasDoCanal(session.waha_session_name));
+  } else if (eventType === "poll.vote.failed") {
+    // PC-124: voto que o canal não abriu. Não chama ninguém; com a chave ligada,
+    // a enquete aparece na tela como ilegível. Nunca lança.
+    await registrarVotoIlegivel(admin, session, payload, ferramentasDoCanal(session.waha_session_name));
   }
 }

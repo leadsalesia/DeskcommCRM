@@ -14,6 +14,7 @@ import { randomUUID } from "node:crypto";
 
 import type { NextRequest, NextResponse } from "next/server";
 
+import { pedirRecuperacao } from "@/lib/channels/abordagem-de-grupo/recuperar";
 import { configSchema, ESTADOS, lerConfig } from "@/lib/channels/abordagem-de-grupo/regras";
 import { numeroPostaNaAgenda } from "@/lib/channels/agenda-dos-grupos/regras";
 import { fail, ok } from "@/lib/api/wrappers";
@@ -150,6 +151,10 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
   const canalProprioId = c.canal_proprio_id !== undefined ? c.canal_proprio_id : atual.canal_proprio_id;
   const mensagens = c.mensagens_canal_proprio ?? atual.mensagens_canal_proprio;
   const limiteDiario = c.limite_diario ?? atual.limite_diario;
+  const chamaSemCadastro = c.chama_sem_cadastro ?? atual.chama_sem_cadastro;
+  const rechamaAposDias = c.rechama_apos_dias !== undefined ? c.rechama_apos_dias : atual.rechama_apos_dias;
+  const dialogosRechamada = c.dialogos_rechamada ?? atual.dialogos_rechamada;
+  const mensagensRechamada = c.mensagens_rechamada ?? atual.mensagens_rechamada;
 
   if (c.ligada && c.grupos.length === 0) {
     return fail("validation_failed", "Para ligar, escolha ao menos um grupo.", 400, { requestId });
@@ -159,6 +164,12 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
   }
   if (c.ligada && modo === "canal_proprio" && (!canalProprioId || mensagens.length === 0)) {
     return fail("validation_failed", "Para ligar, escolha o número próprio e ao menos uma mensagem.", 400, { requestId });
+  }
+
+  // Chamar de novo sem a sequência própria repetiria a primeira: não existe.
+  const passosDeNovo = modo === "canal_proprio" ? mensagensRechamada.length : dialogosRechamada.length;
+  if (rechamaAposDias !== null && passosDeNovo === 0) {
+    return fail("validation_failed", "Para chamar de novo quem votar outra vez, escolha ao menos uma mensagem da segunda chamada.", 400, { requestId });
   }
 
   // O número próprio: desta organização, não arquivado, e fora do atendimento
@@ -174,7 +185,7 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
       return fail("validation_failed", "Número próprio não encontrado nesta empresa.", 400, { requestId });
     }
     const porQr = numeroPostaNaAgenda(canal.provider as string);
-    if (mensagens.some((m) => ("texto" in m) !== porQr)) {
+    if ([...mensagens, ...mensagensRechamada].some((m) => ("texto" in m) !== porQr)) {
       return fail(
         "validation_failed",
         porQr ? "Pelo número de QR, as mensagens são texto." : "Pelo número oficial, as mensagens são modelos aprovados.",
@@ -216,10 +227,19 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
       canal_proprio_id: canalProprioId,
       mensagens_canal_proprio: mensagens,
       limite_diario: limiteDiario,
+      chama_sem_cadastro: chamaSemCadastro,
+      rechama_apos_dias: rechamaAposDias,
+      dialogos_rechamada: dialogosRechamada,
+      mensagens_rechamada: mensagensRechamada,
     },
     { onConflict: "organization_id" },
   );
   if (error) return fail("internal_error", "Não foi possível salvar a abordagem de grupo.", 500, { requestId });
+
+  // PC-124: ligou a leitura das enquetes sem cadastro (ou a abordagem inteira com
+  // ela já marcada): quem votou nos últimos dias também entra. O cron relê.
+  const valia = atual.ligada && atual.chama_sem_cadastro;
+  const relerVotos = c.ligada && chamaSemCadastro && !valia ? await pedirRecuperacao(admin, org, new Date()) : false;
 
   // Desligou: ninguém da fila recebe mais nada, e o número de quem estava nela
   // não fica guardado esperando a chave voltar (o cron faria o mesmo na rodada
@@ -257,6 +277,10 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
       modo,
       mensagens_canal_proprio: mensagens.length,
       limite_diario: limiteDiario,
+      chama_sem_cadastro: chamaSemCadastro,
+      rechama_apos_dias: rechamaAposDias,
+      passos_da_segunda_chamada: passosDeNovo,
+      reler_votos: relerVotos,
       fila_descartada: descartadas,
     },
   });
