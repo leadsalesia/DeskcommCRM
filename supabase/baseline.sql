@@ -65941,3 +65941,16 @@ create index if not exists abordagens_de_grupo_enquete_vista
 do $f$ begin perform public.fn_aplicar_travas_de_suporte(); end $f$;
 
 notify pgrst, 'reload schema';
+
+-- ---- cadência da segunda chamada (migration 9072) ----
+alter table public.abordagem_grupo_config
+  add column if not exists intervalo_rechamada_h smallint;
+alter table public.abordagem_grupo_config
+  drop constraint if exists abordagem_grupo_config_intervalo_rechamada_h_check;
+alter table public.abordagem_grupo_config
+  add constraint abordagem_grupo_config_intervalo_rechamada_h_check
+  check (intervalo_rechamada_h is null or intervalo_rechamada_h between 12 and 168);
+comment on column public.abordagem_grupo_config.intervalo_rechamada_h is
+  'PC-125 (migration 9072): horas entre um toque e o seguinte da segunda chamada. Vazio = as mesmas da primeira sequência.';
+
+notify pgrst, 'reload schema';

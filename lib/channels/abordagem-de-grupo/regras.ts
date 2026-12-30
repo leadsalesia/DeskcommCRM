@@ -118,6 +118,8 @@ export const configSchema = z.strictObject({
   // mensagens (número próprio). Vazia = ninguém é chamado de novo.
   dialogos_rechamada: z.array(z.string().trim().regex(ID_DE_DIALOGO)).max(MAX_DIALOGOS).optional(),
   mensagens_rechamada: z.array(mensagemDoCanalProprioSchema).max(MAX_MENSAGENS).optional(),
+  /** Horas entre um toque e o seguinte da segunda chamada (PC-125); `null` = as mesmas da primeira. */
+  intervalo_rechamada_h: z.number().int().min(12).max(168).nullable().optional(),
 });
 type EntradaDaConfig = z.infer<typeof configSchema>;
 export type ConfigDaAbordagem = EntradaDaConfig &
@@ -132,6 +134,7 @@ export type ConfigDaAbordagem = EntradaDaConfig &
       | "rechama_apos_dias"
       | "dialogos_rechamada"
       | "mensagens_rechamada"
+      | "intervalo_rechamada_h"
     >
   >;
 
@@ -156,6 +159,7 @@ export const CONFIG_PADRAO: ConfigDaAbordagem = {
   rechama_apos_dias: null,
   dialogos_rechamada: [],
   mensagens_rechamada: [],
+  intervalo_rechamada_h: null,
 };
 
 /**
@@ -185,6 +189,7 @@ export function lerConfig(linha: unknown): ConfigDaAbordagem {
     rechama_apos_dias: l.rechama_apos_dias ?? null,
     dialogos_rechamada: l.dialogos_rechamada ?? [],
     mensagens_rechamada: l.mensagens_rechamada ?? [],
+    intervalo_rechamada_h: l.intervalo_rechamada_h ?? null,
   });
   if (!lido.success) return CONFIG_PADRAO;
   return {
@@ -197,17 +202,25 @@ export function lerConfig(linha: unknown): ConfigDaAbordagem {
     rechama_apos_dias: lido.data.rechama_apos_dias ?? null,
     dialogos_rechamada: lido.data.dialogos_rechamada ?? [],
     mensagens_rechamada: lido.data.mensagens_rechamada ?? [],
+    intervalo_rechamada_h: lido.data.intervalo_rechamada_h ?? null,
   };
 }
 
 /**
  * A configuração com o ROTEIRO desta pessoa: quem é chamado de novo (PC-124)
- * recebe a sequência própria, nunca a primeira outra vez, e sem o diálogo por
- * grupo (que é de boas-vindas). Tudo o mais vale igual.
+ * recebe a sequência própria, nunca a primeira outra vez, sem o diálogo por grupo
+ * (que é de boas-vindas) e no espaço próprio dela, se a empresa escolheu um
+ * (PC-125). Tudo o mais vale igual, inclusive os dias e o horário de envio.
  */
 export function roteiroDaPessoa(c: ConfigDaAbordagem, rechamada: boolean): ConfigDaAbordagem {
   if (!rechamada) return c;
-  return { ...c, dialogos: c.dialogos_rechamada, mensagens_canal_proprio: c.mensagens_rechamada, dialogo_por_grupo: {} };
+  return {
+    ...c,
+    dialogos: c.dialogos_rechamada,
+    mensagens_canal_proprio: c.mensagens_rechamada,
+    dialogo_por_grupo: {},
+    intervalo_toques_h: c.intervalo_rechamada_h ?? c.intervalo_toques_h,
+  };
 }
 
 /** Entre duas SEGUNDAS chamadas da mesma pessoa: quem vota toda semana não recebe as mesmas mensagens toda semana. */

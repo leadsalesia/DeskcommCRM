@@ -166,6 +166,7 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
   const rechamaAposDias = c.rechama_apos_dias !== undefined ? c.rechama_apos_dias : atual.rechama_apos_dias;
   const dialogosRechamada = c.dialogos_rechamada ?? atual.dialogos_rechamada;
   const mensagensRechamada = c.mensagens_rechamada ?? atual.mensagens_rechamada;
+  const intervaloRechamada = c.intervalo_rechamada_h !== undefined ? c.intervalo_rechamada_h : atual.intervalo_rechamada_h;
 
   // PC-124: ligou a leitura das enquetes sem cadastro (ou a abordagem inteira com
   // ela já marcada). Quem votou nos últimos dias entra, a não ser que a empresa
@@ -248,6 +249,7 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
       rechama_apos_dias: rechamaAposDias,
       dialogos_rechamada: dialogosRechamada,
       mensagens_rechamada: mensagensRechamada,
+      intervalo_rechamada_h: intervaloRechamada,
       ...(soDaquiParaAFrente
         ? {
             votos_valem_desde: new Date().toISOString(),
@@ -304,6 +306,7 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
       chama_sem_cadastro: chamaSemCadastro,
       rechama_apos_dias: rechamaAposDias,
       passos_da_segunda_chamada: passosDeNovo,
+      intervalo_rechamada_h: intervaloRechamada,
       reler_votos: relerVotos,
       fila_descartada: descartadas,
     },
