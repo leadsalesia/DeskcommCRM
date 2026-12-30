@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { bancoFalso } from "@/tests/helpers/banco-falso-da-abordagem";
 
 import { cortarOpcao, idCurtoDaMensagem, lerEnquetePostada, pareceRecusa, registrarEnquetePostada } from "./enquete-vista";
-import { inicioDaRecuperacao } from "./pedido-de-releitura";
+import { inicioDaRecuperacao, pedirRecuperacao } from "./pedido-de-releitura";
 import { MAX_TENTATIVAS, recuperarVotos, VOTOS_POR_RODADA, type FerramentasDoCanal, type PedidoDeReleitura } from "./recuperar";
 import { hashDoTelefone, lerConfig } from "./regras";
 import { registrarVotoIlegivel, registrarVotoNaEnquete, segueCadastro } from "./voto";
@@ -122,7 +122,7 @@ describe("leitura pura", () => {
     "Só olhando", "Depois", "Depois eu vejo", "Nunca quis", "Desisti", "Já sou cliente", "Obrigada, não", "Quero não", "Não, já fiz", "Não. Já tenho advogado",
     "Não vou começar agora", "Não quero participar", "Não quero mais", "Não posso este ano", "Quero, mas não posso agora",
     "Não quero contato", "Não quero receber mensagens", "Não me chame", "Não tenho interesse em entrar com processo", "Não vou fazer a cirurgia",
-    "Não, já operei", "Não, vou esperar",
+    "Não, já operei", "Não, vou esperar", "Não, só olhando", "Não quero ser chamada",
   ])("recusa: %s", (o) => expect(pareceRecusa(o)).toBe(true));
   it.each([
     SIM, "Quero fazer pelo convênio 🙂", "Tenho dúvidas antes de começar", "Não sei se tenho direito", "Ainda não sei", "Já entrei com o pedido", "Opção A", "Notícias",
@@ -525,8 +525,13 @@ describe("quem votou antes", () => {
           arquivado(2, voto([NAO], { msg: outra, autor: ADM }), "2026-12-30T13:43:00+00:00"),
         ],
       });
-    expect((await rodar(montar(), canal([DONO]))).chamados).toBe(1);
-    expect((await rodar(montar(), canal([DONO, ADM]))).chamados).toBe(0);
+    const chamadosNoFim = async (administradores: string[]) => {
+      const banco = montar();
+      while (!(await rodar(banco, canal(administradores))).terminou);
+      return banco.tabelas.abordagens_de_grupo!.length;
+    };
+    expect(await chamadosNoFim([DONO])).toBe(1);
+    expect(await chamadosNoFim([DONO, ADM])).toBe(0);
     // Sem saber quem postou, o "sim" espera; confirmado, a recusa vale.
     const b = montar();
     expect(await rodar(b, canal(null))).toMatchObject({ chamados: 0, terminou: false });
@@ -547,6 +552,31 @@ describe("quem votou antes", () => {
     const b = cenario({ abordagem_grupo_config: [config({ recuperar_votos_desde: DESDE })], webhook_events_log: [arquivado(1, voto([SIM]), "2026-12-30T13:42:00+00:00")] });
     expect(await rodar(b, canal(), Date.now() - 1)).toEqual({ lidos: 0, chamados: 0, terminou: false });
     expect(b.tabelas.abordagem_grupo_config![0]!.recuperar_votos_desde).toBe(DESDE);
+  });
+
+  it("⭐ a empresa disse que só valem os votos daqui para a frente: nenhum pedido alcança os de antes", async () => {
+    const b = cenario({
+      abordagem_grupo_config: [config({ votos_valem_desde: "2026-12-30T13:42:30+00:00" })],
+      webhook_events_log: [arquivado(1, voto([SIM]), "2026-12-30T13:42:00+00:00"), arquivado(2, voto([SIM], { lid: "100000000000012" }), "2026-12-30T13:43:00+00:00")],
+    });
+    expect(await pedirRecuperacao(b.admin, ORG, AGORA)).toBe(true);
+    expect(b.tabelas.abordagem_grupo_config![0]!.recuperar_votos_desde).toBe("2026-12-30T13:42:30+00:00");
+    expect(await rodar(b)).toEqual({ lidos: 1, chamados: 1, terminou: true });
+  });
+
+  it("⭐ canal lento ao dizer quem administra não segura os votos sem relação com a dúvida", async () => {
+    const outra = "3EB0EEEE1111FFFF3333";
+    const b = cenario({
+      abordagem_grupo_config: [config({ recuperar_votos_desde: DESDE })],
+      webhook_events_log: [
+        arquivado(1, voto([SIM]), "2026-12-30T13:42:00+00:00"),
+        arquivado(2, voto([SIM], { lid: "100000000000012" }), "2026-12-30T13:42:30+00:00"),
+        arquivado(3, voto([NAO], { msg: outra, autor: ADM }), "2026-12-30T13:43:00+00:00"),
+      ],
+    });
+    const c = { ...canal(), lerAdministradores: async () => { throw new Error("tempo"); } };
+    expect((await rodar(b, c)).chamados).toBe(1);
+    expect(b.tabelas.abordagens_de_grupo).toHaveLength(1);
   });
 
   it("nunca lê antes de 7 dias, e a data do banco volta inteira", () => {

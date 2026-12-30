@@ -13,6 +13,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 
 import { pedirRecuperacao } from "@/lib/channels/abordagem-de-grupo/pedido-de-releitura";
 import { configSchema, ESTADOS, lerConfig } from "@/lib/channels/abordagem-de-grupo/regras";
@@ -31,6 +32,12 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const RECURSO = "abordagem_grupo_config";
+
+/**
+ * `reler_votos` é a pergunta de quem LIGA a leitura das enquetes sem cadastro:
+ * chamar também quem votou nos últimos dias? `false` = só votos daqui para a frente.
+ */
+const corpoSchema = configSchema.extend({ reler_votos: z.boolean().optional() });
 
 interface GrupoVisto {
   chat_id: string;
@@ -124,7 +131,7 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
   const authz = await requireRole("admin", { requestId, resource: RECURSO });
   if (!authz.ok) return authz.response;
 
-  const corpo = configSchema.safeParse(await req.json().catch(() => null));
+  const corpo = corpoSchema.safeParse(await req.json().catch(() => null));
   if (!corpo.success) {
     return fail("validation_failed", "Configuração inválida.", 400, { requestId, details: corpo.error.flatten() });
   }
@@ -155,6 +162,12 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
   const rechamaAposDias = c.rechama_apos_dias !== undefined ? c.rechama_apos_dias : atual.rechama_apos_dias;
   const dialogosRechamada = c.dialogos_rechamada ?? atual.dialogos_rechamada;
   const mensagensRechamada = c.mensagens_rechamada ?? atual.mensagens_rechamada;
+
+  // PC-124: ligou a leitura das enquetes sem cadastro (ou a abordagem inteira com
+  // ela já marcada). Quem votou nos últimos dias entra, a não ser que a empresa
+  // tenha dito que só valem os votos daqui para a frente.
+  const passouAValer = c.ligada && chamaSemCadastro && !(atual.ligada && atual.chama_sem_cadastro);
+  const soDaquiParaAFrente = passouAValer && c.reler_votos === false;
 
   if (c.ligada && c.grupos.length === 0) {
     return fail("validation_failed", "Para ligar, escolha ao menos um grupo.", 400, { requestId });
@@ -231,15 +244,13 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
       rechama_apos_dias: rechamaAposDias,
       dialogos_rechamada: dialogosRechamada,
       mensagens_rechamada: mensagensRechamada,
+      ...(passouAValer ? { votos_valem_desde: soDaquiParaAFrente ? new Date().toISOString() : null } : {}),
     },
     { onConflict: "organization_id" },
   );
   if (error) return fail("internal_error", "Não foi possível salvar a abordagem de grupo.", 500, { requestId });
 
-  // PC-124: ligou a leitura das enquetes sem cadastro (ou a abordagem inteira com
-  // ela já marcada): quem votou nos últimos dias também entra. O cron relê.
-  const valia = atual.ligada && atual.chama_sem_cadastro;
-  const relerVotos = c.ligada && chamaSemCadastro && !valia ? await pedirRecuperacao(admin, org, new Date()) : false;
+  const relerVotos = passouAValer && !soDaquiParaAFrente ? await pedirRecuperacao(admin, org, new Date()) : false;
 
   // Desligou: ninguém da fila recebe mais nada, e o número de quem estava nela
   // não fica guardado esperando a chave voltar (o cron faria o mesmo na rodada

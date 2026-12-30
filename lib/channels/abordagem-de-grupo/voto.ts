@@ -400,7 +400,7 @@ async function enqueteSemCadastro(
   const mensagem = idCurtoDaMensagem(voto.mensagem);
   if (!voto.mensagem || !mensagem || voto.autorDaEnquete === undefined) return null;
   if (await ehDeSoPostagem(admin, org, voto, enquetes, agora)) return null;
-  if (await postadaPelaAgenda(admin, org, voto.grupo, mensagem)) return null;
+  if (await postadaPelaAgenda(admin, org, mensagem)) return null;
 
   const jaVista = await acharVista(admin, org, voto.grupo, mensagem);
   const original = jaVista?.pergunta ? null : await enqueteDoArquivo(admin, org, voto.mensagem);

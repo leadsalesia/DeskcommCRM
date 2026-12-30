@@ -65894,7 +65894,8 @@ alter table public.abordagem_grupo_config
   add column if not exists mensagens_rechamada jsonb not null default '[]'::jsonb,
   add column if not exists recuperar_votos_desde timestamptz,
   add column if not exists recuperar_votos_falha_desde timestamptz,
-  add column if not exists recuperar_votos_tentativas smallint not null default 0;
+  add column if not exists recuperar_votos_tentativas smallint not null default 0,
+  add column if not exists votos_valem_desde timestamptz;
 alter table public.abordagem_grupo_config
   drop constraint if exists abordagem_grupo_config_rechama_apos_dias_check;
 alter table public.abordagem_grupo_config
@@ -65921,6 +65922,8 @@ comment on column public.abordagem_grupo_config.mensagens_rechamada is
   'PC-124 (migration 9071): o mesmo, para o modo número próprio (formato de mensagens_canal_proprio).';
 comment on column public.abordagem_grupo_config.recuperar_votos_falha_desde is
   'PC-124 (migration 9071): o voto mais antigo que falhou nesta passada da releitura (número não traduzido, banco fora); a passada seguinte recomeça dele.';
+comment on column public.abordagem_grupo_config.votos_valem_desde is
+  'PC-124 (migration 9071): a releitura nunca alcança voto anterior a esta hora (quem ligou a chave escolheu valer só dali para a frente). Vazio = até 7 dias para trás.';
 comment on column public.abordagem_grupo_config.recuperar_votos_tentativas is
   'PC-124 (migration 9071): quantas passadas a releitura já repetiu por causa de voto que falhou.';
 comment on column public.abordagem_grupo_config.recuperar_votos_desde is

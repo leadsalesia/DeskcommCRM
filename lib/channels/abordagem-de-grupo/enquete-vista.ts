@@ -103,7 +103,7 @@ const NAO_COM_MOTIVO =
 const NAO_PAUSA_ESPERAR = /^[^\p{L}]*nao\s*[,.;:–—-]+\s*(?:eu )?(?:vou|prefiro|quero) (?:esperar|aguardar|pensar)\b/u;
 const QUERO_MAS_NAO = new RegExp(`\\bmas (?:(?:${TEMPO}) )*nao(?: (?:posso|consigo|vou))?(?: (?:${TEMPO}))*$`);
 const OUTRA_RECUSA =
-  /^(?:(?:nunca|nenhum|nenhuma|depois|particular|outra hora|talvez depois|mais tarde)$|(?:nunca (?:quis|quero|vou)|nenhuma? (?:d[aeo]s?|delas|deles|opcao|alternativa)|sem interesse|desisti|dispenso|ja sou cliente|prefiro nao|(?:prefiro|quero|vou|pretendo)(?: (?:fazer|pagar|ir))?(?: (?:no|pelo|por|de))? particular|(?:prefiro|quero|vou) (?:esperar|aguardar)|(?:so|apenas|estou so) (?:olhando|acompanhando|observando|curios[oa])|mais (?:pra|para|a) frente|depois (?:eu )?(?:vejo|penso|decido|falo|respondo)|deixa (?:pra|para) depois)\b)/;
+  /^(?:(?:nunca|nenhum|nenhuma|depois|particular|outra hora|talvez depois|mais tarde)$|(?:nunca (?:quis|quero|vou)|nenhuma? (?:d[aeo]s?|delas|deles|opcao|alternativa)|sem interesse|desisti|dispenso|ja sou cliente|prefiro nao|(?:prefiro|quero|vou|pretendo)(?: (?:fazer|pagar|ir))?(?: (?:no|pelo|por|de))? particular|(?:prefiro|quero|vou) (?:esperar|aguardar)|(?:so|apenas|estou so) (?:olhando|acompanhando|observando|curios[oa])|mais (?:pra|para|a) frente|depois (?:eu )?(?:vejo|penso|decido|falo|respondo)|nao (?:so|apenas) (?:olhando|acompanhando|observando)|nao quero ser (?:chamad[oa]|contatad[oa])|deixa (?:pra|para) depois)\b)/;
 
 /**
  * A opção é uma recusa? Regra de texto, sem IA: na dúvida responde `false` (a
@@ -197,17 +197,17 @@ export async function papeisDasVistas(admin: SupabaseClient, org: string, mensag
   return new Map(((data ?? []) as Array<{ mensagem_id: string; autor: AutorDaEnquete }>).map((v) => [v.mensagem_id, v.autor]));
 }
 
-/** Esta mensagem saiu pela agenda dos grupos do CRM? Então quem manda é o cadastro. */
-export async function postadaPelaAgenda(admin: SupabaseClient, org: string, grupo: string, mensagem: string): Promise<boolean> {
-  const { data, error } = await admin
-    .from("agenda_grupos_postagens")
-    .select("id")
-    .eq("organization_id", org)
-    .eq("group_chat_id", grupo)
-    .eq("mensagem_id", mensagem)
-    .limit(1);
+/** Destas mensagens, as que saíram pela agenda dos grupos do CRM (nelas quem manda é o cadastro). */
+export async function postadasPelaAgenda(admin: SupabaseClient, org: string, mensagens: string[]): Promise<Set<string>> {
+  if (mensagens.length === 0) return new Set();
+  const { data, error } = await admin.from("agenda_grupos_postagens").select("mensagem_id").eq("organization_id", org).in("mensagem_id", mensagens);
   if (error) throw new Error(`postagens ilegíveis (${error.code ?? "sem_codigo"})`);
-  return (data ?? []).length > 0;
+  return new Set(((data ?? []) as Array<{ mensagem_id: string }>).map((p) => p.mensagem_id));
+}
+
+/** Esta mensagem saiu pela agenda dos grupos do CRM? */
+export async function postadaPelaAgenda(admin: SupabaseClient, org: string, mensagem: string): Promise<boolean> {
+  return (await postadasPelaAgenda(admin, org, [mensagem])).has(mensagem);
 }
 
 /** A mensagem original da enquete, se o arquivo de webhooks ainda a guarda. `id` é o do voto, inteiro. */
@@ -309,7 +309,7 @@ export async function registrarEnquetePostada(
     if (error) throw new Error(`configuração ilegível (${error.code ?? "sem_codigo"})`);
     const config = lerConfig(data);
     if (!config.ligada || !config.chama_sem_cadastro || !config.grupos.includes(enquete.grupo)) return null;
-    if (await postadaPelaAgenda(admin, org, enquete.grupo, enquete.mensagem)) return null;
+    if (await postadaPelaAgenda(admin, org, enquete.mensagem)) return null;
     const vista = await guardarVista(admin, {
       org,
       sessaoId: sessao.id,

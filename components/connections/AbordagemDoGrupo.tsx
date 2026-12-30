@@ -56,6 +56,9 @@ export function AbordagemDoGrupo() {
   const [dialogosTexto, setDialogosTexto] = useState<string[]>(["", "", ""]);
   const [deNovoTexto, setDeNovoTexto] = useState<string[]>(["", "", ""]);
   const [ignoradosTexto, setIgnoradosTexto] = useState("");
+  // Pergunta de quem está LIGANDO a leitura sem cadastro; depois de salva, some.
+  const [jaValia, setJaValia] = useState(false);
+  const [relerVotos, setRelerVotos] = useState(true);
 
   useEffect(() => {
     let vivo = true;
@@ -64,6 +67,7 @@ export function AbordagemDoGrupo() {
       .then(({ data }) => {
         if (!vivo) return;
         setEstado(data);
+        setJaValia(data.config.ligada && data.config.chama_sem_cadastro);
         const d = [...data.config.dialogos];
         while (d.length < 3) d.push("");
         setDialogosTexto(d);
@@ -119,7 +123,8 @@ export function AbordagemDoGrupo() {
   async function salvar() {
     setSalvando(true);
     try {
-      await apiClient.put(ROTA, { ...c, dialogos, dialogo_por_grupo: porGrupo, dialogos_rechamada: deNovo, numeros_ignorados: ignorados });
+      await apiClient.put(ROTA, { ...c, dialogos, dialogo_por_grupo: porGrupo, dialogos_rechamada: deNovo, numeros_ignorados: ignorados, reler_votos: relerVotos });
+      setJaValia(c.ligada && c.chama_sem_cadastro);
       toast.success(t("Abordagem de grupo salva."));
     } catch (e) {
       showApiError(e);
@@ -233,8 +238,14 @@ export function AbordagemDoGrupo() {
           <span>{t("Chamar quem vota em qualquer enquete destes grupos, mesmo sem cadastrar")}</span>
         </label>
         <p className="text-xs text-muted-foreground">
-          {t("Vale para enquete postada pelo próprio número ou por um administrador do grupo. Quem vota numa opção de recusa (\"não\", \"prefiro particular\") não é chamado. Ao ligar, quem votou nos últimos 7 dias também entra na fila. O número precisa estar conectado na hora em que a enquete é postada.")}
+          {t("Vale para enquete postada pelo próprio número ou por um administrador do grupo. Quem vota numa opção de recusa (\"não\", \"prefiro particular\") não é chamado. O número precisa estar conectado na hora em que a enquete é postada.")}
         </p>
+        {c.chama_sem_cadastro && !jaValia && (
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={relerVotos} onChange={(e) => setRelerVotos(e.target.checked)} />
+            <span>{t("Chamar também quem votou nos últimos 7 dias (desmarque se a equipe já chamou essas pessoas)")}</span>
+          </label>
+        )}
         <div className="flex flex-col gap-1.5 sm:max-w-sm">
           <Label htmlFor="abordagem-rechamar">{t("Votou de novo: chamar quem já recebeu a sequência depois de (dias)")}</Label>
           <Input

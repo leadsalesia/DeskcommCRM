@@ -22,11 +22,25 @@ export function inicioDaRecuperacao(agora: Date, desde?: string): string {
   return desde && new Date(desde).getTime() > piso ? desde : new Date(piso).toISOString();
 }
 
-/** Marca o pedido, do começo e com as tentativas zeradas. Sem as duas chaves ligadas, não alcança linha nenhuma. */
+/**
+ * Marca o pedido, do começo e com as tentativas zeradas. Sem as duas chaves ligadas,
+ * não alcança linha nenhuma. `votos_valem_desde` é a escolha da empresa ao ligar:
+ * voto anterior a ela (gente que a equipe já chamou à mão) nunca é relido.
+ */
 export async function pedirRecuperacao(admin: SupabaseClient, org: string, agora: Date): Promise<boolean> {
+  const { data, error: erroLeitura } = await admin
+    .from("abordagem_grupo_config")
+    .select("votos_valem_desde")
+    .eq("organization_id", org)
+    .maybeSingle();
+  if (erroLeitura) {
+    logger.warn("abordagem-de-grupo: não li desde quando os votos valem; não pedi a releitura", { organization_id: org, error: erroLeitura.message });
+    return false;
+  }
+  const valemDesde = (data as { votos_valem_desde: string | null } | null)?.votos_valem_desde ?? undefined;
   const { error } = await admin
     .from("abordagem_grupo_config")
-    .update({ recuperar_votos_desde: inicioDaRecuperacao(agora), recuperar_votos_falha_desde: null, recuperar_votos_tentativas: 0 })
+    .update({ recuperar_votos_desde: inicioDaRecuperacao(agora, valemDesde), recuperar_votos_falha_desde: null, recuperar_votos_tentativas: 0 })
     .eq("organization_id", org)
     .eq("ligada", true)
     .eq("chama_sem_cadastro", true);

@@ -26,7 +26,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { logger } from "@/lib/logger";
 import { getWahaClient } from "@/lib/waha/client";
 
-import { autorVale, idCurtoDaMensagem, papeisDasVistas, pareceRecusa, type LeitorDeAdministradores } from "./enquete-vista";
+import { autorVale, idCurtoDaMensagem, papeisDasVistas, pareceRecusa, postadasPelaAgenda, type LeitorDeAdministradores } from "./enquete-vista";
 import { inicioDaRecuperacao } from "./pedido-de-releitura";
 import type { ConfigDaAbordagem } from "./regras";
 import { apresentarEnquete, lerVoto, registrarVotoNaEnquete, type DesfechoDoVoto, type OpcoesDoVoto, type VotoNoGrupo } from "./voto";
@@ -136,13 +136,11 @@ export async function recuperarVotos(
   const sessaoDo = (aviso: AvisoArquivado) => ({ id: aviso.channel_session_id!, organization_id: org });
   const registrar = async (aviso: AvisoArquivado, releitura: boolean) =>
     registrarVotoNaEnquete(admin, sessaoDo(aviso), aviso.payload, await opcoesPara(aviso, releitura));
-  const recusas = await ultimasRecusas(admin, org, p.config.grupos, votos, async (voto, i) => {
-    const aviso = avisos[i]!;
-    if (aviso.channel_session_id) await apresentarEnquete(admin, sessaoDo(aviso), voto, await opcoesPara(aviso, true));
-  });
+  const recusas = await ultimasRecusas(admin, org, p.config.grupos, votos);
 
   const chamadas = new Set<string>();
   let { falhaDesde, tentativas } = pedido;
+  let foraDesde: string | null = null;
   let gastou = false;
   let lidos = 0;
   for (const i of daVez) {
@@ -157,6 +155,7 @@ export async function recuperarVotos(
     // grupo: espera saber, em vez de chamar quem talvez tenha recusado.
     if (fora || (recusas.emDuvida.get(voto.quem) ?? -1) > i) {
       falhaDesde = maisAntigo(falhaDesde, aviso.received_at);
+      if (fora) foraDesde = maisAntigo(foraDesde, aviso.received_at);
       gastou ||= !fora;
       continue;
     }
@@ -168,6 +167,17 @@ export async function recuperarVotos(
     }
   }
   if (gastou) tentativas += 1;
+
+  // Depois dos votos, e uma por rodada: perguntar quem administra o grupo pode
+  // demorar, e a dúvida de uma pessoa não segura as outras.
+  const aSaber = recusas.aSaber.find((i) => avisos[i]!.channel_session_id !== null);
+  if (aSaber !== undefined && !(await foraDoAr(avisos[aSaber]!))) {
+    try {
+      await apresentarEnquete(admin, sessaoDo(avisos[aSaber]!), votos[aSaber]!, await opcoesPara(avisos[aSaber]!, true));
+    } catch (err) {
+      logger.warn("abordagem-de-grupo: não soube quem postou a enquete", { organization_id: org, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
 
   // Quem foi posto na fila agora e votou de novo ENQUANTO esta rodada lia: o voto
   // na hora não achou linha nenhuma para tirar. Passa outra vez, como voto da hora.
@@ -184,8 +194,12 @@ export async function recuperarVotos(
     return { ...desfecho, terminou: false };
   }
   if (falhaDesde && tentativas < MAX_TENTATIVAS) {
-    const recomeco = new Date(new Date(falhaDesde).getTime() - 1).toISOString();
-    await andar(admin, org, pedido.desde, { desde: recomeco, falhaDesde: null, tentativas });
+    await andar(admin, org, pedido.desde, { desde: umPoucoAntes(falhaDesde), falhaDesde: null, tentativas });
+    return { ...desfecho, terminou: false };
+  }
+  if (foraDesde) {
+    // Desistiu dos que o canal não traduz, não dos que esperam o número voltar.
+    await andar(admin, org, pedido.desde, { desde: umPoucoAntes(foraDesde), falhaDesde: null, tentativas: 0 });
     return { ...desfecho, terminou: false };
   }
   if (falhaDesde) logger.warn("abordagem-de-grupo: votos antigos ficaram sem chamada depois de todas as tentativas", { organization_id: org });
@@ -198,42 +212,41 @@ interface Recusas {
   valem: Map<string, number>;
   /** O mesmo, para enquete de quem ainda não se sabe se administra o grupo. */
   emDuvida: Map<string, number>;
+  /** Um voto de cada enquete em dúvida, para o CRM perguntar quem a postou. */
+  aSaber: number[];
 }
 
 /**
  * A última recusa de cada pessoa, em grupo da lista. A de enquete de participante
- * comum não chama ninguém e também não cala ninguém. A enquete de outra pessoa que
- * o CRM ainda não conhece, ou cujo autor não foi confirmado, é apresentada antes
- * (sem efeito na fila), para se saber quem a postou.
+ * comum não chama ninguém e também não cala ninguém; a que saiu pela agenda do CRM
+ * é da empresa e cala. De quem postou as outras, só se sabe o que já está gravado.
  */
 async function ultimasRecusas(
   admin: SupabaseClient,
   org: string,
   grupos: readonly string[],
   votos: ReadonlyArray<VotoNoGrupo | null>,
-  apresentar: (voto: VotoNoGrupo, i: number) => Promise<void>,
 ): Promise<Recusas> {
   const recusas = votos.flatMap((voto, i) =>
-    voto && voto.opcoes.length > 0 && grupos.includes(voto.grupo) && voto.opcoes.every(pareceRecusa) ? [{ voto, i }] : [],
+    voto && voto.opcoes.length > 0 && grupos.includes(voto.grupo) && voto.opcoes.every(pareceRecusa)
+      ? [{ quem: voto.quem, i, mensagem: voto.autorDaEnquete === null ? null : idCurtoDaMensagem(voto.mensagem) }]
+      : [],
   );
-  const deOutros = new Map<string, { voto: VotoNoGrupo; i: number }>();
-  for (const r of recusas) {
-    const mensagem = r.voto.autorDaEnquete === null ? null : idCurtoDaMensagem(r.voto.mensagem);
-    if (mensagem) deOutros.set(mensagem, r);
-  }
-  const ids = [...deOutros.keys()];
-  let papeis = await papeisDasVistas(admin, org, ids);
-  const aSaber = ids.filter((id) => (papeis.get(id) ?? "nao_confirmado") === "nao_confirmado");
-  for (const id of aSaber) await apresentar(deOutros.get(id)!.voto, deOutros.get(id)!.i);
-  if (aSaber.length > 0) papeis = await papeisDasVistas(admin, org, ids);
+  const ids = [...new Set(recusas.flatMap((r) => r.mensagem ?? []))];
+  const papeis = await papeisDasVistas(admin, org, ids);
+  const daAgenda = await postadasPelaAgenda(admin, org, ids.filter((id) => !papeis.has(id)));
 
-  const saida: Recusas = { valem: new Map(), emDuvida: new Map() };
-  for (const { voto, i } of recusas) {
-    const papel = voto.autorDaEnquete === null ? "proprio" : papeis.get(idCurtoDaMensagem(voto.mensagem) ?? "");
-    // Sem linha: saiu pela agenda do CRM, que é da empresa.
-    if (papel === undefined || autorVale(papel)) saida.valem.set(voto.quem, i);
-    else if (papel === "nao_confirmado") saida.emDuvida.set(voto.quem, i);
+  const saida: Recusas = { valem: new Map(), emDuvida: new Map(), aSaber: [] };
+  const perguntar = new Map<string, number>();
+  for (const { quem, i, mensagem } of recusas) {
+    const papel = mensagem === null || daAgenda.has(mensagem) ? "proprio" : (papeis.get(mensagem) ?? "nao_confirmado");
+    if (autorVale(papel)) saida.valem.set(quem, i);
+    else if (papel === "nao_confirmado") {
+      saida.emDuvida.set(quem, i);
+      perguntar.set(mensagem!, i);
+    }
   }
+  saida.aSaber = [...perguntar.values()];
   return saida;
 }
 
@@ -248,6 +261,10 @@ async function lerVotos(admin: SupabaseClient, org: string, desde: string, teto:
     .limit(teto);
   if (error) throw new Error(`votos do arquivo ilegíveis (${error.code ?? "sem_codigo"})`);
   return (data ?? []) as unknown as AvisoArquivado[];
+}
+
+function umPoucoAntes(quando: string): string {
+  return new Date(new Date(quando).getTime() - 1).toISOString();
 }
 
 function maisAntigo(a: string | null, b: string): string {
