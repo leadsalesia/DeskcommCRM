@@ -20,7 +20,7 @@
  *     texto que já passou pela cadeia de guardas na 1ª tentativa. `sent`,
  *     `already_sent` e `queued` contam como entregues a caminho → `reenviado`;
  *     `blocked` → `desistiu`; `failed`/`unavailable` → `falhou` (a fila tenta de
- *     novo, com a espera crescente dela, até esgotar `max_attempts`).
+ *     novo, com a espera crescente dela, e segue insistindo depois de `max_attempts`: `insistencia.ts`).
  *
  * Ajustes da revisão independente (30/11, 1ª volta Reprovado):
  *   - o lead escreveu DEPOIS da 1ª falha → `nada`: o texto antigo foi escrito

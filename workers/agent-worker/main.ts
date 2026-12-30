@@ -115,8 +115,12 @@ import {
   deveEsperarSaldo,
   encerrarAvisoDeFaltaDeSaldo,
   esperouPorSaldo,
-  jaNaoHaOQueResponder,
 } from "@/lib/agent-engine/queue/espera-de-saldo";
+import {
+  encerrarAvisosDaInsistencia,
+  estaInsistindo,
+  motivoParaNaoResponder,
+} from "@/lib/agent-engine/queue/insistencia";
 import {
   claimJobs,
   completeJob,
@@ -147,8 +151,8 @@ function errMsg(err: unknown): string {
  * declara a propriedade com a razão escrita ao lado.
  *
  * Sem esta distinção, um bloqueio por orçamento ia para `failJob`, que reagenda
- * até `max_attempts` (5) e então insere um `job_dead` **crítico por job, sem
- * dedup**: N conversas × 5 tentativas viravam N alertas críticos rotulados "Uma
+ * até `max_attempts` (5) e então abre um aviso **crítico por job ou conversa**:
+ * N conversas × 5 tentativas viravam N alertas críticos rotulados "Uma
  * tarefa do assistente falhou", afogando o único `budget_exceeded` — que é o
  * alerta que explica. O precedente está escrito no próprio `queue.ts`: "Caso
  * real desta VPS: 16 alertas críticos idênticos".
@@ -266,6 +270,11 @@ export async function startWorker(
         if (reaped.revived + reaped.dead > 0) log.warn("reaper devolveu jobs órfãos", reaped);
       })
       .catch((err: unknown) => log.error("reaper falhou", { error: errMsg(err) }));
+    // Pessoa que assume a conversa interrompe o job por gatilho no banco, sem passar
+    // pelo worker: é este tique que fecha o aviso dela.
+    encerrarAvisosDaInsistencia(pool).catch((err: unknown) =>
+      log.error("avisos de cliente esperando não foram encerrados", { error: errMsg(err) }),
+    );
     // O AVISO DE LAÇO PARADO (#2505) sai do relógio do reaper, e não do laço:
     // um laço travado não pode ser quem avisa de si mesmo. No caso saudável o
     // custo é um UPDATE que casa zero linhas, e `sincronizarAvisoDoDrain` nunca
@@ -407,6 +416,15 @@ export async function startWorker(
     cacheHitAlertMinRuns: env.CACHE_HIT_ALERT_MIN_RUNS,
   };
 
+  /** O job já está concluído aqui: falhar em fechar o aviso não pode desfazê-lo. */
+  const fecharAvisosDaInsistencia = async (): Promise<void> => {
+    try {
+      await encerrarAvisosDaInsistencia(pool);
+    } catch (avisoErr) {
+      log.error("avisos de cliente esperando não foram encerrados", { error: errMsg(avisoErr) });
+    }
+  };
+
   const runJob = async (job: JobRow): Promise<void> => {
     try {
       const handler = handlers.get(job.kind);
@@ -418,20 +436,24 @@ export async function startWorker(
         await handler(job, pool, { workerId });
         return;
       }
-      // Voltou de uma espera de saldo (`espera-de-saldo.ts`): se, enquanto a IA
-      // esperava, alguém do nosso lado já respondeu o cliente, não há o que
-      // responder — sair agora seria repetir quem já atendeu.
-      if (esperouPorSaldo(job) && (await jaNaoHaOQueResponder(pool, job))) {
+      // Voltou de uma espera de saldo (`espera-de-saldo.ts`) ou está insistindo
+      // depois de falhar (`insistencia.ts`): pode já não haver o que responder, e
+      // sair agora seria repetir quem já atendeu.
+      const motivo = await motivoParaNaoResponder(pool, job);
+      if (motivo !== null) {
         await completeJob(pool, job.id, workerId, undefined, claimOfJob(job)?.acquired_at);
-        log.info("job encerrado: a conversa foi respondida enquanto a IA esperava saldo", {
+        if (estaInsistindo(job)) await fecharAvisosDaInsistencia();
+        log.info("job encerrado sem responder: não havia mais o que responder", {
           job_id: job.id,
           kind: job.kind,
+          motivo,
         });
         return;
       }
       await withServiceJob(pool, job, () => handler(job, pool, { workerId }));
       await completeJob(pool, job.id, workerId, undefined, claimOfJob(job)?.acquired_at);
       log.info("job concluído", { job_id: job.id, kind: job.kind });
+      if (estaInsistindo(job)) await fecharAvisosDaInsistencia();
       if (esperouPorSaldo(job)) {
         try {
           await encerrarAvisoDeFaltaDeSaldo(pool, job.organization_id);
@@ -476,7 +498,7 @@ export async function startWorker(
       }
       // Conta do provedor sem crédito: a resposta espera a recarga, sem gastar
       // tentativa, até o teto de `espera-de-saldo.ts` — e a Central diz a causa.
-      // Passado o teto, segue o caminho comum abaixo (`failJob` → `job_dead`).
+      // Passado o teto, segue o caminho comum abaixo (`failJob`).
       if (deveEsperarSaldo(job, err)) {
         log.warn("provedor de IA sem saldo — resposta esperando a recarga", {
           job_id: job.id,

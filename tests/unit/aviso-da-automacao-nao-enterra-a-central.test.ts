@@ -67,6 +67,9 @@ describe("a rajada não enterra a Central", () => {
     // Sem este filtro, um aviso que o operador JÁ resolveu calaria os próximos:
     // ele tratou, o problema voltou, e ele não seria informado.
     expect(filtros.status).toBe("open");
+    // O mesmo `kind` serve a outros avisos: sem o título, a resposta que segue
+    // tentando na conversa A calaria a automação que falhou na conversa B.
+    expect(filtros.title).toBe("Uma automação não conseguiu falar com o cliente");
     // 15 minutos antes de `agora`. Cravado de propósito: encurtar a janela em
     // silêncio traz a rajada de volta, e alargá-la esconde falha nova.
     expect(filtros.created_at).toBe("2026-08-25T11:45:00.000Z");
