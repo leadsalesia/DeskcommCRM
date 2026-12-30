@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CHANNEL_PROVIDER_ATENDIMENTO_EXTERNO } from "@/lib/channels/capabilities";
 import { bancoFalso } from "@/tests/helpers/banco-falso-da-abordagem";
 
 /**
@@ -42,7 +43,7 @@ beforeEach(() => {
   banco = bancoFalso({
     abordagem_grupo_config: [],
     abordagens_de_grupo: [],
-    channel_sessions: [{ id: OFICIAL, organization_id: ORG, provider: "chatguru" }],
+    channel_sessions: [{ id: OFICIAL, organization_id: ORG, provider: CHANNEL_PROVIDER_ATENDIMENTO_EXTERNO }],
   });
 });
 
