@@ -22,6 +22,7 @@ describe("pode chamar o contato que já existe", () => {
     expect(podeChamarContato({ conversouNasUltimasHoras: true, ehCliente: false })).toBe(false);
     expect(podeChamarContato({ conversouNasUltimasHoras: false, ehCliente: true })).toBe(false);
     expect(podeChamarContato({ conversouNasUltimasHoras: true, ehCliente: true })).toBe(false);
+    expect(podeChamarContato({ conversouNasUltimasHoras: false, ehCliente: false, temCompromisso: true })).toBe(false);
   });
 });
 
@@ -68,6 +69,14 @@ describe("contatoParadoPodeSerChamado (banco falso)", () => {
       crm_leads: { data: [{ status: "open", crm_pipelines: { is_client_pipeline: true } }], error: null },
     });
     expect(await contatoParadoPodeSerChamado(db, "org", "c1", AGORA)).toBe(false);
+  });
+  it("⭐ compromisso marcado para a frente só pesa para quem pede; agenda ilegível, na dúvida, não chama", async () => {
+    const com = (r: Resposta) => bancoFalso({ contacts: contato, messages: semNada, crm_leads: semNada, calendar_appointments: r });
+    const marcado = { data: [{ id: "a" }], error: null };
+    expect(await contatoParadoPodeSerChamado(com(marcado), "org", "c1", AGORA)).toBe(true);
+    expect(await contatoParadoPodeSerChamado(com(marcado), "org", "c1", AGORA, { semCompromisso: true })).toBe(false);
+    expect(await contatoParadoPodeSerChamado(com(semNada), "org", "c1", AGORA, { semCompromisso: true })).toBe(true);
+    expect(await contatoParadoPodeSerChamado(com({ data: null, error: { message: "x" } }), "org", "c1", AGORA, { semCompromisso: true })).toBe(false);
   });
   it("card perdido em funil comum: chama", async () => {
     const db = bancoFalso({

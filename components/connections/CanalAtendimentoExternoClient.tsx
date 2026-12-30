@@ -15,6 +15,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { ChannelAiAccess } from "./ChannelAiAccess";
 import { AbordagemDoGrupo } from "./AbordagemDoGrupo";
 import { EnquetesDoGrupo } from "./EnquetesDoGrupo";
+import { EnquetesVistas } from "./EnquetesVistas";
 import { FunilDoNumero } from "./FunilDoNumero";
 import { RenomearConexao } from "./RenomearConexao";
 import { ResponsavelDoNumero } from "./ResponsavelDoNumero";
@@ -172,6 +173,7 @@ export function CanalAtendimentoExternoClient() {
 
       {/* PC-076: abordar quem entra nos grupos (desligada de fábrica). Uma por empresa. */}
       {conexoes.length > 0 && <AbordagemDoGrupo />}
+      {conexoes.length > 0 && <EnquetesVistas />}
     </div>
   );
 }

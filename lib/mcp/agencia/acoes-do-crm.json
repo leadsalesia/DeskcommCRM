@@ -1110,6 +1110,13 @@
   ]
  },
  {
+  "caminho": "/api/v1/channels/atendimento-externo/enquetes-vistas",
+  "metodos": [
+   "GET",
+   "PATCH"
+  ]
+ },
+ {
   "caminho": "/api/v1/channels/graph-partner",
   "metodos": [
    "GET",

@@ -18,6 +18,7 @@ import { z } from "zod";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
+import { pedirRecuperacao } from "@/lib/channels/abordagem-de-grupo/pedido-de-releitura";
 import {
   CAMPO_DO_VOTO,
   campoPodeSerVoto,
@@ -104,6 +105,9 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
   if (codigos.length > 0) apagar = apagar.not("codigo", "in", `(${codigos.map((c) => `"${c}"`).join(",")})`);
   const { error: erroApagar } = await apagar;
   if (erroApagar) return fail("internal_error", "Não foi possível tirar as enquetes removidas.", 500, { requestId });
+  // PC-124: quem votou ANTES do cadastro também entra. Sem a chave da organização
+  // (`chama_sem_cadastro`), o pedido não alcança linha nenhuma.
+  await pedirRecuperacao(admin, orgId, new Date());
 
   void audit({
     action: "channel.enquetes_salvas",

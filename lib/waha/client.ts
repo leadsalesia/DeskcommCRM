@@ -606,6 +606,45 @@ export class WahaClient {
   }
 
   /**
+   * Os administradores do grupo, por todo id que o canal der (o opaco `@lid` e o
+   * de telefone): o aviso de uma mensagem traz ora um, ora outro. `null` = o canal
+   * não soube dizer, e quem chama não pode ler isso como "ninguém administra".
+   *
+   * `participants/v2` tem o formato único (`role`); a rota antiga devolve o do
+   * motor (no NOWEB, `admin`), e serve de reserva para WAHA sem a v2.
+   */
+  async administradoresDoGrupo(session: string, chatId: string): Promise<ReadonlySet<string> | null> {
+    const base = `${this.baseUrl}/api/${encodeURIComponent(session)}/groups/${encodeURIComponent(chatId)}/participants`;
+    for (const url of [`${base}/v2`, base]) {
+      try {
+        const res = await this.fetchComTeto(url, { headers: { "X-Api-Key": this.apiKey } });
+        if (!res.ok) continue;
+        const lista = (await res.json()) as unknown;
+        if (!Array.isArray(lista) || lista.length === 0) continue;
+        const ids = new Set<string>();
+        for (const item of lista) {
+          if (!item || typeof item !== "object") continue;
+          const o = item as Record<string, unknown>;
+          const papel = o.role ?? o.admin;
+          if (papel !== "admin" && papel !== "superadmin") continue;
+          for (const id of [o.id, o.pn, o.lid, o.jid, o.phoneNumber]) {
+            if (typeof id !== "string" || !id.includes("@")) continue;
+            ids.add(id);
+            // O mesmo telefone nas duas grafias de endereço.
+            if (id.endsWith("@s.whatsapp.net")) ids.add(id.replace("@s.whatsapp.net", "@c.us"));
+            if (id.endsWith("@c.us")) ids.add(id.replace("@c.us", "@s.whatsapp.net"));
+          }
+        }
+        // Todo grupo tem ao menos um administrador: lista sem nenhum é formato que não conhecemos.
+        if (ids.size > 0) return ids;
+      } catch {
+        /* tenta a outra rota; no fim, "não sei" */
+      }
+    }
+    return null;
+  }
+
+  /**
    * Quem escreve no grupo: só administradores (`true`, grupo fechado) ou todo
    * mundo (`false`, grupo aberto). O número precisa ser administrador.
    *

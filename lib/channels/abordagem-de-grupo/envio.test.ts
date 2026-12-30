@@ -454,3 +454,86 @@ describe("limite diário do número próprio", () => {
     expect(enviarPeloCanal).not.toHaveBeenCalled();
   });
 });
+
+describe("a segunda chamada (PC-124)", () => {
+  const D2 = ["abcdef0123456789abcdef01", "abcdef0123456789abcdef02"];
+  const naFila = (extra: Record<string, unknown> = {}) => ({
+    id: "l1", organization_id: ORG, telefone_hash: "h", telefone: TEL, group_chat_id: GRUPO, estado: "pendente", motivo: null,
+    toques: 0, primeiro_toque_em: null, ultimo_toque_em: null, proximo_toque_em: ENTRADA.toISOString(), rechamada: true, ...extra,
+  });
+
+  it("⭐ quem é chamado de novo recebe a sequência própria, do primeiro ao último toque, sem o diálogo do grupo", async () => {
+    const b = cenario({
+      abordagem_grupo_config: [config(ORG, { dialogos_rechamada: D2, rechama_apos_dias: 3, dialogo_por_grupo: { [GRUPO]: D[2] } })],
+      abordagens_de_grupo: [naFila()],
+    });
+    const p = plataforma([TEL]);
+    const audit = vi.fn(async () => {});
+    await rodadaDaAbordagem(b.admin, { fetch: p.fetch, agora: () => SEGUNDA_10H, audit, credenciais });
+    expect(p.chamadas.map((c) => c.dialog_id)).toEqual([D2[0]]);
+    expect(b.tabelas.abordagens_de_grupo![0]).toMatchObject({ estado: "em_sequencia", toques: 1 });
+    await rodadaDaAbordagem(b.admin, { fetch: p.fetch, agora: () => new Date(SEGUNDA_10H.getTime() + 24 * 3_600_000), audit, credenciais });
+    expect(p.chamadas.map((c) => c.dialog_id)).toEqual(D2);
+    expect(b.tabelas.abordagens_de_grupo![0]).toMatchObject({ estado: "concluida", telefone: null });
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ metadata: expect.objectContaining({ toque: 2, de: 2, rechamada: true }) }));
+  });
+
+  it("⭐ contato: só com a conversa parada pelo mesmo prazo e sem compromisso marcado, sem depender da chave de contato parado", async () => {
+    const rodar = async (horas: number, compromisso: boolean) => {
+      const b = cenario({
+        organizations: [{ id: ORG, timezone: "America/Sao_Paulo", status: "active", settings: {} }],
+        abordagem_grupo_config: [config(ORG, { dialogos_rechamada: D2, rechama_apos_dias: 3 })],
+        abordagens_de_grupo: [naFila()],
+        contacts: [{ id: "c1", organization_id: ORG, phone_number: `+${TEL}`, is_blocked: false, is_merged_into: null }],
+        messages: [{ id: "m1", organization_id: ORG, contact_id: "c1", direction: "inbound", created_at: new Date(SEGUNDA_10H.getTime() - horas * 3_600_000).toISOString() }],
+        calendar_appointments: compromisso ? [{ id: "a1", organization_id: ORG, contact_id: "c1", cancelled_at: null, starts_at: new Date(SEGUNDA_10H.getTime() + 86_400_000).toISOString() }] : [],
+      });
+      const p = plataforma([TEL]);
+      await rodadaDaAbordagem(b.admin, { fetch: p.fetch, agora: () => SEGUNDA_10H, audit: vi.fn(async () => {}), credenciais });
+      return p.chamadas.length;
+    };
+    expect(await rodar(30, false)).toBe(0);
+    expect(await rodar(80, false)).toBe(1);
+    expect(await rodar(80, true)).toBe(0);
+  });
+
+  it("a sequência foi esvaziada depois: sai da fila sem mandar nada", async () => {
+    const b = cenario({ abordagens_de_grupo: [naFila()] });
+    const p = plataforma([TEL]);
+    await rodadaDaAbordagem(b.admin, { fetch: p.fetch, agora: () => SEGUNDA_10H, audit: vi.fn(async () => {}), credenciais });
+    expect(p.todas).toHaveLength(0);
+    expect(b.tabelas.abordagens_de_grupo![0]).toMatchObject({ estado: "descartada", motivo: "sem_configuracao", telefone: null });
+  });
+});
+
+describe("a releitura dos votos na rodada (PC-124)", () => {
+  const DESDE = "2026-12-10T13:00:00+00:00";
+  const pedido = () => cenario({ abordagem_grupo_config: [config(ORG, { recuperar_votos_desde: DESDE })] });
+  const rodar = (b: ReturnType<typeof cenario>, p: ReturnType<typeof plataforma>, audit: unknown, recuperarVotos: unknown) =>
+    rodadaDaAbordagem(b.admin, { fetch: p.fetch, agora: () => SEGUNDA_10H, audit, credenciais, recuperarVotos } as never);
+
+  it("⭐ com pedido, relê e deixa rastro só com contagens; sem pedido, nem chama", async () => {
+    const recuperarVotos = vi.fn(async () => ({ lidos: 4, chamados: 2, terminou: true }));
+    const audit = vi.fn(async () => {});
+    const r = await rodar(pedido(), plataforma(), audit, recuperarVotos);
+    expect(recuperarVotos).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ org: ORG, pedido: { desde: DESDE, falhaDesde: null, tentativas: 0, valemDesde: null } }));
+    expect(r.recuperados).toBe(2);
+    expect(audit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "grupo.votos_recuperados", organizationId: ORG, metadata: { lidos: 4, chamados: 2 } }),
+    );
+    recuperarVotos.mockClear();
+    await rodar(cenario(), plataforma(), audit, recuperarVotos);
+    expect(recuperarVotos).not.toHaveBeenCalled();
+  });
+
+  it("⭐ a releitura que falha não segura o envio da rodada", async () => {
+    const b = pedido();
+    await registrarMovimentoNoGrupo(b.admin, { id: "qr-1", organization_id: ORG }, aviso("join"), ENTRADA, S);
+    const p = plataforma();
+    const r = await rodar(b, p, vi.fn(async () => {}), vi.fn(async () => {
+      throw new Error("banco lento");
+    }));
+    expect(r.recuperados).toBe(0);
+    expect(p.chamadas).toHaveLength(1);
+  });
+});

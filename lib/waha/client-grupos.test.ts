@@ -162,3 +162,51 @@ describe("grupos no cliente do WAHA", () => {
     });
   });
 });
+
+describe("quem administra o grupo (PC-124)", () => {
+  const cliente = (respostas: Record<string, { status: number; corpo: unknown } | "rede">) => {
+    const pedidos: string[] = [];
+    const c = new WahaClient("http://waha.test", "k");
+    (c as unknown as { fetchComTeto: unknown }).fetchComTeto = async (url: string) => {
+      const rota = url.endsWith("/v2") ? "v2" : "v1";
+      pedidos.push(rota);
+      const r = respostas[rota];
+      if (!r || r === "rede") throw new Error("rede");
+      return new Response(JSON.stringify(r.corpo), { status: r.status });
+    };
+    return { c, pedidos };
+  };
+  const GRUPO = "120363000000000001@g.us";
+
+  it("⭐ devolve só os administradores, em todas as formas do endereço", async () => {
+    const { c } = cliente({
+      v2: {
+        status: 200,
+        corpo: [
+          { id: "1@lid", pn: "553100000001@c.us", role: "superadmin" },
+          { id: "2@lid", pn: "553100000002@s.whatsapp.net", role: "admin" },
+          { id: "3@lid", pn: "553100000003@c.us", role: "participant" },
+          { id: "4@lid", role: "left" },
+        ],
+      },
+    });
+    const adms = await c.administradoresDoGrupo("s", GRUPO);
+    expect([...adms!].sort()).toEqual(
+      ["1@lid", "2@lid", "553100000001@c.us", "553100000001@s.whatsapp.net", "553100000002@c.us", "553100000002@s.whatsapp.net"].sort(),
+    );
+  });
+
+  it("a rota nova falhou: usa a antiga, no formato dela", async () => {
+    const { c, pedidos } = cliente({
+      v2: { status: 404, corpo: {} },
+      v1: { status: 200, corpo: [{ id: "1@lid", admin: "admin" }, { id: "2@lid", admin: null }] },
+    });
+    expect([...(await c.administradoresDoGrupo("s", GRUPO))!]).toEqual(["1@lid"]);
+    expect(pedidos).toEqual(["v2", "v1"]);
+  });
+
+  it("⭐ sem resposta que dê para confiar é `null` (não sei), nunca lista vazia", async () => {
+    expect(await cliente({ v2: "rede", v1: { status: 500, corpo: {} } }).c.administradoresDoGrupo("s", GRUPO)).toBeNull();
+    expect(await cliente({ v2: { status: 200, corpo: [{ id: "1@lid" }] }, v1: { status: 200, corpo: [] } }).c.administradoresDoGrupo("s", GRUPO)).toBeNull();
+  });
+});

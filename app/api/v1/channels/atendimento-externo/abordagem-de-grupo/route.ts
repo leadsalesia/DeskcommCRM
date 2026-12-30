@@ -13,7 +13,9 @@
 import { randomUUID } from "node:crypto";
 
 import type { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 
+import { pedirRecuperacao } from "@/lib/channels/abordagem-de-grupo/pedido-de-releitura";
 import { configSchema, ESTADOS, lerConfig } from "@/lib/channels/abordagem-de-grupo/regras";
 import { numeroPostaNaAgenda } from "@/lib/channels/agenda-dos-grupos/regras";
 import { fail, ok } from "@/lib/api/wrappers";
@@ -30,6 +32,14 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const RECURSO = "abordagem_grupo_config";
+
+/**
+ * `reler_votos` é a pergunta de quem LIGA a leitura das enquetes sem cadastro:
+ * chamar também quem votou nos últimos dias? `false` = só votos daqui para a
+ * frente, e a hora fica gravada (`votos_valem_desde`). Campo ausente mantém o corte
+ * que já existe: desligar e religar não pode chamar quem a equipe já chamou.
+ */
+const corpoSchema = configSchema.extend({ reler_votos: z.boolean().optional() });
 
 interface GrupoVisto {
   chat_id: string;
@@ -98,6 +108,8 @@ export async function GET(): Promise<NextResponse> {
     return ok(
       {
         config: lerConfig(linha),
+        // A empresa já escolheu, um dia, valer só dali para a frente (a tela lembra ao religar).
+        so_votos_novos: !!(linha as { votos_valem_desde?: string | null } | null)?.votos_valem_desde,
         conexoes_oficiais: todas
           .filter((s) => s.provider === CHANNEL_PROVIDER_ATENDIMENTO_EXTERNO)
           .map((s) => ({ id: s.id, nome: s.display_name })),
@@ -123,7 +135,7 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
   const authz = await requireRole("admin", { requestId, resource: RECURSO });
   if (!authz.ok) return authz.response;
 
-  const corpo = configSchema.safeParse(await req.json().catch(() => null));
+  const corpo = corpoSchema.safeParse(await req.json().catch(() => null));
   if (!corpo.success) {
     return fail("validation_failed", "Configuração inválida.", 400, { requestId, details: corpo.error.flatten() });
   }
@@ -150,6 +162,16 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
   const canalProprioId = c.canal_proprio_id !== undefined ? c.canal_proprio_id : atual.canal_proprio_id;
   const mensagens = c.mensagens_canal_proprio ?? atual.mensagens_canal_proprio;
   const limiteDiario = c.limite_diario ?? atual.limite_diario;
+  const chamaSemCadastro = c.chama_sem_cadastro ?? atual.chama_sem_cadastro;
+  const rechamaAposDias = c.rechama_apos_dias !== undefined ? c.rechama_apos_dias : atual.rechama_apos_dias;
+  const dialogosRechamada = c.dialogos_rechamada ?? atual.dialogos_rechamada;
+  const mensagensRechamada = c.mensagens_rechamada ?? atual.mensagens_rechamada;
+
+  // PC-124: ligou a leitura das enquetes sem cadastro (ou a abordagem inteira com
+  // ela já marcada). Quem votou nos últimos dias entra, a não ser que a empresa
+  // tenha dito que só valem os votos daqui para a frente.
+  const passouAValer = c.ligada && chamaSemCadastro && !(atual.ligada && atual.chama_sem_cadastro);
+  const soDaquiParaAFrente = passouAValer && c.reler_votos === false;
 
   if (c.ligada && c.grupos.length === 0) {
     return fail("validation_failed", "Para ligar, escolha ao menos um grupo.", 400, { requestId });
@@ -159,6 +181,12 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
   }
   if (c.ligada && modo === "canal_proprio" && (!canalProprioId || mensagens.length === 0)) {
     return fail("validation_failed", "Para ligar, escolha o número próprio e ao menos uma mensagem.", 400, { requestId });
+  }
+
+  // Chamar de novo sem a sequência própria repetiria a primeira: não existe.
+  const passosDeNovo = modo === "canal_proprio" ? mensagensRechamada.length : dialogosRechamada.length;
+  if (rechamaAposDias !== null && passosDeNovo === 0) {
+    return fail("validation_failed", "Para chamar de novo quem votar outra vez, escolha ao menos uma mensagem da segunda chamada.", 400, { requestId });
   }
 
   // O número próprio: desta organização, não arquivado, e fora do atendimento
@@ -174,7 +202,7 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
       return fail("validation_failed", "Número próprio não encontrado nesta empresa.", 400, { requestId });
     }
     const porQr = numeroPostaNaAgenda(canal.provider as string);
-    if (mensagens.some((m) => ("texto" in m) !== porQr)) {
+    if ([...mensagens, ...mensagensRechamada].some((m) => ("texto" in m) !== porQr)) {
       return fail(
         "validation_failed",
         porQr ? "Pelo número de QR, as mensagens são texto." : "Pelo número oficial, as mensagens são modelos aprovados.",
@@ -216,10 +244,26 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
       canal_proprio_id: canalProprioId,
       mensagens_canal_proprio: mensagens,
       limite_diario: limiteDiario,
+      chama_sem_cadastro: chamaSemCadastro,
+      rechama_apos_dias: rechamaAposDias,
+      dialogos_rechamada: dialogosRechamada,
+      mensagens_rechamada: mensagensRechamada,
+      ...(soDaquiParaAFrente
+        ? {
+            votos_valem_desde: new Date().toISOString(),
+            // Um pedido de releitura que sobrou de antes de desligar não vale mais.
+            recuperar_votos_desde: null,
+            recuperar_votos_falha_desde: null,
+            recuperar_votos_tentativas: 0,
+          }
+        : {}),
+      ...(passouAValer && c.reler_votos === true ? { votos_valem_desde: null } : {}),
     },
     { onConflict: "organization_id" },
   );
   if (error) return fail("internal_error", "Não foi possível salvar a abordagem de grupo.", 500, { requestId });
+
+  const relerVotos = passouAValer && !soDaquiParaAFrente ? await pedirRecuperacao(admin, org, new Date()) : false;
 
   // Desligou: ninguém da fila recebe mais nada, e o número de quem estava nela
   // não fica guardado esperando a chave voltar (o cron faria o mesmo na rodada
@@ -257,6 +301,10 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
       modo,
       mensagens_canal_proprio: mensagens.length,
       limite_diario: limiteDiario,
+      chama_sem_cadastro: chamaSemCadastro,
+      rechama_apos_dias: rechamaAposDias,
+      passos_da_segunda_chamada: passosDeNovo,
+      reler_votos: relerVotos,
       fila_descartada: descartadas,
     },
   });

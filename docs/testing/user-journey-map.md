@@ -3659,3 +3659,18 @@ Não provado: a conversa com o modelo de verdade (o CI não tem chave de IA, e o
 modelo dublado). O desenho das telas, com dados fictícios, está em
 `evidence/assistente-do-crm/telas-com-dados-ficticios.png` e
 `evidence/assistente-do-crm/previas-com-avisos.png`.
+
+### J52 — Quem vota em enquete postada direto no WhatsApp é chamado `[P1]` (PC-124)
+
+| caso | o que se faz | o que se espera | estado |
+|---|---|---|---|
+| J52.1 | com a chave desligada (o padrão), alguém vota numa enquete sem cadastro | nada é escrito e ninguém é chamado, como antes | **UNIT** — `lib/channels/abordagem-de-grupo/enquete-vista.test.ts` |
+| J52.2 | com a chave ligada, o próprio número ou um administrador posta a enquete no grupo | quem vota entra na fila; a opção de recusa nasce sem chamar; enquete de participante comum não chama | **UNIT** (mesmo arquivo) |
+| J52.3 | liga a chave, cadastra a enquete depois ou marca uma opção | quem votou nos últimos 7 dias entra na fila, uma vez só, pelo último voto | **UNIT** (mesmo arquivo) e `lib/channels/abordagem-de-grupo/envio.test.ts` |
+| J52.4 | alguém que já recebeu a sequência vota de novo | só volta se a empresa escolheu o prazo e as mensagens da segunda chamada, e recebe essas; quem tem ligação marcada não é chamado | **UNIT** (`enquete-vista.test.ts`, `envio.test.ts`, `contato-parado.test.ts`) |
+| J52.5 | as colunas e a tabela novas pela sessão do usuário | sem leitura nem escrita | **DB** — `tests/invariants/enquete-sem-cadastro.test.ts` |
+
+Não provado: a enquete postada num grupo de verdade com a chave ligada (o CI não tem número
+conectado), e o quadro "Enquetes lidas nos grupos" num navegador contra banco fresco. Limites
+conhecidos: desmarcar uma opção não tira da fila quem já entrou por ela, e o voto antigo de quem
+saiu do grupo sem nunca ter entrado na fila ainda chama.

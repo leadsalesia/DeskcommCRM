@@ -32,6 +32,7 @@ export function bancoFalso(inicial: Record<string, Linha[]>) {
       lt: (c: string, v: string) => (filtros.push((l) => l[c] != null && String(l[c]) < v), q),
       lte: (c: string, v: string) => (filtros.push((l) => l[c] != null && String(l[c]) <= v), q),
       gte: (c: string, v: string) => (filtros.push((l) => l[c] != null && String(l[c]) >= v), q),
+      gt: (c: string, v: string) => (filtros.push((l) => l[c] != null && String(l[c]) > v), q),
       order: (col: string, o?: { ascending?: boolean }) => ((ordem = { col, asc: o?.ascending !== false }), q),
       limit: (n: number) => ((teto = n), q),
       insert: (linhas: Linha[] | Linha) => (
