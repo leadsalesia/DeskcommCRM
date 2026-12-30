@@ -18,7 +18,7 @@
  *   primeira. As travas do 1º toque valem de novo no envio. Bloqueado, ignorado
  *   e envio que falhou nunca voltam.
  * - Saiu da fila porque a empresa DESLIGOU a chave: com a leitura de enquete sem
- *   cadastro ligada, um voto traz de volta.
+ *   cadastro ou a segunda chamada ligadas, um voto traz de volta.
  * - VOTO RELIDO do arquivo não passa por cima do que veio depois dele: linha que
  *   mudou depois do voto (disse "não", saiu do grupo, já foi tratada) fica como está.
  *

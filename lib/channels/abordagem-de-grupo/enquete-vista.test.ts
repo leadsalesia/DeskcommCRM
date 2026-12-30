@@ -121,6 +121,8 @@ describe("leitura pura", () => {
     "Quero, mas não agora", "Prefiro particular 🙂", "Quero particular", "Vou esperar mais um pouco", "👎", "Nenhuma", "Nenhuma das opções", "Mais pra frente",
     "Só olhando", "Depois", "Depois eu vejo", "Nunca quis", "Desisti", "Já sou cliente", "Obrigada, não", "Quero não", "Não, já fiz", "Não. Já tenho advogado",
     "Não vou começar agora", "Não quero participar", "Não quero mais", "Não posso este ano", "Quero, mas não posso agora",
+    "Não quero contato", "Não quero receber mensagens", "Não me chame", "Não tenho interesse em entrar com processo", "Não vou fazer a cirurgia",
+    "Não, já operei", "Não, vou esperar",
   ])("recusa: %s", (o) => expect(pareceRecusa(o)).toBe(true));
   it.each([
     SIM, "Quero fazer pelo convênio 🙂", "Tenho dúvidas antes de começar", "Não sei se tenho direito", "Ainda não sei", "Já entrei com o pedido", "Opção A", "Notícias",
@@ -128,6 +130,7 @@ describe("leitura pura", () => {
     "Nunca pedi", "Depois do tratamento", "Não, mas quero saber mais", "Quero, mas não sei como", "Quero pagar parcelado",
     "Não consigo trabalhar", "Não posso trabalhar", "Não quero pagar particular", "Não tenho condições de pagar particular", "Não quero ficar de fora",
     "Não posso ficar sem tratamento", "Quero, mas não posso pagar particular", "Não preciso de laudo?",
+    "Não consigo fazer nada", "Não tenho dinheiro", "Não vou esperar mais", "Não quero fazer sozinha", "Não vou fazer a cirurgia particular",
   ])("não é recusa: %s", (o) => expect(pareceRecusa(o)).toBe(false));
 
   it("opção comprida é cortada sem partir emoji, e o voto nela continua casando", () => {
@@ -524,6 +527,12 @@ describe("quem votou antes", () => {
       });
     expect((await rodar(montar(), canal([DONO]))).chamados).toBe(1);
     expect((await rodar(montar(), canal([DONO, ADM]))).chamados).toBe(0);
+    // Sem saber quem postou, o "sim" espera; confirmado, a recusa vale.
+    const b = montar();
+    expect(await rodar(b, canal(null))).toMatchObject({ chamados: 0, terminou: false });
+    expect(b.tabelas.abordagens_de_grupo).toHaveLength(0);
+    while (!(await rodar(b, canal([DONO, ADM]))).terminou);
+    expect(b.tabelas.abordagens_de_grupo).toHaveLength(0);
   });
 
   it("saiu da fila porque a empresa desligou a chave: o voto traz de volta, relido ou na hora", async () => {

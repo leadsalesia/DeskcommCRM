@@ -79,23 +79,29 @@ const SINAL_DE_RECUSA = /^[\s\p{P}]*(?:❌|✖|✗|✘|🚫|⛔|👎|🙅)/u;
 const QUER_APESAR_DO_NAO =
   /\bmas (?:eu )?(?:quero|queria|gostaria|pretendo|vou|tenho (?:interesse|vontade))\b|\bnao (?:vou|quero|pretendo|posso) (?:mais )?(?:desistir|parar|perder|esperar)\b/;
 /**
- * O que pode vir depois de "não quero / não posso" para ainda ser recusa. Lista
- * FECHADA: "não consigo trabalhar" e "não quero pagar particular" são de quem
- * precisa de ajuda, não de quem a recusa.
+ * O que pode vir depois de "não quero" ou "não posso" para ainda ser recusa.
+ * Listas FECHADAS: "não consigo trabalhar", "não quero pagar particular" e "não
+ * tenho dinheiro" são de quem precisa de ajuda, não de quem a recusa.
  */
-const FECHO =
-  "(?: (?:agora|hoje|ainda|mais|nada|isso|nisso|disso|comecar|fazer|participar|continuar|seguir|saber|no momento|por enquanto|por ora|(?:este|esse|neste|nesse) (?:ano|mes|momento)|obrigad[oa]))*";
+const TEMPO = "agora|hoje|ainda|no momento|por enquanto|por ora|(?:este|esse|neste|nesse) (?:ano|mes|momento)|obrigad[oa]";
+const COISA = "mais|nada|isso|nisso|disso|comecar|fazer|operar|participar|continuar|seguir|saber";
 const NAO_QUER = new RegExp(
-  "^(?:(?:eu|ainda|agora|hoje|no momento|por enquanto|por ora|acho que|infelizmente|entao|obrigad[oa]) )*nao" +
-    "(?: (?:eu )?(?:quero|queria|vou|pretendo|preciso|posso|consigo|gostaria|desejo|penso|aceito|tenho (?:interesse|vontade|condicoes|dinheiro|como)|estou interessad[oa]|me interessa|e (?:para|pra) mim|faz sentido|da))?" +
-    FECHO +
-    "$",
+  "^(?:(?:eu|ainda|agora|hoje|no momento|por enquanto|por ora|acho que|infelizmente|entao|obrigad[oa]) )*nao(?:" +
+    `(?: (?:${TEMPO}))*` +
+    `| (?:eu )?(?:quero|queria|vou|pretendo|preciso|gostaria|desejo|penso|aceito|me interessa|e (?:para|pra) mim|faz sentido|da)(?: (?:${TEMPO}|${COISA}))*` +
+    `| (?:eu )?(?:posso|consigo)(?: (?:${TEMPO}|participar|falar))*` +
+    // Estas dizem não com qualquer final.
+    "| (?:eu )?(?:tenho (?:interesse|vontade)|estou interessad[oa])\\b.*" +
+    "| (?:me (?:chame|chamem|ligue|liguem|mande|mandem|procure|procurem|perturbe|incomode)|(?:quero|desejo|aceito|gostaria de)(?: receber)? (?:contato|ligacao|ligacoes|mensagem|mensagens))\\b.*" +
+    "| (?:vou|quero|pretendo) (?:fazer|operar|entrar com) (?:a|as|o|os|nenhum|nenhuma|cirurgia|cirurgias|processo|pedido)\\b(?!.*\\b(?:sem|sozinh[oa]|particular)\\b).*" +
+    ")$",
 );
 /** "Quero não"; "não, já fiz"; "não, já tenho advogado". */
-const NAO_COM_MOTIVO = /^(?:quero|posso|consigo|vou) nao$|^nao (?:eu )?ja (?:fiz|fechei|contratei|resolvi|consegui|tenho advogad[oa]|sou cliente)\b/;
-const QUERO_MAS_NAO = new RegExp(
-  `\\bmas (?:(?:agora|hoje|ainda|por enquanto|no momento) )?nao(?: (?:posso|consigo|vou|tenho (?:dinheiro|condicoes|como)))?${FECHO}$`,
-);
+const NAO_COM_MOTIVO =
+  /^(?:quero|posso|vou) nao$|^nao (?:eu )?ja (?:fiz|operei|fui operad[oa]|fechei|contratei|resolvi|consegui|tenho advogad[oa]|sou cliente)\b/;
+/** "Não, vou esperar": é a pontuação que separa de "não vou esperar mais". */
+const NAO_PAUSA_ESPERAR = /^[^\p{L}]*nao\s*[,.;:–—-]+\s*(?:eu )?(?:vou|prefiro|quero) (?:esperar|aguardar|pensar)\b/u;
+const QUERO_MAS_NAO = new RegExp(`\\bmas (?:(?:${TEMPO}) )*nao(?: (?:posso|consigo|vou))?(?: (?:${TEMPO}))*$`);
 const OUTRA_RECUSA =
   /^(?:(?:nunca|nenhum|nenhuma|depois|particular|outra hora|talvez depois|mais tarde)$|(?:nunca (?:quis|quero|vou)|nenhuma? (?:d[aeo]s?|delas|deles|opcao|alternativa)|sem interesse|desisti|dispenso|ja sou cliente|prefiro nao|(?:prefiro|quero|vou|pretendo)(?: (?:fazer|pagar|ir))?(?: (?:no|pelo|por|de))? particular|(?:prefiro|quero|vou) (?:esperar|aguardar)|(?:so|apenas|estou so) (?:olhando|acompanhando|observando|curios[oa])|mais (?:pra|para|a) frente|depois (?:eu )?(?:vejo|penso|decido|falo|respondo)|deixa (?:pra|para) depois)\b)/;
 
@@ -105,7 +111,7 @@ const OUTRA_RECUSA =
  * ninguém atende não aparece em lugar nenhum.
  */
 export function pareceRecusa(opcao: string): boolean {
-  if (SINAL_DE_RECUSA.test(opcao)) return true;
+  if (SINAL_DE_RECUSA.test(opcao) || NAO_PAUSA_ESPERAR.test(normalizarTexto(opcao))) return true;
   const texto = normalizarTexto(opcao.replace(/[^\p{L}\p{N}\s]/gu, " "));
   if (QUER_APESAR_DO_NAO.test(texto)) return false;
   return NAO_QUER.test(texto) || NAO_COM_MOTIVO.test(texto) || QUERO_MAS_NAO.test(texto) || OUTRA_RECUSA.test(texto);

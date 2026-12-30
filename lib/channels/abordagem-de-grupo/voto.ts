@@ -408,15 +408,33 @@ async function enqueteSemCadastro(
   const pergunta = jaVista?.pergunta ?? vale?.pergunta ?? null;
   const doVoto = [...(vale?.opcoes ?? []), ...voto.opcoes];
   const todas = [...(jaVista?.opcoes ?? []).map((o) => o.valor), ...doVoto.map(cortarOpcao)];
-  // A que segue o cadastro também ganha linha: a tela mostra por que ela não chama.
-  const vista = await guardarVista(admin, {
+  const guardar = guardarVista(admin, {
     org,
     sessaoId: sessao.id,
     enquete: { grupo: voto.grupo, mensagem, autor: voto.autorDaEnquete, pergunta, opcoes: doVoto },
     agora,
     lerAdministradores: opcoes.lerAdministradores,
   });
-  return segueCadastro(enquetes, todas, pergunta) ? null : vista;
+  if (!segueCadastro(enquetes, todas, pergunta)) return await guardar;
+  // A que segue o cadastro também ganha linha, para a tela mostrar por que ela não
+  // chama. É só informação: falhar aqui não pode perder o voto da campanha.
+  await guardar.catch((err: unknown) =>
+    logger.warn("abordagem-de-grupo: enquete cadastrada sem linha na tela", {
+      organization_id: org,
+      error: err instanceof Error ? err.message : String(err),
+    }),
+  );
+  return null;
+}
+
+/** Faz o CRM conhecer a enquete deste voto (e o papel de quem a postou), sem nenhum efeito na fila. */
+export async function apresentarEnquete(
+  admin: SupabaseClient,
+  sessao: { id: string; organization_id: string },
+  voto: VotoNoGrupo,
+  opcoes: OpcoesDoVoto,
+): Promise<void> {
+  await enqueteSemCadastro(admin, sessao, voto, await lerEnquetes(admin, sessao.organization_id), opcoes.agora ?? new Date(), opcoes);
 }
 
 async function votoSemCadastro(
