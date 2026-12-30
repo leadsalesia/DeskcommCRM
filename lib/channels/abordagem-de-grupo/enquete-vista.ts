@@ -247,7 +247,8 @@ export async function guardarVista(admin: SupabaseClient, p: Guardar): Promise<E
   let atual = await acharVista(admin, org, enquete.grupo, enquete.mensagem);
   if (!atual) {
     const autor = await papelDoAutor(enquete.grupo, enquete.autor, p.lerAdministradores);
-    const { error } = await admin.from(TABELA_DAS_VISTAS).upsert(
+    // O nome literal: a cerca que confere o ON CONFLICT com o banco lê o `.from("…")`.
+    const { error } = await admin.from("enquetes_vistas").upsert(
       {
         organization_id: org,
         channel_session_id: p.sessaoId,
