@@ -18,7 +18,7 @@ import { z } from "zod";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
-import { pedirRecuperacao } from "@/lib/channels/abordagem-de-grupo/recuperar";
+import { pedirRecuperacao } from "@/lib/channels/abordagem-de-grupo/pedido-de-releitura";
 import {
   CAMPO_DO_VOTO,
   campoPodeSerVoto,

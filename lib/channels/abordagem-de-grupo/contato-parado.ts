@@ -3,13 +3,15 @@
  *
  * Por padrão, a abordagem de grupo nunca chama quem já é contato da organização
  * (`ja_e_contato`). Com a chave da organização ligada, o contato que já existe
- * PODE receber o 1º toque quando as três coisas valem:
+ * PODE receber o 1º toque quando as duas coisas valem:
  *   - nenhuma mensagem com ele, em nenhum sentido (dele, da equipe ou da IA),
  *     nas últimas `HORAS_SEM_CONVERSA` horas;
  *   - ele não é cliente: nenhum card ganho (`status = 'won'`) e nenhum card no
- *     funil de clientes (`crm_pipelines.is_client_pipeline`);
- *   - ele não tem compromisso marcado para a frente (PC-124): quem já marcou a
- *     ligação não recebe "ainda não consegui falar com você".
+ *     funil de clientes (`crm_pipelines.is_client_pipeline`).
+ *
+ * Quem chama pode apertar as duas (PC-124): mais horas sem conversa, e nenhum
+ * compromisso marcado para a frente (quem já marcou a ligação não recebe "ainda
+ * não consegui falar com você").
  *
  * Chave: `organizations.settings.abordagem_chama_contato_parado = { ligado: true }`.
  * Desligada (o padrão), nada muda. Na dúvida (leitura que falhou), conta como
@@ -42,8 +44,8 @@ export async function lerChaveContatoParado(admin: SupabaseClient, org: string):
 }
 
 /** Pura: o contato que já existe pode ser chamado? */
-export function podeChamarContato(p: { conversouNasUltimasHoras: boolean; ehCliente: boolean; temCompromisso: boolean }): boolean {
-  return !p.conversouNasUltimasHoras && !p.ehCliente && !p.temCompromisso;
+export function podeChamarContato(p: { conversouNasUltimasHoras: boolean; ehCliente: boolean; temCompromisso?: boolean }): boolean {
+  return !p.conversouNasUltimasHoras && !p.ehCliente && p.temCompromisso !== true;
 }
 
 /**
@@ -75,6 +77,20 @@ async function idsDoContatoEGemeosEstrito(admin: SupabaseClient, org: string, co
   return [...ids];
 }
 
+/** Um compromisso que não foi cancelado, daqui para a frente. Leitura que falha lança. */
+async function temCompromissoMarcado(admin: SupabaseClient, org: string, ids: string[], agora: Date): Promise<boolean> {
+  const { data, error } = await admin
+    .from("calendar_appointments")
+    .select("id")
+    .eq("organization_id", org)
+    .in("contact_id", ids)
+    .is("cancelled_at", null)
+    .gte("starts_at", agora.toISOString())
+    .limit(1);
+  if (error) throw new Error("agenda_leitura");
+  return (data ?? []).length > 0;
+}
+
 /**
  * O contato que já existe pode receber o 1º toque? Considera os gêmeos (nono
  * dígito). Qualquer leitura que falhe devolve `false`.
@@ -84,10 +100,11 @@ export async function contatoParadoPodeSerChamado(
   org: string,
   contatoId: string,
   agora: Date,
+  exigir: { horas?: number; semCompromisso?: boolean } = {},
 ): Promise<boolean> {
   try {
     const ids = await idsDoContatoEGemeosEstrito(admin, org, contatoId);
-    const desde = new Date(agora.getTime() - HORAS_SEM_CONVERSA * 3_600_000).toISOString();
+    const desde = new Date(agora.getTime() - (exigir.horas ?? HORAS_SEM_CONVERSA) * 3_600_000).toISOString();
 
     const { data: msgs, error: erroMsg } = await admin
       .from("messages")
@@ -110,20 +127,12 @@ export async function contatoParadoPodeSerChamado(
       return c.status === "won" || funis.some((f) => f.is_client_pipeline === true);
     });
 
-    const { data: marcados, error: erroAgenda } = await admin
-      .from("calendar_appointments")
-      .select("id")
-      .eq("organization_id", org)
-      .in("contact_id", ids)
-      .is("cancelled_at", null)
-      .gte("starts_at", agora.toISOString())
-      .limit(1);
-    if (erroAgenda) return false;
+    const temCompromisso = exigir.semCompromisso === true && (await temCompromissoMarcado(admin, org, ids, agora));
 
     return podeChamarContato({
       conversouNasUltimasHoras: (msgs ?? []).length > 0,
       ehCliente,
-      temCompromisso: (marcados ?? []).length > 0,
+      temCompromisso,
     });
   } catch {
     return false;

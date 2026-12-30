@@ -13,10 +13,12 @@
  *   terminou a sequência, respondeu ou foi deixado de fora por já ser contato
  *   volta à fila do zero, se o voto veio pelo menos esses dias depois da última
  *   mensagem. Recebe a sequência PRÓPRIA de quem é chamado de novo
- *   (`rechamada`), nunca a primeira outra vez; quem saiu da fila sem receber
- *   nada recebe a primeira. As travas do 1º toque valem de novo no envio (cliente, bloqueado,
- *   ignorado e quem conversou nas últimas 24 h não recebem). Bloqueado,
- *   ignorado e envio que falhou nunca voltam.
+ *   (`rechamada`), nunca a primeira outra vez, e no máximo uma vez a cada
+ *   `DIAS_ENTRE_SEGUNDAS_CHAMADAS`; quem saiu da fila sem receber nada recebe a
+ *   primeira. As travas do 1º toque valem de novo no envio. Bloqueado, ignorado
+ *   e envio que falhou nunca voltam.
+ * - VOTO RELIDO do arquivo não passa por cima do que veio depois dele: linha que
+ *   mudou depois do voto (disse "não", saiu do grupo, já foi tratada) fica como está.
  *
  * Devolve quantas entraram (ou voltaram), ou `null` se a escrita falhou.
  */
@@ -25,6 +27,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { logger } from "@/lib/logger";
 
 import { ATRASO_DO_PRIMEIRO_TOQUE_S } from "./entrada";
+import { DIAS_ENTRE_SEGUNDAS_CHAMADAS } from "./regras";
 
 export interface PedidoDeFila {
   org: string;
@@ -33,8 +36,11 @@ export interface PedidoDeFila {
   telefone: string;
   hash: string;
   agora: Date;
-  /** Só para voto: chama de novo quem já passou pela sequência (`null` = nunca). */
-  rechamar?: { aposDias: number | null; votoEm: Date };
+  /**
+   * Só para voto: quando ele foi dado, depois de quantos dias chama de novo quem já
+   * passou pela sequência (`null` = nunca), e se é um voto antigo relido do arquivo.
+   */
+  voto?: { em: Date; aposDias: number | null; relido: boolean };
   /** A enquete sem cadastro que trouxe a pessoa (PC-124), para a tela contar. */
   enqueteVistaId?: string | null;
 }
@@ -43,6 +49,11 @@ export interface PedidoDeFila {
 function podeSerRechamada(estado: string, motivo: string | null): boolean {
   if (estado === "concluida" || estado === "respondeu") return true;
   return estado === "descartada" && (motivo === "ja_e_contato" || motivo === "saiu_do_grupo" || motivo === "expirou");
+}
+
+/** A linha mudou depois do voto que está sendo relido? Então o voto já foi superado. */
+function superado(p: PedidoDeFila, mudouEm: string | null | undefined): boolean {
+  return p.voto?.relido === true && !!mudouEm && new Date(mudouEm).getTime() > p.voto.em.getTime();
 }
 
 export async function enfileirarNaAbordagem(admin: SupabaseClient, p: PedidoDeFila): Promise<number | null> {
@@ -72,12 +83,13 @@ export async function enfileirarNaAbordagem(admin: SupabaseClient, p: PedidoDeFi
   if (novas === 0) {
     const { data: paradas } = await admin
       .from("abordagens_de_grupo")
-      .select("id, motivo")
+      .select("id, motivo, updated_at")
       .eq("organization_id", p.org)
       .eq("telefone_hash", p.hash)
       .eq("estado", "descartada")
       .eq("toques", 0);
-    for (const parada of (paradas ?? []) as Array<{ id: string; motivo: string | null }>) {
+    for (const parada of (paradas ?? []) as Array<{ id: string; motivo: string | null; updated_at?: string | null }>) {
+      if (superado(p, parada.updated_at)) continue;
       if (parada.motivo !== null && parada.motivo !== "saiu_do_grupo") continue;
       const { error: erroVolta } = await admin
         .from("abordagens_de_grupo")
@@ -97,20 +109,30 @@ export async function enfileirarNaAbordagem(admin: SupabaseClient, p: PedidoDeFi
     }
   }
 
-  if (novas === 0 && p.rechamar?.aposDias) novas += await rechamar(admin, p, p.rechamar.aposDias, p.rechamar.votoEm, quando);
+  if (novas === 0 && p.voto?.aposDias) novas += await rechamar(admin, p, p.voto.aposDias, p.voto.em, quando);
   return novas;
 }
 
 async function rechamar(admin: SupabaseClient, p: PedidoDeFila, aposDias: number, votoEm: Date, quando: string): Promise<number> {
   const { data } = await admin
     .from("abordagens_de_grupo")
-    .select("id, estado, motivo, ultimo_toque_em")
+    .select("id, estado, motivo, toques, rechamada, ultimo_toque_em, updated_at")
     .eq("organization_id", p.org)
     .eq("telefone_hash", p.hash)
     .maybeSingle();
-  const linha = data as { id: string; estado: string; motivo: string | null; ultimo_toque_em: string | null } | null;
-  if (!linha || !podeSerRechamada(linha.estado, linha.motivo)) return 0;
-  const limite = votoEm.getTime() - aposDias * 86_400_000;
+  const linha = data as {
+    id: string;
+    estado: string;
+    motivo: string | null;
+    toques: number;
+    rechamada: boolean | null;
+    ultimo_toque_em: string | null;
+    updated_at?: string | null;
+  } | null;
+  if (!linha || !podeSerRechamada(linha.estado, linha.motivo) || superado(p, linha.updated_at)) return 0;
+  const jaRecebeuASegunda = linha.rechamada === true && linha.toques > 0;
+  const dias = jaRecebeuASegunda ? Math.max(aposDias, DIAS_ENTRE_SEGUNDAS_CHAMADAS) : aposDias;
+  const limite = votoEm.getTime() - dias * 86_400_000;
   if (linha.ultimo_toque_em && new Date(linha.ultimo_toque_em).getTime() > limite) return 0;
   const { data: volta, error } = await admin
     .from("abordagens_de_grupo")

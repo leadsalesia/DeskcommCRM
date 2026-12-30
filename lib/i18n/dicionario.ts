@@ -18363,7 +18363,7 @@ export const DICIONARIO: Traducoes = {
   "Pessoas que entraram na fila": { es: "Personas que entraron en la fila" },
   "Diálogos da segunda chamada, na ordem dos toques": { es: "Diálogos de la segunda llamada, en el orden de los contactos" },
   "Id do diálogo da segunda chamada": { es: "Id del diálogo de la segunda llamada" },
-  "Quem já recebeu a primeira sequência recebe estes diálogos, nunca os mesmos outra vez. Cliente, contato bloqueado, quem conversou nas últimas 24 horas e quem tem ligação marcada não são chamados.": { es: "Quien ya recibió la primera secuencia recibe estos diálogos, nunca los mismos otra vez. Cliente, contacto bloqueado, quien conversó en las últimas 24 horas y quien tiene una llamada agendada no son llamados." },
+  "Quem já recebeu a primeira sequência recebe estes diálogos, nunca os mesmos outra vez, e no máximo uma vez a cada 30 dias. Cliente, contato bloqueado, quem conversou dentro desse prazo e quem tem compromisso marcado não são chamados.": { es: "Quien ya recibió la primera secuencia recibe estos diálogos, nunca los mismos otra vez, y como máximo una vez cada 30 días. Cliente, contacto bloqueado, quien conversó dentro de ese plazo y quien tiene un compromiso agendado no son llamados." },
   "Para chamar de novo quem votar outra vez, escolha ao menos uma mensagem da segunda chamada.": { es: "Para volver a llamar a quien vote otra vez, elige al menos un mensaje de la segunda llamada." },
   "Abordar quem entra nos grupos": { es: "Abordar a quien entra en los grupos" },
   "Adicionar toque": { es: "Agregar toque" },

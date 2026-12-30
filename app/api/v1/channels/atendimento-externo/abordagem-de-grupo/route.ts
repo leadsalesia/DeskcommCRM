@@ -14,7 +14,7 @@ import { randomUUID } from "node:crypto";
 
 import type { NextRequest, NextResponse } from "next/server";
 
-import { pedirRecuperacao } from "@/lib/channels/abordagem-de-grupo/recuperar";
+import { pedirRecuperacao } from "@/lib/channels/abordagem-de-grupo/pedido-de-releitura";
 import { configSchema, ESTADOS, lerConfig } from "@/lib/channels/abordagem-de-grupo/regras";
 import { numeroPostaNaAgenda } from "@/lib/channels/agenda-dos-grupos/regras";
 import { fail, ok } from "@/lib/api/wrappers";

@@ -86,7 +86,7 @@ describe("enquete sem cadastro (9071)", () => {
     const { rows } = await pool.query(
       `insert into abordagem_grupo_config (organization_id) values ($1)
        on conflict (organization_id) do update set organization_id = excluded.organization_id
-       returning chama_sem_cadastro, rechama_apos_dias, recuperar_votos_desde, dialogos_rechamada, mensagens_rechamada`,
+       returning chama_sem_cadastro, rechama_apos_dias, recuperar_votos_desde, dialogos_rechamada, mensagens_rechamada, recuperar_votos_tentativas`,
       [ORG],
     );
     expect(rows[0]).toEqual({
@@ -95,6 +95,7 @@ describe("enquete sem cadastro (9071)", () => {
       recuperar_votos_desde: null,
       dialogos_rechamada: [],
       mensagens_rechamada: [],
+      recuperar_votos_tentativas: 0,
     });
     await expect(pool.query(`update abordagem_grupo_config set dialogos_rechamada = array['x'] where organization_id = $1`, [ORG])).rejects.toThrow(
       /abordagem_grupo_config_dialogos_rechamada_check/,

@@ -210,6 +210,9 @@ export function roteiroDaPessoa(c: ConfigDaAbordagem, rechamada: boolean): Confi
   return { ...c, dialogos: c.dialogos_rechamada, mensagens_canal_proprio: c.mensagens_rechamada, dialogo_por_grupo: {} };
 }
 
+/** Entre duas SEGUNDAS chamadas da mesma pessoa: quem vota toda semana não recebe as mesmas mensagens toda semana. */
+export const DIAS_ENTRE_SEGUNDAS_CHAMADAS = 30;
+
 /** Depois de quantos dias um voto novo chama de novo; `null` = nunca (sem prazo ou sem sequência própria). */
 export function prazoParaRechamar(c: ConfigDaAbordagem): number | null {
   return c.rechama_apos_dias !== null && passosDaSequencia(roteiroDaPessoa(c, true)) > 0 ? c.rechama_apos_dias : null;

@@ -65892,7 +65892,9 @@ alter table public.abordagem_grupo_config
   -- A sequência de quem é chamado de novo, no formato das colunas da primeira.
   add column if not exists dialogos_rechamada text[] not null default '{}',
   add column if not exists mensagens_rechamada jsonb not null default '[]'::jsonb,
-  add column if not exists recuperar_votos_desde timestamptz;
+  add column if not exists recuperar_votos_desde timestamptz,
+  add column if not exists recuperar_votos_falha_desde timestamptz,
+  add column if not exists recuperar_votos_tentativas smallint not null default 0;
 alter table public.abordagem_grupo_config
   drop constraint if exists abordagem_grupo_config_rechama_apos_dias_check;
 alter table public.abordagem_grupo_config
@@ -65917,6 +65919,10 @@ comment on column public.abordagem_grupo_config.dialogos_rechamada is
   'PC-124 (migration 9071): diálogos da segunda chamada (voto novo de quem já passou pela sequência), na ordem dos toques. Vazio = ninguém é chamado de novo pela conexão externa.';
 comment on column public.abordagem_grupo_config.mensagens_rechamada is
   'PC-124 (migration 9071): o mesmo, para o modo número próprio (formato de mensagens_canal_proprio).';
+comment on column public.abordagem_grupo_config.recuperar_votos_falha_desde is
+  'PC-124 (migration 9071): o voto mais antigo que falhou nesta passada da releitura (número não traduzido, banco fora); a passada seguinte recomeça dele.';
+comment on column public.abordagem_grupo_config.recuperar_votos_tentativas is
+  'PC-124 (migration 9071): quantas passadas a releitura já repetiu por causa de voto que falhou.';
 comment on column public.abordagem_grupo_config.recuperar_votos_desde is
   'PC-124 (migration 9071): pedido de reler os votos guardados a partir desta hora; o cron da abordagem anda e apaga.';
 

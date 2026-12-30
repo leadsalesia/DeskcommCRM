@@ -2,15 +2,19 @@
  * QUEM JÁ TINHA VOTADO (PC-124): relê os votos guardados no arquivo de webhooks
  * e chama quem ficou de fora porque a enquete não estava cadastrada na hora.
  *
- * O pedido é uma data em `abordagem_grupo_config.recuperar_votos_desde`, gravada
- * pelas rotas quando a empresa liga a chave, cadastra uma enquete ou troca uma
- * opção para "chamar". Quem trabalha é o cron da abordagem, em porções: cada
- * rodada anda a data até o último voto lido e a apaga quando não sobra nada.
+ * O pedido é uma data (`pedido-de-releitura.ts`). Quem trabalha é o cron da
+ * abordagem, em porções e com tempo contado: cada rodada anda a data até o
+ * último voto lido e a apaga quando não sobra nada.
  *
  * - O arquivo guarda o corpo do aviso por poucos dias (`retencao-do-arquivo.ts`);
  *   aqui o teto é `DIAS_PARA_TRAS`. Voto mais velho não volta.
  * - Vale o ÚLTIMO voto de cada pessoa em cada enquete, e só para chamar: voto
- *   antigo nunca tira ninguém da fila.
+ *   antigo nunca tira ninguém da fila, nunca passa por cima de uma recusa mais
+ *   nova da mesma pessoa, nem de nada que aconteceu com ela depois do voto
+ *   (a fila compara com a hora em que a linha mudou).
+ * - Voto que não deu para tratar agora (o canal não traduziu o número, quem
+ *   postou não foi confirmado, o banco falhou) é tentado de novo, até
+ *   `MAX_TENTATIVAS` passadas. Só depois disso fica para trás, com aviso no log.
  * - Passa pela mesma porta do voto na hora (`registrarVotoNaEnquete`), com as
  *   mesmas travas. Reler duas vezes não chama ninguém duas vezes: a fila tem uma
  *   linha por pessoa.
@@ -20,25 +24,18 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { logger } from "@/lib/logger";
 import { getWahaClient } from "@/lib/waha/client";
 
-import { guardarVista, lerEnquetePostada, postadaPelaAgenda, type LeitorDeAdministradores } from "./enquete-vista";
+import { pareceRecusa, type LeitorDeAdministradores } from "./enquete-vista";
+import { inicioDaRecuperacao } from "./pedido-de-releitura";
 import type { ConfigDaAbordagem } from "./regras";
-import { lerVoto, registrarVotoNaEnquete, type OpcoesDoVoto } from "./voto";
+import { lerVoto, registrarVotoNaEnquete, type DesfechoDoVoto, type OpcoesDoVoto } from "./voto";
 
-export const DIAS_PARA_TRAS = 7;
 /** Votos por rodada: cada um pode custar uma ida ao canal para traduzir o número. */
 export const VOTOS_POR_RODADA = 25;
+/** Passadas sobre os votos que falharam, uma por minuto (o passo do cron). */
+export const MAX_TENTATIVAS = 15;
 const TETO_DA_LEITURA = 1000;
 const ARQUIVO = "webhook_events_log";
-
-/**
- * A data do pedido, nunca antes do que o arquivo ainda guarda. A que veio do
- * banco volta como texto, inteira: passar por `Date` cortaria os microssegundos
- * e a rodada seguinte leria de novo o último voto da anterior.
- */
-export function inicioDaRecuperacao(agora: Date, desde?: string): string {
-  const piso = agora.getTime() - DIAS_PARA_TRAS * 86_400_000;
-  return desde && new Date(desde).getTime() > piso ? desde : new Date(piso).toISOString();
-}
+const COLUNAS = "id, received_at, channel_session_id, payload:payload_parsed->payload";
 
 export interface FerramentasDoCanal {
   resolverLid?: (lid: string) => Promise<string | null>;
@@ -62,10 +59,23 @@ interface AvisoArquivado {
   payload: unknown;
 }
 
+/** O pedido como está no banco: até onde já andou, e o que ficou para tentar de novo. */
+export interface PedidoDeReleitura {
+  desde: string;
+  /** O voto mais antigo que falhou nesta passada. */
+  falhaDesde: string | null;
+  tentativas: number;
+}
+
 export interface DesfechoDaRecuperacao {
   lidos: number;
   chamados: number;
   terminou: boolean;
+}
+
+/** O voto era para ser tratado e não foi: vale tentar de novo. */
+function ficouParaDepois(d: DesfechoDoVoto | null): boolean {
+  return d === null || (d.status === "ignorado" && (d.motivo === "sem_telefone" || d.motivo === "autor_nao_confirmado"));
 }
 
 export async function recuperarVotos(
@@ -73,124 +83,115 @@ export async function recuperarVotos(
   p: {
     org: string;
     config: ConfigDaAbordagem;
-    desde: string;
+    pedido: PedidoDeReleitura;
     agora: Date;
     segredo?: string;
+    /** `Date.now()` em que esta rodada para, com o que já leu; ausente = sem teto. */
+    parar?: number;
     /** Troca a conversa com o canal (testes). */
     ferramentas?: (sessaoId: string) => Promise<FerramentasDoCanal>;
   },
 ): Promise<DesfechoDaRecuperacao> {
-  const { org, desde } = p;
+  const { org, pedido } = p;
   if (!p.config.ligada || !p.config.chama_sem_cadastro) {
-    await andar(admin, org, desde, null);
+    await andar(admin, org, pedido.desde, null);
     return { lidos: 0, chamados: 0, terminou: true };
   }
 
-  const { data, error } = await admin
-    .from(ARQUIVO)
-    .select("id, received_at, channel_session_id, payload:payload_parsed->payload")
-    .eq("organization_id", org)
-    .eq("event_type", "poll.vote")
-    .gt("received_at", inicioDaRecuperacao(p.agora, desde))
-    .order("received_at", { ascending: true })
-    .limit(TETO_DA_LEITURA);
-  if (error) throw new Error(`votos do arquivo ilegíveis (${error.code ?? "sem_codigo"})`);
-  const avisos = (data ?? []) as unknown as AvisoArquivado[];
+  const avisos = await lerVotos(admin, org, inicioDaRecuperacao(p.agora, pedido.desde), TETO_DA_LEITURA);
+  const votos = avisos.map((a) => lerVoto(a.payload));
 
-  // O último voto de cada pessoa em cada enquete, e em que posição ele está.
+  // O último voto de cada pessoa em cada enquete, e a última recusa dela em qualquer uma.
   const ultimo = new Map<string, number>();
-  avisos.forEach((a, i) => {
-    const voto = lerVoto(a.payload);
-    if (voto) ultimo.set(`${voto.mensagem ?? voto.grupo}|${voto.quem}`, i);
+  const recusa = new Map<string, number>();
+  votos.forEach((voto, i) => {
+    if (!voto) return;
+    ultimo.set(`${voto.mensagem ?? voto.grupo}|${voto.quem}`, i);
+    if (voto.opcoes.length > 0 && voto.opcoes.every(pareceRecusa)) recusa.set(voto.quem, i);
   });
   const daVez = [...ultimo.values()].sort((a, b) => a - b).slice(0, VOTOS_POR_RODADA);
 
   const ferramentasDe = memorizar(p.ferramentas ?? ((id) => ferramentasDaSessao(admin, org, id)));
-  const relidas = new Set<string>();
-  let chamados = 0;
+  const opcoesPara = async (aviso: AvisoArquivado): Promise<OpcoesDoVoto> => ({
+    ...(aviso.channel_session_id ? await ferramentasDe(aviso.channel_session_id) : {}),
+    agora: p.agora,
+    votoEm: new Date(aviso.received_at),
+    ...(p.segredo ? { segredo: p.segredo } : {}),
+  });
+  const registrar = async (aviso: AvisoArquivado, releitura: boolean) =>
+    registrarVotoNaEnquete(admin, { id: aviso.channel_session_id!, organization_id: org }, aviso.payload, {
+      ...(await opcoesPara(aviso)),
+      releitura,
+    });
+
+  const chamadas = new Set<string>();
+  let falhaDesde = pedido.falhaDesde;
+  let lidos = 0;
   for (const i of daVez) {
+    if (p.parar !== undefined && Date.now() >= p.parar) break;
+    lidos += 1;
     const aviso = avisos[i]!;
-    if (!aviso.channel_session_id) continue;
-    const ferramentas = await ferramentasDe(aviso.channel_session_id);
-    const mensagem = lerVoto(aviso.payload)?.mensagem;
-    if (mensagem && !relidas.has(mensagem)) {
-      relidas.add(mensagem);
-      await relerEnquete(admin, { org, config: p.config, mensagem, sessaoId: aviso.channel_session_id, agora: p.agora, ferramentas });
-    }
-    const opcoes: OpcoesDoVoto = {
-      ...ferramentas,
-      agora: p.agora,
-      votoEm: new Date(aviso.received_at),
-      soChamar: true,
-      ...(p.segredo ? { segredo: p.segredo } : {}),
-    };
-    const d = await registrarVotoNaEnquete(admin, { id: aviso.channel_session_id, organization_id: org }, aviso.payload, opcoes);
-    if (d?.status === "na_fila") chamados += d.novas;
+    const voto = votos[i]!;
+    if (!aviso.channel_session_id || !p.config.grupos.includes(voto.grupo)) continue;
+    if ((recusa.get(voto.quem) ?? -1) > i) continue;
+    const d = await registrar(aviso, true);
+    if (d?.status === "na_fila" && d.novas > 0) chamadas.add(voto.quem);
+    if (ficouParaDepois(d)) falhaDesde = maisAntigo(falhaDesde, aviso.received_at);
   }
 
-  const sobrou = ultimo.size > daVez.length || avisos.length === TETO_DA_LEITURA;
-  const fim = daVez.length > 0 ? avisos[daVez[daVez.length - 1]!]!.received_at : avisos[avisos.length - 1]?.received_at;
-  const terminou = !sobrou || !fim;
-  await andar(admin, org, desde, terminou ? null : fim);
-  return { lidos: daVez.length, chamados, terminou };
+  // Quem foi posto na fila agora e votou de novo ENQUANTO esta rodada lia: o voto
+  // na hora não achou linha nenhuma para tirar. Passa outra vez, como voto da hora.
+  if (chamadas.size > 0) {
+    for (const aviso of await lerVotos(admin, org, avisos[avisos.length - 1]!.received_at, 200)) {
+      if (aviso.channel_session_id && chamadas.has(lerVoto(aviso.payload)?.quem ?? "")) await registrar(aviso, false);
+    }
+  }
+
+  const desfecho = { lidos, chamados: chamadas.size };
+  if (ultimo.size > lidos || avisos.length === TETO_DA_LEITURA) {
+    const fim = lidos > 0 ? avisos[daVez[lidos - 1]!]!.received_at : avisos.length === TETO_DA_LEITURA && daVez.length === 0 ? avisos[avisos.length - 1]!.received_at : null;
+    if (fim) await andar(admin, org, pedido.desde, { desde: fim, falhaDesde, tentativas: pedido.tentativas });
+    return { ...desfecho, terminou: false };
+  }
+  if (falhaDesde && pedido.tentativas + 1 < MAX_TENTATIVAS) {
+    const recomeco = new Date(new Date(falhaDesde).getTime() - 1).toISOString();
+    await andar(admin, org, pedido.desde, { desde: recomeco, falhaDesde: null, tentativas: pedido.tentativas + 1 });
+    return { ...desfecho, terminou: false };
+  }
+  if (falhaDesde) logger.warn("abordagem-de-grupo: votos antigos ficaram sem chamada depois de todas as tentativas", { organization_id: org });
+  await andar(admin, org, pedido.desde, null);
+  return { ...desfecho, terminou: true };
 }
 
-/** Anda a data só se ela ainda é a que esta rodada leu: um pedido novo não se perde. */
-async function andar(admin: SupabaseClient, org: string, de: string, para: string | null): Promise<void> {
+async function lerVotos(admin: SupabaseClient, org: string, desde: string, teto: number): Promise<AvisoArquivado[]> {
+  const { data, error } = await admin
+    .from(ARQUIVO)
+    .select(COLUNAS)
+    .eq("organization_id", org)
+    .eq("event_type", "poll.vote")
+    .gt("received_at", desde)
+    .order("received_at", { ascending: true })
+    .limit(teto);
+  if (error) throw new Error(`votos do arquivo ilegíveis (${error.code ?? "sem_codigo"})`);
+  return (data ?? []) as unknown as AvisoArquivado[];
+}
+
+function maisAntigo(a: string | null, b: string): string {
+  return a && new Date(a).getTime() <= new Date(b).getTime() ? a : b;
+}
+
+/** Anda o pedido só se ele ainda é o que esta rodada leu: um pedido novo não se perde. */
+async function andar(admin: SupabaseClient, org: string, de: string, para: PedidoDeReleitura | null): Promise<void> {
   const { error } = await admin
     .from("abordagem_grupo_config")
-    .update({ recuperar_votos_desde: para })
+    .update({
+      recuperar_votos_desde: para?.desde ?? null,
+      recuperar_votos_falha_desde: para?.falhaDesde ?? null,
+      recuperar_votos_tentativas: para?.tentativas ?? 0,
+    })
     .eq("organization_id", org)
     .eq("recuperar_votos_desde", de);
   if (error) logger.warn("abordagem-de-grupo: não andei a releitura dos votos", { organization_id: org, error: error.message });
-}
-
-/** Marca o pedido de reler os votos guardados. Quem relê é o cron. */
-export async function pedirRecuperacao(admin: SupabaseClient, org: string, agora: Date, desde?: string): Promise<boolean> {
-  const { error } = await admin
-    .from("abordagem_grupo_config")
-    .update({ recuperar_votos_desde: inicioDaRecuperacao(agora, desde) })
-    .eq("organization_id", org)
-    .eq("ligada", true)
-    .eq("chama_sem_cadastro", true);
-  if (error) logger.warn("abordagem-de-grupo: não marquei a releitura dos votos", { organization_id: org, error: error.message });
-  return !error;
-}
-
-/**
- * A mensagem original da enquete, ainda no arquivo: dá à linha a pergunta e as
- * opções em que ninguém votou. Sem ela, a linha nasce do voto. Nunca lança.
- */
-async function relerEnquete(
-  admin: SupabaseClient,
-  p: { org: string; config: ConfigDaAbordagem; mensagem: string; sessaoId: string; agora: Date; ferramentas: FerramentasDoCanal },
-): Promise<void> {
-  try {
-    const { data } = await admin
-      .from(ARQUIVO)
-      .select("id, payload:payload_parsed->payload")
-      .eq("organization_id", p.org)
-      .eq("provider", "waha")
-      .eq("external_id", p.mensagem)
-      .in("event_type", ["message", "message.any"])
-      .limit(1)
-      .maybeSingle();
-    const enquete = lerEnquetePostada((data as { payload?: unknown } | null)?.payload);
-    if (!enquete || !p.config.grupos.includes(enquete.grupo)) return;
-    if (await postadaPelaAgenda(admin, p.org, enquete.grupo, enquete.mensagem)) return;
-    await guardarVista(admin, {
-      org: p.org,
-      sessaoId: p.sessaoId,
-      enquete,
-      agora: p.agora,
-      lerAdministradores: p.ferramentas.lerAdministradores,
-    });
-  } catch (err) {
-    logger.warn("abordagem-de-grupo: enquete antiga não relida", {
-      organization_id: p.org,
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
 }
 
 async function ferramentasDaSessao(admin: SupabaseClient, org: string, sessaoId: string): Promise<FerramentasDoCanal> {

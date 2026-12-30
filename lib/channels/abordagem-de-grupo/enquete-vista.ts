@@ -28,6 +28,7 @@ import { z } from "zod";
 
 import { logger } from "@/lib/logger";
 
+import { pedirRecuperacao } from "./pedido-de-releitura";
 import { CHAT_ID_DE_GRUPO, lerConfig } from "./regras";
 
 export const TABELA_DAS_VISTAS = "enquetes_vistas";
@@ -36,9 +37,9 @@ export const TABELA_DAS_VISTAS = "enquetes_vistas";
 export const AUTORES_DA_ENQUETE = ["proprio", "administrador", "participante", "nao_confirmado"] as const;
 export type AutorDaEnquete = (typeof AUTORES_DA_ENQUETE)[number];
 
-/** O WhatsApp aceita 12 opções de até 100 caracteres e pergunta de até 255. */
+/** O WhatsApp aceita 12 opções de até 100 caracteres (emoji conta um; aqui, até dois) e pergunta de até 255. */
 const MAX_OPCOES = 12;
-const opcaoVistaSchema = z.strictObject({ valor: z.string().trim().min(1).max(100), chamar: z.boolean() });
+const opcaoVistaSchema = z.strictObject({ valor: z.string().trim().min(1).max(200), chamar: z.boolean() });
 export type OpcaoVista = z.infer<typeof opcaoVistaSchema>;
 export const opcoesVistasSchema = z.array(opcaoVistaSchema).max(MAX_OPCOES);
 
@@ -67,12 +68,21 @@ export function idCurtoDaMensagem(id: string | null | undefined): string | null 
   return pedaco && /^[A-Za-z0-9.-]{8,80}$/.test(pedaco) ? pedaco : null;
 }
 
+/** A opção como é guardada e comparada: até 100 caracteres, sem partir emoji ao meio. */
+export function cortarOpcao(valor: string): string {
+  return [...valor.trim()].slice(0, 100).join("").trim();
+}
+
 const SINAL_DE_RECUSA = /^[\s\p{P}]*(?:❌|✖|✗|✘|🚫|⛔|👎|🙅)/u;
-/** Recusa no COMEÇO da opção, já sem acento, sem caixa e sem emoji. */
-const COMECO_DE_RECUSA =
-  /^(?:(?:ainda|agora|hoje|no momento|por enquanto|por ora) )?nao\b|^(?:nunca|nenhum|nenhuma|dispenso|sem interesse|prefiro (?:pagar|esperar|particular|nao)|(?:vou|quero) (?:esperar|pagar particular)|particular|(?:so|apenas) (?:olhando|acompanhando|observando)|mais (?:pra|para) frente|outra hora|depois|deixa (?:pra|para) depois)\b/;
-/** "Não sei se tenho direito" é dúvida, não recusa. */
-const DUVIDA = /^(?:ainda )?nao (?:sei|entendi|entendo|conheco|conhecia|sabia|tenho certeza)\b/;
+/** Tudo abaixo lê a opção já sem acento, sem caixa, sem emoji e sem pontuação. */
+/** "Não, mas quero saber mais", "não vejo a hora", "não quero esperar mais": começa com "não" e quer. */
+const QUER_APESAR_DO_NAO =
+  /\bmas (?:eu )?(?:quero|queria|gostaria|pretendo|vou|tenho (?:interesse|vontade))\b|\bnao (?:vou|quero|pretendo|posso) (?:mais )?(?:desistir|parar|perder|esperar)\b/;
+const NAO_QUER =
+  /^(?:(?:eu|ainda|agora|hoje|no momento|por enquanto|por ora|acho que|infelizmente|entao) )*nao(?: (?:eu )?(?:quero|queria|vou|pretendo|preciso|posso|consigo|gostaria|desejo|penso|aceito|tenho (?:interesse|vontade|condicoes|dinheiro|como)|estou interessad[oa]|me interessa|e (?:para|pra) mim|faz sentido|da|agora|hoje|no momento|por enquanto|por ora|obrigad[oa])\b.*)?$/;
+const QUERO_MAS_NAO = /\bmas (?:(?:agora|hoje|ainda|por enquanto|no momento) )?nao(?: (?:agora|hoje|posso|consigo|no momento|por enquanto|tenho (?:dinheiro|condicoes|como)).*)?$/;
+const OUTRA_RECUSA =
+  /^(?:(?:nunca|nenhum|nenhuma|depois|particular|outra hora|talvez depois|mais tarde)$|(?:nunca (?:quis|quero|vou)|nenhuma? (?:d[aeo]s?|delas|deles|opcao|alternativa)|sem interesse|desisti|dispenso|ja sou cliente|prefiro nao|(?:prefiro|quero|vou|pretendo)(?: (?:fazer|pagar|ir))?(?: (?:no|pelo|por|de))? particular|(?:prefiro|quero|vou) (?:esperar|aguardar)|(?:so|apenas|estou so) (?:olhando|acompanhando|observando|curios[oa])|mais (?:pra|para|a) frente|depois (?:eu )?(?:vejo|penso|decido|falo|respondo)|deixa (?:pra|para) depois)\b)/;
 
 /**
  * A opção é uma recusa? Regra de texto, sem IA: na dúvida responde `false` (a
@@ -82,8 +92,8 @@ const DUVIDA = /^(?:ainda )?nao (?:sei|entendi|entendo|conheco|conhecia|sabia|te
 export function pareceRecusa(opcao: string): boolean {
   if (SINAL_DE_RECUSA.test(opcao)) return true;
   const texto = normalizarTexto(opcao.replace(/[^\p{L}\p{N}\s]/gu, " "));
-  if (DUVIDA.test(texto)) return false;
-  return COMECO_DE_RECUSA.test(texto);
+  if (QUER_APESAR_DO_NAO.test(texto)) return false;
+  return NAO_QUER.test(texto) || QUERO_MAS_NAO.test(texto) || OUTRA_RECUSA.test(texto);
 }
 
 function obj(v: unknown): Record<string, unknown> | null {
@@ -102,6 +112,10 @@ export interface EnquetePostada {
   opcoes: string[];
 }
 
+function cortarPergunta(pergunta: string | null): string | null {
+  return pergunta === null ? null : [...pergunta].slice(0, 300).join("");
+}
+
 /** O aviso `message`/`message.any` → a enquete postada num grupo, ou `null`. */
 export function lerEnquetePostada(payload: unknown): EnquetePostada | null {
   const p = obj(payload);
@@ -115,13 +129,13 @@ export function lerEnquetePostada(payload: unknown): EnquetePostada | null {
   const id = idCurtoDaMensagem(txt(p.id));
   if (!grupo || !id) return null;
   const opcoes = (Array.isArray(enquete.options) ? enquete.options : [])
-    .map((o) => txt(obj(o)?.optionName)?.slice(0, 100) ?? null)
-    .filter((o): o is string => o !== null)
+    .map((o) => cortarOpcao(txt(obj(o)?.optionName) ?? ""))
+    .filter((o) => o !== "")
     .slice(0, MAX_OPCOES);
   if (opcoes.length === 0) return null;
   const autor = p.fromMe === true ? null : (txt(p.participant) ?? txt(p.author));
   if (p.fromMe !== true && !autor) return null;
-  return { grupo, mensagem: id, autor, pergunta: txt(enquete.name)?.slice(0, 300) ?? null, opcoes };
+  return { grupo, mensagem: id, autor, pergunta: cortarPergunta(txt(enquete.name)), opcoes };
 }
 
 // ─── Banco ──────────────────────────────────────────────────────────────────
@@ -167,6 +181,21 @@ export async function postadaPelaAgenda(admin: SupabaseClient, org: string, grup
   return (data ?? []).length > 0;
 }
 
+/** A mensagem original da enquete, se o arquivo de webhooks ainda a guarda. `id` é o do voto, inteiro. */
+export async function enqueteDoArquivo(admin: SupabaseClient, org: string, id: string): Promise<EnquetePostada | null> {
+  const { data, error } = await admin
+    .from("webhook_events_log")
+    .select("id, payload:payload_parsed->payload")
+    .eq("organization_id", org)
+    .eq("provider", "waha")
+    .eq("external_id", id)
+    .in("event_type", ["message", "message.any"])
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(`enquete do arquivo ilegível (${error.code ?? "sem_codigo"})`);
+  return lerEnquetePostada((data as { payload?: unknown } | null)?.payload);
+}
+
 interface Guardar {
   org: string;
   sessaoId: string;
@@ -177,12 +206,15 @@ interface Guardar {
 
 /**
  * Guarda a enquete (ou completa a que nasceu de um voto lido antes dela). Quem
- * postou só é perguntado ao canal quando ainda não se sabe. O que a empresa já
- * trocou na tela nunca é desfeito: opção conhecida fica como está.
+ * postou só é perguntado ao canal quando ainda não se sabe; a do próprio número
+ * vale mesmo que outro número do grupo a tenha visto antes. O que a empresa já
+ * trocou na tela nunca é desfeito: opção conhecida fica como está. Papel
+ * confirmado depois dos primeiros votos pede a releitura deles.
  */
 export async function guardarVista(admin: SupabaseClient, p: Guardar): Promise<EnqueteVista | null> {
   const { org, enquete } = p;
-  const novas = enquete.opcoes.map((valor) => ({ valor, chamar: !pareceRecusa(valor) }));
+  const unicas = new Map(enquete.opcoes.map(cortarOpcao).filter((v) => v !== "").map((v) => [normalizarTexto(v), v]));
+  const novas = [...unicas.values()].map((valor) => ({ valor, chamar: !pareceRecusa(valor) }));
   let atual = await acharVista(admin, org, enquete.grupo, enquete.mensagem);
   if (!atual) {
     const autor = await papelDoAutor(enquete.grupo, enquete.autor, p.lerAdministradores);
@@ -193,7 +225,7 @@ export async function guardarVista(admin: SupabaseClient, p: Guardar): Promise<E
         group_chat_id: enquete.grupo,
         mensagem_id: enquete.mensagem,
         pergunta: enquete.pergunta,
-        opcoes: novas,
+        opcoes: novas.slice(0, MAX_OPCOES),
         autor,
         vista_em: p.agora.toISOString(),
       },
@@ -207,7 +239,9 @@ export async function guardarVista(admin: SupabaseClient, p: Guardar): Promise<E
   const conhecidas = new Set(atual.opcoes.map((o) => normalizarTexto(o.valor)));
   const faltam = novas.filter((o) => !conhecidas.has(normalizarTexto(o.valor)));
   const autor =
-    atual.autor === "nao_confirmado" ? await papelDoAutor(enquete.grupo, enquete.autor, p.lerAdministradores) : atual.autor;
+    atual.autor === "nao_confirmado" || enquete.autor === null
+      ? await papelDoAutor(enquete.grupo, enquete.autor, p.lerAdministradores)
+      : atual.autor;
   const pergunta = atual.pergunta ?? enquete.pergunta;
   if (faltam.length === 0 && autor === atual.autor && pergunta === atual.pergunta) return atual;
   const opcoes = [...atual.opcoes, ...faltam].slice(0, MAX_OPCOES);
@@ -217,6 +251,7 @@ export async function guardarVista(admin: SupabaseClient, p: Guardar): Promise<E
     .eq("organization_id", org)
     .eq("id", atual.id);
   if (error) throw new Error(`enquete vista não atualizada (${error.code ?? "sem_codigo"})`);
+  if (!autorVale(atual.autor) && autorVale(autor)) await pedirRecuperacao(admin, org, p.agora);
   return { ...atual, opcoes, autor, pergunta };
 }
 

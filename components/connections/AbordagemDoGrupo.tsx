@@ -261,7 +261,7 @@ export function AbordagemDoGrupo() {
           <p className="text-xs text-muted-foreground">
             {deNovoInvalido
               ? t("Um dos ids não tem o formato do diálogo da plataforma (24 letras de a a f e números).")
-              : t("Quem já recebeu a primeira sequência recebe estes diálogos, nunca os mesmos outra vez. Cliente, contato bloqueado, quem conversou nas últimas 24 horas e quem tem ligação marcada não são chamados.")}
+              : t("Quem já recebeu a primeira sequência recebe estes diálogos, nunca os mesmos outra vez, e no máximo uma vez a cada 30 dias. Cliente, contato bloqueado, quem conversou dentro desse prazo e quem tem compromisso marcado não são chamados.")}
           </p>
         </div>
       </div>

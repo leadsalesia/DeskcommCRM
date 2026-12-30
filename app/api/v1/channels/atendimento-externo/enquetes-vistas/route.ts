@@ -24,7 +24,7 @@ import {
   TABELA_DAS_VISTAS,
   type AutorDaEnquete,
 } from "@/lib/channels/abordagem-de-grupo/enquete-vista";
-import { pedirRecuperacao } from "@/lib/channels/abordagem-de-grupo/recuperar";
+import { pedirRecuperacao } from "@/lib/channels/abordagem-de-grupo/pedido-de-releitura";
 import { segueCadastro } from "@/lib/channels/abordagem-de-grupo/voto";
 import { lerEnquetes } from "@/lib/channels/atendimento-externo/enquete";
 import { requireSupportWrite } from "@/lib/impersonate/support";

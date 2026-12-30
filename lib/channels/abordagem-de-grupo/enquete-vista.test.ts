@@ -2,10 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import { bancoFalso } from "@/tests/helpers/banco-falso-da-abordagem";
 
-import { idCurtoDaMensagem, lerEnquetePostada, pareceRecusa, registrarEnquetePostada } from "./enquete-vista";
-import { recuperarVotos, inicioDaRecuperacao, VOTOS_POR_RODADA } from "./recuperar";
+import { cortarOpcao, idCurtoDaMensagem, lerEnquetePostada, pareceRecusa, registrarEnquetePostada } from "./enquete-vista";
+import { inicioDaRecuperacao } from "./pedido-de-releitura";
+import { MAX_TENTATIVAS, recuperarVotos, VOTOS_POR_RODADA, type FerramentasDoCanal, type PedidoDeReleitura } from "./recuperar";
 import { hashDoTelefone, lerConfig } from "./regras";
-import { registrarVotoIlegivel, registrarVotoNaEnquete } from "./voto";
+import { registrarVotoIlegivel, registrarVotoNaEnquete, segueCadastro } from "./voto";
 
 /**
  * PC-124: a enquete que ninguém cadastrou. O formato dos avisos é o medido em
@@ -23,8 +24,8 @@ const LID = "100000000000001";
 const S = "segredo-do-servidor";
 const AGORA = new Date("2026-12-30T14:00:00.000Z");
 const SESSAO = { id: "sessao-qr", organization_id: ORG };
-const SIM = "💃sim, quero começar este ano 🌹";
-const NAO = "❌ não vou começar agora 😱";
+const SIM = "🙂 sim, quero saber mais";
+const NAO = "❌ agora não 🙃";
 const PERGUNTA = "Vamos começar juntos?";
 
 const config = (extra: Record<string, unknown> = {}) => ({
@@ -115,14 +116,24 @@ describe("leitura pura", () => {
     expect(idCurtoDaMensagem(null)).toBeNull();
   });
 
-  it.each([NAO, "Não", "Agora não 😅", "Ainda não quero", "Prefiro pagar particular🤔", "Vou esperar mais um pouco", "⏳ Vou esperar", "👎", "Nenhuma", "Mais pra frente", "Só olhando"])(
-    "recusa: %s",
-    (o) => expect(pareceRecusa(o)).toBe(true),
-  );
-  it.each([SIM, "Quero fazer pelo convênio🥰", "Tenho dúvidas antes de começar", "Não sei se tenho direito", "Ainda não sei", "Já entrei com o processo", "Opção A", "Notícias"])(
-    "não é recusa: %s",
-    (o) => expect(pareceRecusa(o)).toBe(false),
-  );
+  it.each([
+    NAO, "Não", "Agora não 😅", "Ainda não quero", "Ainda não", "Eu não quero", "Acho que não", "Não tenho interesse", "Não posso agora", "Não, obrigada",
+    "Quero, mas não agora", "Prefiro particular 🙂", "Quero particular", "Vou esperar mais um pouco", "👎", "Nenhuma", "Nenhuma das opções", "Mais pra frente",
+    "Só olhando", "Depois", "Depois eu vejo", "Nunca quis", "Desisti", "Já sou cliente",
+  ])("recusa: %s", (o) => expect(pareceRecusa(o)).toBe(true));
+  it.each([
+    SIM, "Quero fazer pelo convênio 🙂", "Tenho dúvidas antes de começar", "Não sei se tenho direito", "Ainda não sei", "Já entrei com o pedido", "Opção A", "Notícias",
+    "Não vejo a hora 😍", "Não aguento mais esperar", "Não quero esperar mais", "Não vou desistir", "Não tenho advogado ainda", "Não recebo benefício", "Ainda não pedi",
+    "Nunca pedi", "Depois do tratamento", "Não, mas quero saber mais", "Quero, mas não sei como", "Quero pagar parcelado",
+  ])("não é recusa: %s", (o) => expect(pareceRecusa(o)).toBe(false));
+
+  it("opção comprida é cortada sem partir emoji, e o voto nela continua casando", () => {
+    const comprida = `${"🙂".repeat(120)} sim`;
+    const lida = lerEnquetePostada(postagem(DONO, GRUPO, [comprida]))!.opcoes[0]!;
+    expect([...lida]).toHaveLength(100);
+    expect(lida.isWellFormed()).toBe(true);
+    expect(cortarOpcao(comprida)).toBe(lida);
+  });
 });
 
 describe("a enquete postada no grupo", () => {
@@ -222,10 +233,21 @@ describe("o voto na enquete sem cadastro", () => {
   it("sem conseguir confirmar o administrador, não chama; o próximo voto pergunta de novo", async () => {
     const b = cenario();
     const d = await registrarVotoNaEnquete(b.admin, SESSAO, voto([SIM], { autor: ADM }), { ...base, ...canal(null) });
-    expect(d).toEqual({ status: "ignorado", motivo: "autor_sem_autoridade" });
+    expect(d).toEqual({ status: "ignorado", motivo: "autor_nao_confirmado" });
     expect(b.tabelas.enquetes_vistas![0]!.autor).toBe("nao_confirmado");
+    expect(b.tabelas.abordagem_grupo_config![0]!.recuperar_votos_desde).toBeNull();
     expect(await registrarVotoNaEnquete(b.admin, SESSAO, voto([SIM], { autor: ADM }), { ...base, ...canal() })).toEqual({ status: "na_fila", novas: 1 });
     expect(b.tabelas.enquetes_vistas![0]!.autor).toBe("administrador");
+    // Quem votou antes da confirmação não fica para trás: os votos são relidos.
+    expect(b.tabelas.abordagem_grupo_config![0]!.recuperar_votos_desde).toBe("2026-12-23T14:00:00.000Z");
+  });
+
+  it("dois números no grupo: a enquete do próprio número vale mesmo que o outro a tenha visto antes", async () => {
+    const b = cenario();
+    await registrarEnquetePostada(b.admin, SESSAO, postagem(ADM), { agora: AGORA, ...canal([DONO]) });
+    expect(b.tabelas.enquetes_vistas![0]!.autor).toBe("participante");
+    await registrarEnquetePostada(b.admin, { ...SESSAO, id: "outra" }, { ...postagem(), id: idDaEnquete() }, { agora: AGORA, ...canal([DONO]) });
+    expect(b.tabelas.enquetes_vistas![0]!.autor).toBe("proprio");
   });
 
   it("trocou para a recusa antes da 1ª mensagem: sai da fila; e 'sim' e 'não' juntos esperam o aviso final", async () => {
@@ -273,6 +295,33 @@ describe("o voto na enquete sem cadastro", () => {
     expect(await registrarVotoNaEnquete(antiga.admin, SESSAO, voto([SIM]), { ...base, ...canal() })).toEqual({ status: "na_fila", novas: 1 });
   });
 
+  it("⭐ opção que o cadastro não lista continua sem chamar: vale a enquete inteira, não a opção votada", async () => {
+    const enquetes_do_grupo = [
+      { id: "e1", organization_id: ORG, codigo: "x", pergunta: "Outra escrita", ativa: true, created_at: "2026-12-01T00:00:00Z", opcoes: [{ valor: SIM, significado: "", chamar: true }] },
+    ];
+    for (const chama_sem_cadastro of [false, true]) {
+      const b = cenario({ enquetes_do_grupo, abordagem_grupo_config: [config({ chama_sem_cadastro })] });
+      await registrarEnquetePostada(b.admin, SESSAO, postagem(DONO, GRUPO, [SIM, "Já fiz"]), { agora: AGORA, ...canal() });
+      expect(await registrarVotoNaEnquete(b.admin, SESSAO, voto(["Já fiz"]), { ...base, ...canal() })).toEqual({ status: "ignorado", motivo: "sem_enquete" });
+    }
+  });
+
+  it("uma opção em comum não prende ao cadastro uma enquete nova de várias opções", () => {
+    const cadastro = [{ ativa: true, pergunta: "Outra", so_postagem: false, opcoes: [{ valor: "Sim", significado: "", chamar: false }] }] as never;
+    expect(segueCadastro(cadastro, ["Sim", "Quero", "Talvez", "Conte mais", "Já pedi"], "Nova?")).toBe(false);
+    expect(segueCadastro(cadastro, ["sim", "Já fiz"], "Nova?")).toBe(true);
+    expect(segueCadastro(cadastro, ["Quero"], "OUTRA")).toBe(true);
+  });
+
+  it("⭐ enquete só de postagem não chama, mesmo quando a agenda não guardou o id da mensagem", async () => {
+    const b = cenario({
+      enquetes_do_grupo: [{ id: "e1", organization_id: ORG, codigo: "p", pergunta: PERGUNTA, ativa: true, so_postagem: true, created_at: "2026-12-01T00:00:00Z", opcoes: [{ valor: SIM, significado: "", chamar: true }] }],
+      agenda_grupos_postagens: [{ id: "p1", organization_id: ORG, group_chat_id: GRUPO, tipo: "enquete", status: "enviada", enquete_codigo: "p", mensagem_id: null, enviada_em: "2026-12-30T13:00:00Z" }],
+    });
+    expect(await registrarVotoNaEnquete(b.admin, SESSAO, voto([SIM]), { ...base, ...canal() })).toEqual({ status: "ignorado", motivo: "so_postagem" });
+    expect(b.tabelas.abordagens_de_grupo).toHaveLength(0);
+  });
+
   it("voto que o WhatsApp não abriu: a enquete aparece sem opções e ninguém é chamado", async () => {
     const b = cenario();
     await registrarVotoIlegivel(b.admin, SESSAO, voto([]), { agora: AGORA, ...canal() });
@@ -315,6 +364,11 @@ describe("chamar de novo quem votou outra vez", () => {
     expect((await votar(3, { ...nunca, motivo: "ja_e_contato" })).linha).toMatchObject({ estado: "pendente", rechamada: true });
     expect((await votar(3, { ...nunca, motivo: "expirou" })).linha).toMatchObject({ estado: "pendente", rechamada: false });
   });
+  it("⭐ quem já recebeu a segunda chamada só recebe outra depois de 30 dias", async () => {
+    const segunda = { rechamada: true, toques: 3 };
+    expect((await votar(3, segunda)).d).toEqual({ status: "na_fila", novas: 0 });
+    expect((await votar(3, { ...segunda, ultimo_toque_em: "2026-11-29T15:00:00.000Z" })).d).toEqual({ status: "na_fila", novas: 1 });
+  });
   it("antes do prazo, não volta", async () => {
     expect((await votar(7)).d).toEqual({ status: "na_fila", novas: 0 });
   });
@@ -333,15 +387,15 @@ describe("quem votou antes", () => {
   const arquivado = (i: number, payload: unknown, quando: string, extra: Record<string, unknown> = {}) => ({
     id: `w${i}`, organization_id: ORG, provider: "waha", event_type: "poll.vote", channel_session_id: SESSAO.id, received_at: quando, payload, ...extra,
   });
-  const rodar = (b: ReturnType<typeof cenario>, desde = DESDE, c = canal()) =>
-    recuperarVotos(b.admin, {
-      org: ORG,
-      config: lerConfig(b.tabelas.abordagem_grupo_config![0]),
-      desde,
-      agora: AGORA,
-      segredo: S,
-      ferramentas: async () => c,
-    });
+  const rodar = (b: ReturnType<typeof cenario>, c: FerramentasDoCanal = canal(), parar?: number) => {
+    const linha = b.tabelas.abordagem_grupo_config![0]!;
+    const pedido: PedidoDeReleitura = {
+      desde: (linha.recuperar_votos_desde as string | null) ?? DESDE,
+      falhaDesde: (linha.recuperar_votos_falha_desde as string | null) ?? null,
+      tentativas: Number(linha.recuperar_votos_tentativas ?? 0),
+    };
+    return recuperarVotos(b.admin, { org: ORG, config: lerConfig(linha), pedido, agora: AGORA, segredo: S, parar, ferramentas: async () => c });
+  };
 
   it("⭐ chama quem votou, com a pergunta vinda da mensagem original, e apaga o pedido", async () => {
     const b = cenario({
@@ -387,12 +441,69 @@ describe("quem votou antes", () => {
     expect(primeira).toEqual({ lidos: VOTOS_POR_RODADA, chamados: VOTOS_POR_RODADA, terminou: false });
     const meio = b.tabelas.abordagem_grupo_config![0]!.recuperar_votos_desde as string;
     expect(meio).toContain(".000001");
-    expect(await rodar(b, meio)).toEqual({ lidos: 5, chamados: 5, terminou: true });
+    expect(await rodar(b)).toEqual({ lidos: 5, chamados: 5, terminou: true });
     expect(b.tabelas.abordagens_de_grupo).toHaveLength(n);
 
-    b.tabelas.abordagem_grupo_config![0]!.recuperar_votos_desde = "2026-12-28T00:00:00+00:00";
-    await rodar(b, meio);
-    expect(b.tabelas.abordagem_grupo_config![0]!.recuperar_votos_desde).toBe("2026-12-28T00:00:00+00:00");
+    // Um pedido novo, feito enquanto a rodada lia, continua de pé.
+    const c = b.tabelas.abordagem_grupo_config![0]!;
+    c.recuperar_votos_desde = DESDE;
+    const lendo = { ...canal(), resolverLid: async () => ((c.recuperar_votos_desde = "2026-12-28T00:00:00+00:00"), `+${TEL}`) };
+    await rodar(b, lendo);
+    expect(c.recuperar_votos_desde).toBe("2026-12-28T00:00:00+00:00");
+  });
+
+  it("⭐ voto antigo não passa por cima do que veio depois: recusa em outra enquete, saída do grupo, linha já tratada", async () => {
+    const outra = "3EB0CCCC1111DDDD2222";
+    const depois = cenario({
+      webhook_events_log: [
+        arquivado(1, voto([SIM]), "2026-12-30T13:42:00+00:00"),
+        arquivado(2, voto([NAO], { msg: outra }), "2026-12-30T13:43:00+00:00"),
+      ],
+    });
+    expect((await rodar(depois)).chamados).toBe(0);
+    for (const motivo of [null, "saiu_do_grupo"]) {
+      const parada = { id: "l1", organization_id: ORG, telefone_hash: hashDoTelefone(TEL, S), telefone: null, group_chat_id: GRUPO, estado: "descartada", motivo, toques: 0, ultimo_toque_em: null };
+      const rodarCom = async (updated_at: string) => {
+        const b = cenario({ abordagens_de_grupo: [{ ...parada, updated_at }], webhook_events_log: [arquivado(1, voto([SIM]), "2026-12-30T13:42:00+00:00")] });
+        return (await rodar(b)).chamados;
+      };
+      expect(await rodarCom("2026-12-30T13:50:00+00:00")).toBe(0);
+      expect(await rodarCom("2026-12-30T13:30:00+00:00")).toBe(1);
+    }
+  });
+
+  it("⭐ trocou para 'não' enquanto a rodada lia: sai da fila antes da 1ª mensagem", async () => {
+    const b = cenario({ webhook_events_log: [arquivado(1, voto([SIM]), "2026-12-30T13:42:00+00:00")] });
+    const c = { ...canal(), resolverLid: async () => {
+      if (b.tabelas.webhook_events_log!.length === 1) b.tabelas.webhook_events_log!.push(arquivado(2, voto([NAO]), "2026-12-30T13:59:59+00:00"));
+      return `+${TEL}`;
+    } };
+    await rodar(b, c);
+    expect(b.tabelas.abordagens_de_grupo![0]).toMatchObject({ estado: "descartada", telefone: null });
+  });
+
+  it("⭐ o canal não traduziu o número: tenta de novo, sem perder o voto, e desiste depois do teto", async () => {
+    const pedido = { abordagem_grupo_config: [config({ recuperar_votos_desde: DESDE })] };
+    const log = [arquivado(1, voto([SIM]), "2026-12-30T13:42:00.000001+00:00"), arquivado(2, voto([SIM], { lid: "100000000000012" }), "2026-12-30T13:43:00.000001+00:00")];
+    const b = cenario({ ...pedido, webhook_events_log: log });
+    const mudo = { ...canal(), resolverLid: async (lid: string) => (lid === LID ? null : "+5531900000012") };
+    expect(await rodar(b, mudo)).toEqual({ lidos: 2, chamados: 1, terminou: false });
+    expect(b.tabelas.abordagem_grupo_config![0]).toMatchObject({ recuperar_votos_desde: "2026-12-30T13:41:59.999Z", recuperar_votos_falha_desde: null, recuperar_votos_tentativas: 1 });
+    expect(await rodar(b)).toEqual({ lidos: 2, chamados: 1, terminou: true });
+    expect(b.tabelas.abordagens_de_grupo).toHaveLength(2);
+    expect(b.tabelas.abordagem_grupo_config![0]).toMatchObject({ recuperar_votos_desde: null, recuperar_votos_tentativas: 0 });
+
+    const nunca = cenario({ ...pedido, webhook_events_log: log.slice(0, 1) });
+    let rodadas = 0;
+    while (!(await rodar(nunca, mudo)).terminou) rodadas += 1;
+    expect(rodadas).toBe(MAX_TENTATIVAS - 1);
+    expect(nunca.tabelas.abordagem_grupo_config![0]!.recuperar_votos_desde).toBeNull();
+  });
+
+  it("acabou o tempo da rodada: para onde está, sem apagar o pedido", async () => {
+    const b = cenario({ abordagem_grupo_config: [config({ recuperar_votos_desde: DESDE })], webhook_events_log: [arquivado(1, voto([SIM]), "2026-12-30T13:42:00+00:00")] });
+    expect(await rodar(b, canal(), Date.now() - 1)).toEqual({ lidos: 0, chamados: 0, terminou: false });
+    expect(b.tabelas.abordagem_grupo_config![0]!.recuperar_votos_desde).toBe(DESDE);
   });
 
   it("nunca lê antes de 7 dias, e a data do banco volta inteira", () => {

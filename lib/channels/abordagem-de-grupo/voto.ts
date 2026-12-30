@@ -39,6 +39,8 @@ import { logger } from "@/lib/logger";
 import {
   acharVista,
   autorVale,
+  cortarOpcao,
+  enqueteDoArquivo,
   guardarVista,
   idCurtoDaMensagem,
   normalizarTexto,
@@ -182,7 +184,7 @@ export type DesfechoDoVoto =
   | { status: "fora_da_fila"; encerradas: number }
   | {
       status: "ignorado";
-      motivo: "voto_com_varias_opcoes" | "sem_opcao" | "so_postagem" | "sem_enquete" | "sem_telefone" | "autor_sem_autoridade" | "nao_chama";
+      motivo: "voto_com_varias_opcoes" | "sem_opcao" | "so_postagem" | "sem_enquete" | "sem_telefone" | "autor_sem_autoridade" | "autor_nao_confirmado" | "nao_chama";
     };
 
 export interface OpcoesDoVoto {
@@ -194,8 +196,8 @@ export interface OpcoesDoVoto {
   lerAdministradores?: LeitorDeAdministradores;
   /** Quando o voto foi dado; ausente = agora (o aviso chega na hora). */
   votoEm?: Date;
-  /** Votos antigos sendo relidos: só põe gente na fila, nunca tira. */
-  soChamar?: boolean;
+  /** Voto antigo sendo relido: só põe gente na fila, nunca tira, e não passa por cima do que veio depois dele. */
+  releitura?: boolean;
 }
 
 /**
@@ -262,7 +264,7 @@ async function aplicarVoto(
   opcoes: OpcoesDoVoto,
 ): Promise<DesfechoDoVoto | null> {
   const org = sessao.organization_id;
-  if (!decisao.chamar && opcoes.soChamar) return { status: "ignorado", motivo: "nao_chama" };
+  if (!decisao.chamar && opcoes.releitura) return { status: "ignorado", motivo: "nao_chama" };
 
   let telefone = digitosDoJid(voto.quem);
   if (!telefone && voto.quem.endsWith("@lid") && opcoes.resolverLid) {
@@ -302,7 +304,7 @@ async function aplicarVoto(
     telefone,
     hash,
     agora,
-    rechamar: { aposDias: prazoParaRechamar(config), votoEm: opcoes.votoEm ?? agora },
+    voto: { em: opcoes.votoEm ?? agora, aposDias: prazoParaRechamar(config), relido: opcoes.releitura === true },
     enqueteVistaId: decisao.enqueteVistaId,
   });
   if (novas === null) return null;
@@ -314,9 +316,14 @@ async function aplicarVoto(
 // ─── A enquete que ninguém cadastrou (PC-124) ───────────────────────────────
 
 /**
- * Estas opções são de uma enquete CADASTRADA? Então quem decide é o cadastro.
- * A que a empresa desligou na tela só segura quando é a mesma pergunta: "Sim" de
- * uma enquete antiga não pode calar o "Sim" de uma nova.
+ * Esta enquete (a pergunta e TODAS as opções conhecidas) é uma das cadastradas?
+ * Então quem decide é o cadastro, inclusive para a opção que ele não lista.
+ *
+ * - Mesma pergunta: é ela, ligada ou desligada na tela, de campanha ou só postagem.
+ * - Outra pergunta (ou nenhuma, quando a mensagem original se perdeu): é ela se
+ *   metade ou mais das opções batem com uma enquete ligada. Um "Sim" em comum
+ *   não basta para calar uma enquete nova de cinco opções.
+ * - Desligada na tela e sem a pergunta para comparar: na dúvida, vale a tela.
  */
 export function segueCadastro(
   enquetes: ReadonlyArray<Pick<EnqueteCadastrada, "ativa" | "pergunta" | "opcoes" | "so_postagem">>,
@@ -325,12 +332,12 @@ export function segueCadastro(
 ): boolean {
   const alvos = new Set(opcoes.map(normalizarOpcao));
   const aPergunta = pergunta === null ? null : normalizarOpcao(pergunta);
-  return enquetes.some(
-    (e) =>
-      !e.so_postagem &&
-      e.opcoes.some((o) => alvos.has(normalizarOpcao(o.valor))) &&
-      (e.ativa || (aPergunta !== null && normalizarOpcao(e.pergunta) === aPergunta)),
-  );
+  return enquetes.some((e) => {
+    if (aPergunta !== null && normalizarOpcao(e.pergunta) === aPergunta) return true;
+    if (e.so_postagem || (!e.ativa && aPergunta !== null)) return false;
+    const iguais = new Set(e.opcoes.map((o) => normalizarOpcao(o.valor)).filter((o) => alvos.has(o))).size;
+    return iguais > 0 && iguais * 2 >= alvos.size;
+  });
 }
 
 /**
@@ -372,9 +379,9 @@ export async function registrarVotoIlegivel(
  * A enquete deste voto, quando ela NÃO é da agenda do CRM nem do cadastro. `null`
  * manda o voto pelo caminho do cadastro, exatamente como sem a chave.
  *
- * Quando a enquete foi postada antes de a chave ser ligada, a linha nasce daqui,
- * só com a opção votada; a pergunta e as outras opções chegam depois, se a
- * mensagem original for relida (`recuperar.ts`).
+ * Quando a enquete foi postada antes de a chave ser ligada, a linha nasce daqui:
+ * da mensagem original, se o arquivo de webhooks ainda a guarda; senão, só com a
+ * opção votada.
  */
 async function enqueteSemCadastro(
   admin: SupabaseClient,
@@ -386,16 +393,22 @@ async function enqueteSemCadastro(
 ): Promise<EnqueteVista | null> {
   const org = sessao.organization_id;
   const mensagem = idCurtoDaMensagem(voto.mensagem);
-  if (!mensagem || voto.autorDaEnquete === undefined) return null;
+  if (!voto.mensagem || !mensagem || voto.autorDaEnquete === undefined) return null;
+  if (await ehDeSoPostagem(admin, org, voto, enquetes, agora)) return null;
   if (await postadaPelaAgenda(admin, org, voto.grupo, mensagem)) return null;
 
   const jaVista = await acharVista(admin, org, voto.grupo, mensagem);
-  if (segueCadastro(enquetes, voto.opcoes, jaVista?.pergunta ?? null)) return null;
+  const original = jaVista?.pergunta ? null : await enqueteDoArquivo(admin, org, voto.mensagem);
+  const vale = original?.grupo === voto.grupo && original.mensagem === mensagem ? original : null;
+  const pergunta = jaVista?.pergunta ?? vale?.pergunta ?? null;
+  const doVoto = [...(vale?.opcoes ?? []), ...voto.opcoes];
+  const todas = [...(jaVista?.opcoes ?? []).map((o) => o.valor), ...doVoto.map(cortarOpcao)];
+  if (segueCadastro(enquetes, todas, pergunta)) return null;
 
   return await guardarVista(admin, {
     org,
     sessaoId: sessao.id,
-    enquete: { grupo: voto.grupo, mensagem, autor: voto.autorDaEnquete, pergunta: null, opcoes: voto.opcoes },
+    enquete: { grupo: voto.grupo, mensagem, autor: voto.autorDaEnquete, pergunta, opcoes: doVoto },
     agora,
     lerAdministradores: opcoes.lerAdministradores,
   });
@@ -412,10 +425,10 @@ async function votoSemCadastro(
 ): Promise<DesfechoDoVoto | null> {
   if (!autorVale(vista.autor)) {
     logger.info("abordagem-de-grupo: enquete de quem não administra o grupo", { organization_id: sessao.organization_id, autor: vista.autor });
-    return { status: "ignorado", motivo: "autor_sem_autoridade" };
+    return { status: "ignorado", motivo: vista.autor === "nao_confirmado" ? "autor_nao_confirmado" : "autor_sem_autoridade" };
   }
   const chama = voto.opcoes.map((votada) => {
-    const alvo = normalizarOpcao(votada);
+    const alvo = normalizarOpcao(cortarOpcao(votada));
     return vista.opcoes.find((o) => normalizarOpcao(o.valor) === alvo)?.chamar ?? !pareceRecusa(votada);
   });
   // A enquete do celular nasce aceitando várias respostas: duas opções que chamam

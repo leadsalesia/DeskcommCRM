@@ -478,6 +478,25 @@ describe("a segunda chamada (PC-124)", () => {
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ metadata: expect.objectContaining({ toque: 2, de: 2, rechamada: true }) }));
   });
 
+  it("⭐ contato: só com a conversa parada pelo mesmo prazo e sem compromisso marcado, sem depender da chave de contato parado", async () => {
+    const rodar = async (horas: number, compromisso: boolean) => {
+      const b = cenario({
+        organizations: [{ id: ORG, timezone: "America/Sao_Paulo", status: "active", settings: {} }],
+        abordagem_grupo_config: [config(ORG, { dialogos_rechamada: D2, rechama_apos_dias: 3 })],
+        abordagens_de_grupo: [naFila()],
+        contacts: [{ id: "c1", organization_id: ORG, phone_number: `+${TEL}`, is_blocked: false, is_merged_into: null }],
+        messages: [{ id: "m1", organization_id: ORG, contact_id: "c1", direction: "inbound", created_at: new Date(SEGUNDA_10H.getTime() - horas * 3_600_000).toISOString() }],
+        calendar_appointments: compromisso ? [{ id: "a1", organization_id: ORG, contact_id: "c1", cancelled_at: null, starts_at: new Date(SEGUNDA_10H.getTime() + 86_400_000).toISOString() }] : [],
+      });
+      const p = plataforma([TEL]);
+      await rodadaDaAbordagem(b.admin, { fetch: p.fetch, agora: () => SEGUNDA_10H, audit: vi.fn(async () => {}), credenciais });
+      return p.chamadas.length;
+    };
+    expect(await rodar(30, false)).toBe(0);
+    expect(await rodar(80, false)).toBe(1);
+    expect(await rodar(80, true)).toBe(0);
+  });
+
   it("a sequência foi esvaziada depois: sai da fila sem mandar nada", async () => {
     const b = cenario({ abordagens_de_grupo: [naFila()] });
     const p = plataforma([TEL]);
@@ -497,7 +516,7 @@ describe("a releitura dos votos na rodada (PC-124)", () => {
     const recuperarVotos = vi.fn(async () => ({ lidos: 4, chamados: 2, terminou: true }));
     const audit = vi.fn(async () => {});
     const r = await rodar(pedido(), plataforma(), audit, recuperarVotos);
-    expect(recuperarVotos).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ org: ORG, desde: DESDE }));
+    expect(recuperarVotos).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ org: ORG, pedido: { desde: DESDE, falhaDesde: null, tentativas: 0 } }));
     expect(r.recuperados).toBe(2);
     expect(audit).toHaveBeenCalledWith(
       expect.objectContaining({ action: "grupo.votos_recuperados", organizationId: ORG, metadata: { lidos: 4, chamados: 2 } }),

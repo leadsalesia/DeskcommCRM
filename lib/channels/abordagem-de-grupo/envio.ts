@@ -50,7 +50,7 @@ import { canalDesativado } from "../desativado";
 import { encontrarContatoPorTelefoneComBloqueio, idsDoContatoEGemeos } from "../contato-por-telefone";
 
 import { contatoParadoPodeSerChamado, lerChaveContatoParado } from "./contato-parado";
-import { recuperarVotos } from "./recuperar";
+import { recuperarVotos, type PedidoDeReleitura } from "./recuperar";
 
 import {
   configPronta,
@@ -74,6 +74,8 @@ const TETO_DE_ORGANIZACOES = 500;
 /** O nome do chat novo na plataforma: o escritório renomeia quando quiser. */
 const NOME_DO_CHAT_NOVO = "Contato do grupo";
 const TABELA = "abordagens_de_grupo";
+/** Tempo que uma rodada pode gastar relendo votos antigos, somadas as organizações. */
+const ORCAMENTO_DA_RELEITURA_MS = 20_000;
 
 export interface DepsDoEnvio {
   fetch?: typeof fetch;
@@ -231,18 +233,19 @@ async function devolverAFila(admin: SupabaseClient, org: string, linha: LinhaDaA
   await admin.from(TABELA).update({ estado: linha.estado }).eq("organization_id", org).eq("id", linha.id).eq("estado", "enviando");
 }
 
-/** A releitura não pode segurar o envio da rodada: falhou, tenta na próxima. */
+/** A releitura vem depois dos envios da rodada, com tempo contado: falhou, tenta na próxima. */
 async function relerVotos(
   admin: SupabaseClient,
   org: string,
   config: ConfigDaAbordagem,
-  desde: string,
+  pedido: PedidoDeReleitura,
   agora: Date,
+  parar: number,
   deps: DepsDoEnvio,
   resumo: ResumoDaRodada,
 ): Promise<void> {
   try {
-    const r = await (deps.recuperarVotos ?? recuperarVotos)(admin, { org, config, desde, agora });
+    const r = await (deps.recuperarVotos ?? recuperarVotos)(admin, { org, config, pedido, agora, parar });
     resumo.recuperados += r.chamados;
     if (r.chamados > 0) {
       void (deps.audit ?? auditReal)({
@@ -331,8 +334,14 @@ async function rodadaDaOrganizacao(
     // PC-093: com a chave da organização, quem já é contato, não é cliente e está
     // há 24 h sem conversa conta como "não é contato" no 1º toque.
     let jaEContato = contato !== null;
-    if (contato && linha.toques === 0 && (await lerChaveContatoParado(admin, org))) {
-      jaEContato = !(await contatoParadoPodeSerChamado(admin, org, contato.id, agora));
+    // Na segunda chamada (PC-124) a escolha já foi feita ao configurá-la, e a
+    // conversa precisa estar parada pelo mesmo prazo: a mensagem diz que ainda não
+    // conseguimos falar com a pessoa.
+    if (contato && linha.toques === 0 && (linha.rechamada === true || (await lerChaveContatoParado(admin, org)))) {
+      jaEContato = !(await contatoParadoPodeSerChamado(admin, org, contato.id, agora, {
+        semCompromisso: linha.rechamada === true || config.chama_sem_cadastro,
+        ...(linha.rechamada === true ? { horas: 24 * (config.rechama_apos_dias ?? 1) } : {}),
+      }));
     }
     decisao = decidir(linha, { config, jaEContato, respondeu, bloqueado: contato?.is_blocked === true });
   } catch (err) {
@@ -523,6 +532,7 @@ export async function rodadaDaAbordagem(admin: SupabaseClient, deps: DepsDoEnvio
     ((organizacoes ?? []) as Array<{ id: string; timezone: string | null }>).map((o) => [o.id, o.timezone ?? FUSO_PADRAO]),
   );
 
+  const releituras: Array<(parar: number) => Promise<void>> = [];
   for (const linha of configs) {
     const org = linha.organization_id as string;
     const config = lerConfig(linha);
@@ -542,7 +552,12 @@ export async function rodadaDaAbordagem(admin: SupabaseClient, deps: DepsDoEnvio
       if (!pronta || paradas.has(org)) continue;
       resumo.organizacoes += 1;
       if (typeof linha.recuperar_votos_desde === "string") {
-        await relerVotos(admin, org, config, linha.recuperar_votos_desde, agora, deps, resumo);
+        const pedido: PedidoDeReleitura = {
+          desde: linha.recuperar_votos_desde,
+          falhaDesde: (linha.recuperar_votos_falha_desde as string | null) ?? null,
+          tentativas: Number(linha.recuperar_votos_tentativas ?? 0),
+        };
+        releituras.push((parar) => relerVotos(admin, org, config, pedido, agora, parar, deps, resumo));
       }
       await rodadaDaOrganizacao(admin, org, fusoDe.get(org) ?? FUSO_PADRAO, config, agora, deps, resumo);
     } catch (err) {
@@ -552,6 +567,12 @@ export async function rodadaDaAbordagem(admin: SupabaseClient, deps: DepsDoEnvio
       });
       somar(resumo.pulados, "erro");
     }
+  }
+
+  const parar = Date.now() + ORCAMENTO_DA_RELEITURA_MS;
+  for (const reler of releituras) {
+    if (Date.now() >= parar) break;
+    await reler(parar);
   }
   return resumo;
 }
