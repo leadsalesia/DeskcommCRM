@@ -497,6 +497,30 @@ describe("a segunda chamada (PC-124)", () => {
     expect(await rodar(80, true)).toBe(0);
   });
 
+  it("⭐ cadência própria (PC-125): de 2 em 2 dias só na segunda chamada, e o domingo passa para a segunda-feira", async () => {
+    const proximo = async (rechamada: boolean, intervalo_rechamada_h: number | null) => {
+      const b = cenario({ abordagem_grupo_config: [config(ORG, { dialogos_rechamada: D2, intervalo_rechamada_h })], abordagens_de_grupo: [naFila({ rechamada })] });
+      await rodadaDaAbordagem(b.admin, { fetch: plataforma([TEL]).fetch, agora: () => SEGUNDA_10H, audit: vi.fn(async () => {}), credenciais });
+      return (new Date(b.tabelas.abordagens_de_grupo![0]!.proximo_toque_em as string).getTime() - SEGUNDA_10H.getTime()) / 3_600_000;
+    };
+    expect(await proximo(true, 48)).toBe(48);
+    expect(await proximo(false, 48)).toBe(24);
+    expect(await proximo(true, null)).toBe(24);
+
+    // Sexta + 48 h cai no domingo, fora dos dias de envio: sai na segunda, às 9h.
+    const DOMINGO_10H = new Date("2026-12-13T13:00:00Z");
+    const b = cenario({
+      abordagem_grupo_config: [config(ORG, { dialogos_rechamada: D2, intervalo_rechamada_h: 48 })],
+      abordagens_de_grupo: [naFila({ estado: "em_sequencia", toques: 1, primeiro_toque_em: "2026-12-11T13:00:00Z", ultimo_toque_em: "2026-12-11T13:00:00Z", proximo_toque_em: DOMINGO_10H.toISOString() })],
+    });
+    const p = plataforma([TEL]);
+    const rodar = (agora: Date) => rodadaDaAbordagem(b.admin, { fetch: p.fetch, agora: () => agora, audit: vi.fn(async () => {}), credenciais });
+    await rodar(DOMINGO_10H);
+    expect(p.chamadas).toHaveLength(0);
+    await rodar(new Date("2026-12-14T12:00:00Z"));
+    expect(p.chamadas.map((c) => c.dialog_id)).toEqual([D2[1]]);
+  });
+
   it("a sequência foi esvaziada depois: sai da fila sem mandar nada", async () => {
     const b = cenario({ abordagens_de_grupo: [naFila()] });
     const p = plataforma([TEL]);

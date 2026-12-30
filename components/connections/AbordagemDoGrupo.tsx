@@ -36,6 +36,7 @@ interface Config {
   chama_sem_cadastro: boolean;
   rechama_apos_dias: number | null;
   dialogos_rechamada: string[];
+  intervalo_rechamada_h: number | null;
 }
 interface Estado {
   config: Config;
@@ -258,6 +259,18 @@ export function AbordagemDoGrupo() {
             placeholder={t("Vazio = nunca chama de novo")}
             value={c.rechama_apos_dias ?? ""}
             onChange={(e) => mudar({ rechama_apos_dias: e.target.value === "" ? null : Number(e.target.value) })}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5 sm:max-w-sm">
+          <Label htmlFor="abordagem-rechamada-toques">{t("Segunda chamada: espaço entre um toque e o seguinte (horas)")}</Label>
+          <Input
+            id="abordagem-rechamada-toques"
+            type="number"
+            min={12}
+            max={168}
+            placeholder={t("Vazio = o mesmo da primeira")}
+            value={c.intervalo_rechamada_h ?? ""}
+            onChange={(e) => mudar({ intervalo_rechamada_h: e.target.value === "" ? null : Number(e.target.value) })}
           />
         </div>
         <div className="flex flex-col gap-1.5">
