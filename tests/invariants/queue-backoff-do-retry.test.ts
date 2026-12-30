@@ -50,9 +50,8 @@ import {
  * ## O que este arquivo deliberadamente NÃO afirma
  *
  * Que o teto de 120 s protege a instalação padrão. Ele NÃO morde com o
- * `max_attempts` do DDL (5): em `attempts = 5` o job já vai para `dead` (ou, se é
- * resposta a um cliente, passa a insistir: `resposta-ao-cliente-insiste.test.ts`), e
- * a maior espera das tentativas rápidas é 80 s. O caso do teto abaixo
+ * `max_attempts` do DDL (5): em `attempts = 5` o job já vai para `dead`, e a
+ * maior espera que uma instalação padrão observa é 80 s. O caso do teto abaixo
  * força `max_attempts = 8` justamente para exercitar um ramo que o produto, hoje,
  * não alcança — e é a asserção que denuncia se alguém subir o `max_attempts`
  * achando que o teto já estava provado.
@@ -217,9 +216,8 @@ describe("failJob: backoff exponencial no retry", () => {
     // teto existe (attempts 5, 6 e 7 param em 120 s) E a instalação padrão
     // nunca o alcança (em attempts = 5 com max_attempts = 5 o job já é `dead`,
     // então 80 s é a maior espera que um self-hoster observa).
-    // `followup_turn`: a resposta a um cliente não morre ao esgotar.
     const { job } = await enqueueJob(pool, ORG, {
-      kind: "followup_turn",
+      kind: "inbound_turn",
       leadId: CONTATO,
       maxAttempts: 8,
     });
@@ -248,8 +246,7 @@ describe("failJob: backoff exponencial no retry", () => {
     // poda (`fn_podar_fila_de_jobs`) ordena por `created_at`. Deixar o valor
     // intocado é o que impede que o último write invente uma data futura numa
     // linha morta, que um painel futuro leria como "ainda vai rodar".
-    // `followup_turn`: a resposta a um cliente não morre ao esgotar.
-    const { job } = await enqueueJob(pool, ORG, { kind: "followup_turn", leadId: CONTATO });
+    const { job } = await enqueueJob(pool, ORG, { kind: "inbound_turn", leadId: CONTATO });
     await pool.query(
       "update job_queue set attempts = 4, run_after = now() - interval '7 minutes' where id = $1",
       [job.id],

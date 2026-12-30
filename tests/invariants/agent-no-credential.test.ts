@@ -8,10 +8,9 @@ import pg from "pg";
  * pelo MESMO contrato de execução do worker (runJob de main.ts: handler → catch
  * → failJob). Congela:
  *   1. o turno falha com erro CLARO e instrutivo (LlmNotConfiguredError);
- *   2. a falha é ISOLADA: o job volta à fila SEM propagar — o loop sobrevive e a
- *      fila segue operável. Ele não morre: é resposta a um cliente, e sai sozinha
- *      quando a credencial for cadastrada (`insistencia.ts`);
- *   3. trilha humana: aviso crítico na Central apontando a CONVERSA que espera;
+ *   2. a falha é ISOLADA: job → dead (max_attempts=1) SEM propagar — o loop
+ *      sobrevive e a fila segue operável;
+ *   3. trilha humana: agent_inbox_items kind='job_dead' severity='critical';
  *   4. NENHUMA mensagem é enviada (nem vazia) — zero linhas outbound.
  */
 
@@ -100,7 +99,7 @@ afterAll(async () => {
 });
 
 describe("4B — turno sem credencial NENHUMA (nem env, nem BYOK)", () => {
-  it("falha EXPLÍCITA e ISOLADA: segue tentando + inbox critical + fila viva + zero envio", async () => {
+  it("falha EXPLÍCITA e ISOLADA: dead + inbox critical + fila viva + zero envio", async () => {
     const log = m.createLogger();
     const handler = m.createInboundTurnHandler({
       crmCfg: m.crmEdgeConfigFromEnv({
@@ -172,27 +171,21 @@ describe("4B — turno sem credencial NENHUMA (nem env, nem BYOK)", () => {
     expect(turnError!.message).toMatch(/credencial LLM/);
     expect(turnError!.message).toMatch(/ai_provider_credentials|ANTHROPIC_API_KEY/);
 
-    // 2. esgotou as tentativas (max_attempts=1) e segue na fila, com o erro gravado
+    // 2. job dead (max_attempts=1), com o erro gravado
     const { rows: jobs } = await pool.query(
       "select status, left(last_error, 200) as last_error from job_queue where id = $1",
       [job.id],
     );
-    expect(jobs[0]!.status).toBe("pending");
+    expect(jobs[0]!.status).toBe("dead");
     expect(jobs[0]!.last_error).toMatch(/credencial LLM/);
 
     // 3. trilha humana: inbox item crítico
     const { rows: inbox } = await pool.query(
-      `select kind, severity, ref_kind, ref_id, body from agent_inbox_items
+      `select kind, severity from agent_inbox_items
        where organization_id = $1 order by created_at desc limit 1`,
       [ORG],
     );
-    expect(inbox[0]).toMatchObject({
-      kind: "message_send_stuck",
-      severity: "critical",
-      ref_kind: "conversation",
-      ref_id: CONV,
-    });
-    expect(inbox[0]!.body).toMatch(/credencial LLM/);
+    expect(inbox[0]).toMatchObject({ kind: "job_dead", severity: "critical" });
 
     // 4. NENHUMA mensagem enviada (nem vazia)
     const { rows: outbound } = await pool.query(

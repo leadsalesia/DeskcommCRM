@@ -290,58 +290,6 @@ export async function completeJob<T = void>(
   }
 }
 
-// ─── A resposta a um cliente insiste (o porquê está em `insistencia.ts`) ───
-
-/** O job é resposta a um cliente e ainda dá tempo de ela chegar. */
-const SQL_AINDA_CHEGA = `(kind = 'inbound_turn' and created_at > now() - interval '23 hours')`;
-
-/** Esgotou as tentativas e não há por que insistir. */
-const SQL_DESISTE = `(attempts >= max_attempts and not ${SQL_AINDA_CHEGA})`;
-
-/** Esgotou as tentativas rápidas e segue tentando. */
-const SQL_INSISTE = `(attempts >= max_attempts and ${SQL_AINDA_CHEGA})`;
-
-/**
- * Quando tentar de novo: 10 s, 20 s, 40 s, 80 s (teto de 120 s) nas tentativas
- * rápidas; depois delas, pela idade do job. `attempts` já vem incrementado do claim.
- */
-const SQL_PROXIMA_TENTATIVA = `now() + case
-  when attempts < max_attempts
-    then least(power(2, greatest(attempts - 1, 0)) * 10, 120) * interval '1 second'
-  when created_at > now() - interval '30 minutes' then interval '2 minutes'
-  when created_at > now() - interval '6 hours' then interval '10 minutes'
-  else interval '30 minutes' end`;
-
-export const KIND_DO_AVISO_DE_INSISTENCIA = 'message_send_stuck';
-export const TITULO_DA_INSISTENCIA = 'Um cliente está esperando resposta: a IA falhou e segue tentando';
-
-/**
- * O aviso, como CTE do mesmo statement que devolve o job à fila. `origem` é a CTE
- * com as linhas devolvidas (precisa de organization_id, kind, attempts,
- * max_attempts, status, last_error e payload). Só no degrau (a 5ª falha), e só se
- * não houver um aberto para a conversa: `rescheduleJob` devolve tentativa, então o
- * mesmo job pode passar pelo degrau mais de uma vez.
- *
- * O `conversation_id` é conferido por formato antes do cast: um payload torto faria
- * o statement inteiro falhar, e o reaper roda no boot do worker.
- */
-function sqlAvisoDaInsistencia(origem: 'updated' | 'expired'): string {
-  return `insert into agent_inbox_items (organization_id, kind, severity, title, body, ref_kind, ref_id)
-       select o.organization_id, '${KIND_DO_AVISO_DE_INSISTENCIA}', 'critical', '${TITULO_DA_INSISTENCIA}',
-              'A resposta sai sozinha assim que der certo. Se preferir, responda você: a IA percebe e não repete.'
-                || coalesce(chr(10) || 'Motivo: ' || left(o.last_error, 400), ''),
-              'conversation', (o.payload->>'conversation_id')::uuid
-       from ${origem} o
-       where o.status = 'pending' and o.kind = 'inbound_turn' and o.attempts = o.max_attempts
-         and case when o.payload->>'conversation_id' ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
-             then not exists (
-               select 1 from agent_inbox_items a
-                where a.organization_id = o.organization_id and a.kind = '${KIND_DO_AVISO_DE_INSISTENCIA}'
-                  and a.status = 'open' and a.title = '${TITULO_DA_INSISTENCIA}'
-                  and a.ref_id = (o.payload->>'conversation_id')::uuid)
-             else false end`;
-}
-
 /**
  * Devolve o job à fila após falha (attempts já foi incrementado no claim). Excedeu
  * `max_attempts` → 'dead' + escalação humana em agent_inbox_items (kind='job_dead'), no
@@ -355,8 +303,6 @@ function sqlAvisoDaInsistencia(origem: 'updated' | 'expired'): string {
  * teve NENHUM tempo pra ceder entre uma tentativa e outra, e o job morre por um
  * incidente que um minuto de espera resolveria sozinho. Caso real desta VPS,
  * 2026-08-31: 49 jobs mortos em rajadas de poucos segundos, todos por TPM.
- *
- * A resposta a um cliente (`inbound_turn`) não vira 'dead' na 5ª: `insistencia.ts`.
  */
 export async function failJob(
   db: Queryable,
@@ -368,8 +314,11 @@ export async function failJob(
   const { rows } = await db.query<JobRow>(
     `with updated as (
        update job_queue
-       set status = case when ${SQL_DESISTE} then 'dead' else 'pending' end,
-           run_after = case when ${SQL_DESISTE} then run_after else ${SQL_PROXIMA_TENTATIVA} end,
+       set status = case when attempts >= max_attempts then 'dead' else 'pending' end,
+           run_after = case
+             when attempts >= max_attempts then run_after
+             else now() + (least(power(2, greatest(attempts - 1, 0)) * 10, 120) * interval '1 second')
+           end,
            locked_by = null, locked_at = null, last_error = $3
        where id = $1 and status = 'running' and locked_by = $2 and ($4::timestamptz is null or locked_at=$4)
        returning *
@@ -388,9 +337,6 @@ export async function failJob(
               'job_queue', id
        from updated
        where status = 'dead'
-     ),
-     insistindo as (
-       ${sqlAvisoDaInsistencia('updated')}
      )
      select * from updated`,
     [jobId, workerId, normalizeError(error), acquiredAt ?? null],
@@ -450,7 +396,7 @@ export async function rescheduleJob(
 /**
  * Reaper do visibility timeout: job 'running' com locked_at mais velho que o timeout
  * é de um worker morto — volta a 'pending' (re-claim) ou, se já esgotou max_attempts,
- * vira 'dead' + agent_inbox_items (menos a resposta a um cliente: `insistencia.ts`). Timeout é knob (QUEUE_VISIBILITY_TIMEOUT_MS, env.ts).
+ * vira 'dead' + agent_inbox_items. Timeout é knob (QUEUE_VISIBILITY_TIMEOUT_MS, env.ts).
  *
  * `workerReiniciado` é SÓ do boot, antes do primeiro claim: o id do próprio worker
  * que está subindo. O id é `hostname + pid`, e um contêiner reiniciado volta com os
@@ -476,10 +422,10 @@ export async function reapExpiredJobs(
            select 1 from send_ledger l where l.organization_id=job_queue.organization_id
            and l.job_id=job_queue.id and l.seq=1 and l.status='accepted'
          ) then 'pending'
-         when ${SQL_DESISTE} then 'dead' else 'pending' end,
+         when attempts >= max_attempts then 'dead' else 'pending' end,
            run_after = case
-             when ${SQL_INSISTE} or (locked_by = $2::text and attempts < max_attempts)
-             then ${SQL_PROXIMA_TENTATIVA}
+             when locked_by = $2::text and attempts < max_attempts
+             then now() + (least(power(2, greatest(attempts - 1, 0)) * 10, 120) * interval '1 second')
              else run_after end,
            locked_by = null, locked_at = null,
            last_error = coalesce(last_error, case
@@ -491,7 +437,7 @@ export async function reapExpiredJobs(
        -- enxerga as colunas devolvidas aqui, não as da tabela. Faltando ela, a
        -- query inteira morre com "column last_error does not exist" — e como
        -- este reap roda no BOOT do worker, o worker não subia.
-       returning id, organization_id, kind, attempts, max_attempts, status, last_error, payload
+       returning id, organization_id, kind, attempts, status, last_error
      ),
      alert as (
        insert into agent_inbox_items (organization_id, kind, severity, title, body, ref_kind, ref_id)
@@ -507,9 +453,6 @@ export async function reapExpiredJobs(
               'job_queue', id
        from expired
        where status = 'dead'
-     ),
-     insistindo as (
-       ${sqlAvisoDaInsistencia('expired')}
      )
      select id, status from expired`,
     [opts.visibilityTimeoutMs, opts.workerReiniciado ?? null],
