@@ -41,7 +41,7 @@ O menu e o código mandam sobre este arquivo; para ver o que mudou depois, use
 - **Pausa de conexão avisa equipe** — Pausar uma conexão abre um aviso na Central com canal, quem pausou e quando; some ao retomar. _(desde 1.77.0)_
 - **Pedido em áudio vira aviso** — PARAR ou pedir humano em áudio abre aviso na Central após a transcrição. _(desde 1.71.0)_
 - **Central ordena por gravidade** — Abertos mostra críticos, atenção e informativos; resolvidos seguem por data. Onde: Agente de IA → Alertas → Abertos. _(desde 1.52.0)_
-- **Aviso de processo desistido** — Falha após cinco tentativas abre crítico na Central, no máximo dois. _(desde 1.27.0)_
+- **Aviso de processo desistido** — Falha após cinco tentativas abre crítico na Central, no máximo dois. A resposta a um cliente não é descartada: a IA segue tentando e o aviso leva à conversa que espera. _(desde 1.27.0)_
 - **Resolver tudo de uma vez** — Abertos ganha Marcar todos resolvidos em lote com auditoria. Onde: Agente de IA → Alertas → Abertos. _(desde 1.18.0)_
 - **Aviso abre o contexto** — Central abre conversa, contato, negócio ou config sem link quebrado. Onde: Agente de IA → Alertas → contexto. _(desde 1.17.0)_
 - **Aviso de presa na fila** — Tarefa detecta enviando parado e abre aviso em vez de calar. _(desde 1.2.0)_

@@ -782,7 +782,7 @@
  {
   "onde": "Agente de IA → Alertas",
   "titulo": "Aviso de processo desistido",
-  "texto": "Falha após cinco tentativas abre crítico na Central, no máximo dois."
+  "texto": "Falha após cinco tentativas abre crítico na Central, no máximo dois. A resposta a um cliente não é descartada: a IA segue tentando e o aviso leva à conversa que espera."
  },
  {
   "onde": "Agente de IA → Alertas",

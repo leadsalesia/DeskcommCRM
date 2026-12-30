@@ -23,8 +23,9 @@
  *     (`rescheduleJob`), a cada 2 min na primeira meia hora e a cada 10 min
  *     depois — quem recarrega logo é respondido logo;
  *   - a espera tem teto: `JANELA_DA_ESPERA_MS` a partir da criação do job.
- *     Passado o teto, o erro segue o caminho de sempre (`failJob` → `job_dead`),
- *     e a conversa aparece na Central como qualquer outra que falhou;
+ *     Passado o teto, o erro segue o caminho de sempre (`failJob`): a conversa
+ *     aparece na Central e, se é resposta a um cliente, a IA ainda insiste até
+ *     perto das 24 h do WhatsApp (`insistencia.ts`);
  *   - UM aviso na Central, por organização, que diz a causa e o remédio — e que
  *     some sozinho quando a primeira resposta que esperava sai (o saldo voltou);
  *   - a resposta que esperou não sai se, enquanto isso, alguém do nosso lado já

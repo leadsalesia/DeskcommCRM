@@ -2756,7 +2756,7 @@ async function executarTurnoDoAgente(
       );
   if (!openingContext.ok) {
     // Sem contexto não há turno: transiente (CRM fora) OU permanente (lead
-    // sumiu) — ambos re-tentam pela fila e morrem em 'dead' se persistirem.
+    // sumiu) — ambos re-tentam pela fila, até o fim da insistência (`insistencia.ts`).
     throw new Error(`abertura do turno falhou em get_lead_context (${openingContext.error.code})`);
   }
 

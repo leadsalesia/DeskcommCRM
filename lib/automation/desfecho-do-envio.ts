@@ -158,6 +158,8 @@ export async function reportarEnvio(
  */
 const JANELA_DE_SILENCIO_MS = 15 * 60_000;
 
+const TITULO_DO_AVISO = "Uma automação não conseguiu falar com o cliente";
+
 export async function avisarEnvioQueFalhou(
   admin: SupabaseClient,
   entrada: {
@@ -182,6 +184,9 @@ export async function avisarEnvioQueFalhou(
     .eq("organization_id", entrada.organizationId)
     .eq("kind", "message_send_stuck")
     .eq("status", "open")
+    // Pelo título: outros avisos usam o mesmo `kind` (envio preso, resposta que
+    // segue tentando), e um deles aberto noutra conversa calaria este.
+    .eq("title", TITULO_DO_AVISO)
     .gte("created_at", desde)
     .limit(1);
 
@@ -202,7 +207,7 @@ export async function avisarEnvioQueFalhou(
     organization_id: entrada.organizationId,
     kind: "message_send_stuck",
     severity: "critical",
-    title: "Uma automação não conseguiu falar com o cliente",
+    title: TITULO_DO_AVISO,
     body:
       `A automação "${entrada.ruleName}" disparou e a mensagem não chegou. ${entrada.motivo} ` +
       `Nada foi reenviado automaticamente — reenviar sem saber a causa arrisca mandar a mesma mensagem duas vezes.`,

@@ -26,6 +26,9 @@
  * que aquele `select` enxerga está commitado, então a leitura do contexto que vem
  * DEPOIS enxerga também — a anotação nunca promete mais do que o turno viu.
  *
+ * O envio também tem de ser POSTERIOR a essa inbound: um job que roda de novo atualiza a
+ * anotação, e a bolha que saiu na 1ª execução não responde ao que veio depois dela.
+ *
  * "Respondeu" é `send_ledger` com envio aceito ou enfileirado pelo WhatsApp:
  * turno que viu a mensagem e decidiu não enviar (veto, handoff, erro) não conta,
  * e o turno seguinte responde normalmente. Só `inbound_turn` entra na régua —
@@ -86,6 +89,7 @@ export async function ultimaInboundJaRespondida(
           and o.conversation_id = $2
           and u.em is not null
           and (j.payload->>'ultima_inbound_vista_em')::timestamptz >= u.em
+          and o.created_at >= u.em
      ) as respondida`,
     [alvo.organizationId, alvo.conversationId, alvo.contactId, alvo.jobId],
   );
