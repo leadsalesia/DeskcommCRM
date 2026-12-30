@@ -117,6 +117,7 @@ import {
   esperouPorSaldo,
   jaNaoHaOQueResponder,
 } from "@/lib/agent-engine/queue/espera-de-saldo";
+import { encerrarAvisoDaInsistencia, estaInsistindo } from "@/lib/agent-engine/queue/insistencia";
 import {
   claimJobs,
   completeJob,
@@ -224,8 +225,11 @@ export async function startWorker(
     log.info("playbook platform seedado no boot (primeiro boot do self-host)");
   }
 
+  // ANTES do primeiro claim: `workerReiniciado` solta na hora o que o processo
+  // anterior deste contêiner deixou no meio, em vez de esperar o timeout da fila.
   const bootReap = await reapExpiredJobs(pool, {
     visibilityTimeoutMs: env.QUEUE_VISIBILITY_TIMEOUT_MS,
+    workerReiniciado: workerId,
   });
   if (bootReap.revived + bootReap.dead > 0) {
     log.warn("órfãos soltos no boot", bootReap);
@@ -404,6 +408,16 @@ export async function startWorker(
     cacheHitAlertMinRuns: env.CACHE_HIT_ALERT_MIN_RUNS,
   };
 
+  /** O job já está concluído aqui: falhar em fechar o aviso não pode desfazê-lo. */
+  const fecharAvisoDaInsistencia = async (job: JobRow): Promise<void> => {
+    if (!estaInsistindo(job)) return;
+    try {
+      await encerrarAvisoDaInsistencia(pool, job);
+    } catch (avisoErr) {
+      log.error("aviso de cliente esperando não foi encerrado", { job_id: job.id, error: errMsg(avisoErr) });
+    }
+  };
+
   const runJob = async (job: JobRow): Promise<void> => {
     try {
       const handler = handlers.get(job.kind);
@@ -415,12 +429,14 @@ export async function startWorker(
         await handler(job, pool, { workerId });
         return;
       }
-      // Voltou de uma espera de saldo (`espera-de-saldo.ts`): se, enquanto a IA
-      // esperava, alguém do nosso lado já respondeu o cliente, não há o que
-      // responder — sair agora seria repetir quem já atendeu.
-      if (esperouPorSaldo(job) && (await jaNaoHaOQueResponder(pool, job))) {
+      // Voltou de uma espera de saldo (`espera-de-saldo.ts`) ou está insistindo
+      // depois de falhar (`insistencia.ts`): se, enquanto isso, alguém do nosso
+      // lado já respondeu o cliente, não há o que responder — sair agora seria
+      // repetir quem já atendeu.
+      if ((esperouPorSaldo(job) || estaInsistindo(job)) && (await jaNaoHaOQueResponder(pool, job))) {
         await completeJob(pool, job.id, workerId, undefined, claimOfJob(job)?.acquired_at);
-        log.info("job encerrado: a conversa foi respondida enquanto a IA esperava saldo", {
+        await fecharAvisoDaInsistencia(job);
+        log.info("job encerrado: a conversa foi respondida enquanto a IA esperava", {
           job_id: job.id,
           kind: job.kind,
         });
@@ -429,6 +445,7 @@ export async function startWorker(
       await withServiceJob(pool, job, () => handler(job, pool, { workerId }));
       await completeJob(pool, job.id, workerId, undefined, claimOfJob(job)?.acquired_at);
       log.info("job concluído", { job_id: job.id, kind: job.kind });
+      await fecharAvisoDaInsistencia(job);
       if (esperouPorSaldo(job)) {
         try {
           await encerrarAvisoDeFaltaDeSaldo(pool, job.organization_id);

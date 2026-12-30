@@ -193,14 +193,39 @@ describe("extractPdfText — estratégia `processo-a-parte`", () => {
         "file:///app/node_modules/.pnpm/tsx@4.23.13/node_modules/tsx/dist/loader.mjs",
       ]),
     ).toBe("processo-a-parte");
+    // `node --import tsx`: o argumento é o NOME do pacote, sem barra nenhuma. É o
+    // `CMD` da imagem desde a #2823, e a regra que só lia caminho devolvia
+    // "em-processo" aqui: todo PDF derrubava o worker, com esta suíte verde.
+    expect(estrategiaPadrao(["--import", "tsx"])).toBe("processo-a-parte");
+    expect(estrategiaPadrao(["--import=tsx"])).toBe("processo-a-parte");
+    expect(estrategiaPadrao(["--import", "tsx/esm"])).toBe("processo-a-parte");
     // App Next, vitest, node puro: nada muda.
     expect(estrategiaPadrao([])).toBe("em-processo");
     expect(estrategiaPadrao(["--max-old-space-size=256"])).toBe("em-processo");
+    // Arquivo com extensão .tsx ou nome parecido não é o carregador.
+    expect(estrategiaPadrao(["--import", "./tela.tsx", "--require", "/app/meutsx.cjs"])).toBe(
+      "em-processo",
+    );
   });
 
-  it("sob o tsx DE VERDADE, o pai extrai sem carregar o pdfjs no próprio heap", () => {
-    // Este é o único caso que exercita o caminho que o worker de produção
-    // percorre: o `tsx` real, não um `execArgv` de mentira. Sob ele, a extração
+  /** Os argumentos do Node no `CMD` da imagem, sem o arquivo que ela executa. */
+  function argumentosDoWorkerNaImagem(): string[] {
+    const cmd = /^CMD (\[.*\])$/m.exec(readFileSync(join(raiz, "Dockerfile.worker"), "utf8"))?.[1];
+    if (!cmd) throw new Error("Dockerfile.worker sem CMD em forma de lista");
+    const [node, ...resto] = JSON.parse(cmd) as string[];
+    expect(node, "o PID 1 da imagem é o node (#2823)").toBe("node");
+    expect(resto.at(-1)).toBe("workers/agent-worker/main.ts");
+    return resto.slice(0, -1);
+  }
+
+  it.each([
+    // O caminho de PRODUÇÃO vem do Dockerfile, e não copiado aqui: foi mudar o
+    // `CMD` lá, com este teste preso ao `tsx` de linha de comando, que deixou o
+    // worker sem a proteção de 13/10 a 30/12/2026.
+    ["como a imagem do worker sobe", argumentosDoWorkerNaImagem],
+    ["pelo binário do tsx (`pnpm worker`)", () => ["node_modules/tsx/dist/cli.mjs"]],
+  ])("sob o tsx DE VERDADE, o pai extrai sem carregar o pdfjs no próprio heap: %s", (_nome, args) => {
+    // O `tsx` real, não um `execArgv` de mentira. Sob ele, a extração
     // em processo custava 117 MB de heap (medido na imagem 1.27.1); com o filho,
     // o que fica no pai é o custo de um `spawn`. O limite de 60 MB tem margem
     // dos dois lados.
@@ -215,7 +240,7 @@ describe("extractPdfText — estratégia `processo-a-parte`", () => {
         }));
       }).catch((e) => { console.error(String(e && e.stack || e)); process.exit(1); });
     `;
-    const saida = execFileSync(process.execPath, ["node_modules/tsx/dist/cli.mjs", "--eval", script], {
+    const saida = execFileSync(process.execPath, [...args(), "--eval", script], {
       cwd: raiz,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],

@@ -53,10 +53,16 @@ import type pg from 'pg';
  * PC-014) também fica de fora: ele abre dizendo que o cliente não escreveu nada
  * novo. A mensagem que chega nesses segundos abre o próprio turno — e o da
  * passagem, ao ver mensagem nova, sai sem falar.
+ *
+ * O job que esgotou as tentativas rápidas e segue insistindo (`insistencia.ts`)
+ * também fica de fora: ele pode estar a 30 min da próxima tentativa, e a mensagem
+ * que acabou de chegar esperaria junto. Ela abre o próprio turno, que responde a
+ * tudo; o que insistia vê a conversa respondida e se encerra.
  */
 const SQL_JOB_PARA_COALESCER = `select id from job_queue
  where organization_id = $1 and contact_id = $2
    and kind = 'inbound_turn' and status = 'pending' and run_after > now()
+   and attempts < max_attempts
    and not (payload ? 'held_run_after')
    and not (payload ? 'passagem_id')
  limit 1`;
@@ -160,6 +166,7 @@ const SQL_DESLIZAR = `update job_queue j
           select id from job_queue
            where organization_id = $1 and contact_id = $2
              and kind = 'inbound_turn' and status = 'pending' and run_after > now()
+             and attempts < max_attempts
              and not (payload ? 'held_run_after')
              and not (payload ? 'passagem_id')
            order by created_at
