@@ -47,7 +47,12 @@
  * dreno conta a tentativa. O worker não morre por causa de um arquivo.
  *
  * `estrategiaPadrao()` escolhe `processo-a-parte` só quando este processo está
- * sob o `tsx` (os hooks dele aparecem em `process.execArgv`). No app Next o
+ * sob o `tsx`, que aparece em `process.execArgv` de DUAS formas: como caminho,
+ * quando quem sobe é o binário (`tsx main.ts`), e como nome do pacote, quando é
+ * `node --import tsx main.ts`, o `CMD` do `Dockerfile.worker` desde a #2823.
+ * Reconhecer só a primeira devolveu o worker para a extração em processo sem
+ * ninguém ver. Medido em 30/12/2026: 51 quedas do worker num dia, as 51 segundos
+ * depois de um PDF. No app Next o
  * pdfjs vive dentro do bundle, não existe `pdf.mjs` em disco no standalone, e
  * o custo do `tsx` não existe — então lá nada muda.
  */
@@ -105,11 +110,17 @@ const PDFJS_LEGACY = "pdfjs-dist/legacy/build/pdf.mjs";
 const HEAP_DO_FILHO_MB = 160;
 const TEMPO_MAXIMO_MS = 60_000;
 
+/**
+ * O `tsx` num argumento do Node: caminho (`…/node_modules/tsx/dist/loader.mjs`),
+ * nome do pacote (`tsx`, `tsx/esm`) ou colado na opção (`--import=tsx`).
+ */
+const ARGUMENTO_DO_TSX = /(?:^|[\\/=])tsx(?:[\\/]|$)/;
+
 /** `processo-a-parte` só sob o `tsx` — é o único lugar onde o custo existe. */
 export function estrategiaPadrao(
   execArgv: readonly string[] = process.execArgv,
 ): EstrategiaDeExtracao {
-  return execArgv.some((arg) => /[\\/]tsx[\\/]/.test(arg)) ? "processo-a-parte" : "em-processo";
+  return execArgv.some((arg) => ARGUMENTO_DO_TSX.test(arg)) ? "processo-a-parte" : "em-processo";
 }
 
 /**

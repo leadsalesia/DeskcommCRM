@@ -397,10 +397,20 @@ export async function rescheduleJob(
  * Reaper do visibility timeout: job 'running' com locked_at mais velho que o timeout
  * é de um worker morto — volta a 'pending' (re-claim) ou, se já esgotou max_attempts,
  * vira 'dead' + agent_inbox_items. Timeout é knob (QUEUE_VISIBILITY_TIMEOUT_MS, env.ts).
+ *
+ * `workerReiniciado` é SÓ do boot, antes do primeiro claim: o id do próprio worker
+ * que está subindo. O id é `hostname + pid`, e um contêiner reiniciado volta com os
+ * mesmos dois (o Node é o PID 1), então job `running` com esse id é do processo que
+ * acabou de morrer: quem ainda não claimou nada não tem job em andamento. Esperar o
+ * timeout inteiro ali fazia o cliente esperar 10 minutos por uma queda de segundos.
+ * Passar isto fora do boot soltaria o trabalho em curso do próprio worker.
+ *
+ * Volta com o mesmo intervalo do `failJob`: se foi o job que derrubou o worker, sem
+ * espera as tentativas se gastariam em segundos, num laço de quedas.
  */
 export async function reapExpiredJobs(
   db: Queryable,
-  opts: { visibilityTimeoutMs: number },
+  opts: { visibilityTimeoutMs: number; workerReiniciado?: string },
 ): Promise<{ revived: number; dead: number }> {
   const { rows } = await db.query<{ id: string; status: JobStatus }>(
     `with expired as (
@@ -413,9 +423,16 @@ export async function reapExpiredJobs(
            and l.job_id=job_queue.id and l.seq=1 and l.status='accepted'
          ) then 'pending'
          when attempts >= max_attempts then 'dead' else 'pending' end,
+           run_after = case
+             when locked_by = $2::text and attempts < max_attempts
+             then now() + (least(power(2, greatest(attempts - 1, 0)) * 10, 120) * interval '1 second')
+             else run_after end,
            locked_by = null, locked_at = null,
-           last_error = coalesce(last_error, 'visibility timeout excedido (worker morto?)')
-       where status = 'running' and locked_at < now() - ($1 * interval '1 millisecond')
+           last_error = coalesce(last_error, case
+             when locked_by = $2::text then 'worker reiniciou no meio do trabalho'
+             else 'visibility timeout excedido (worker morto?)' end)
+       where status = 'running'
+         and (locked_at < now() - ($1 * interval '1 millisecond') or locked_by = $2::text)
        -- last_error PRECISA sair no returning: a CTE do alerta abaixo só
        -- enxerga as colunas devolvidas aqui, não as da tabela. Faltando ela, a
        -- query inteira morre com "column last_error does not exist" — e como
@@ -438,7 +455,7 @@ export async function reapExpiredJobs(
        where status = 'dead'
      )
      select id, status from expired`,
-    [opts.visibilityTimeoutMs],
+    [opts.visibilityTimeoutMs, opts.workerReiniciado ?? null],
   );
   return {
     revived: rows.filter((r) => r.status === 'pending').length,

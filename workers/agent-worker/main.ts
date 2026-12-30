@@ -224,8 +224,11 @@ export async function startWorker(
     log.info("playbook platform seedado no boot (primeiro boot do self-host)");
   }
 
+  // ANTES do primeiro claim: `workerReiniciado` solta na hora o que o processo
+  // anterior deste contêiner deixou no meio, em vez de esperar o timeout da fila.
   const bootReap = await reapExpiredJobs(pool, {
     visibilityTimeoutMs: env.QUEUE_VISIBILITY_TIMEOUT_MS,
+    workerReiniciado: workerId,
   });
   if (bootReap.revived + bootReap.dead > 0) {
     log.warn("órfãos soltos no boot", bootReap);
