@@ -18366,6 +18366,8 @@ export const DICIONARIO: Traducoes = {
   "Quem já recebeu a primeira sequência recebe estes diálogos, nunca os mesmos outra vez, e no máximo uma vez a cada 30 dias. Cliente, contato bloqueado, quem conversou dentro desse prazo e quem tem compromisso marcado não são chamados.": { es: "Quien ya recibió la primera secuencia recibe estos diálogos, nunca los mismos otra vez, y como máximo una vez cada 30 días. Cliente, contacto bloqueado, quien conversó dentro de ese plazo y quien tiene un compromiso agendado no son llamados." },
   "Para chamar de novo quem votar outra vez, escolha ao menos uma mensagem da segunda chamada.": { es: "Para volver a llamar a quien vote otra vez, elige al menos un mensaje de la segunda llamada." },
   "Chamar também quem votou nos últimos 7 dias (desmarque se a equipe já chamou essas pessoas)": { es: "Llamar también a quien votó en los últimos 7 días (desmárcalo si el equipo ya llamó a esas personas)" },
+  "Segunda chamada: espaço entre um toque e o seguinte (horas)": { es: "Segunda llamada: espacio entre un contacto y el siguiente (horas)" },
+  "Vazio = o mesmo da primeira": { es: "Vacío = el mismo de la primera" },
   "Abordar quem entra nos grupos": { es: "Abordar a quien entra en los grupos" },
   "Adicionar toque": { es: "Agregar toque" },
   "Conexão oficial por onde a mensagem sai": { es: "Conexión oficial por donde sale el mensaje" },

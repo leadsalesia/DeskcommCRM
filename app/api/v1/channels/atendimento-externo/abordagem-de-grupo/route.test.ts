@@ -83,6 +83,9 @@ describe("PUT abordagem-de-grupo: a leitura das enquetes sem cadastro", () => {
 
   it("chamar de novo sem as mensagens da segunda chamada é recusado", async () => {
     expect((await salvar({ rechama_apos_dias: 3 })).status).toBe(400);
-    expect((await salvar({ rechama_apos_dias: 3, dialogos_rechamada: ["abcdef0123456789abcdef01"] })).status).toBe(200);
+    const segunda = { rechama_apos_dias: 3, dialogos_rechamada: ["abcdef0123456789abcdef01"], intervalo_rechamada_h: 48 };
+    expect((await salvar(segunda)).status).toBe(200);
+    // Quem não manda o campo (a tela antiga) não apaga a cadência escolhida.
+    expect((await salvar()).linha).toMatchObject({ rechama_apos_dias: 3, intervalo_rechamada_h: 48, intervalo_toques_h: 24 });
   });
 });
