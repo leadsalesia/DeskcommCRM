@@ -308,15 +308,16 @@ const SQL_INSISTE = `(attempts >= max_attempts and ${SQL_AINDA_CHEGA})`;
  * Dois freios na insistência:
  *   - `queda`: o job estava em andamento quando o worker morreu. Pode ser ele a
  *     causa, e cada queda interrompe a resposta dos outros: espera mais;
- *   - 20 passadas do modelo já pagas neste job (perto de 7 turnos) sem a resposta
- *     sair: o defeito vem DEPOIS do modelo, e repetir de 2 em 2 min só gasta.
+ *   - 7 turnos já pagos ao provedor neste job (`llm_calls` grava uma linha por turno)
+ *     sem a resposta sair: o defeito vem DEPOIS do modelo, e repetir de 2 em 2 min só
+ *     gasta. Recusa do provedor não conta: não tem token de saída.
  */
 function sqlProximaTentativa(queda: boolean): string {
   return `now() + case
   when attempts < max_attempts
     then least(power(2, greatest(attempts - 1, 0)) * 10, 120) * interval '1 second'
   when (select count(*) from llm_calls c
-         where c.job_id = job_queue.id and c.purpose = 'agent_turn' and c.output_tokens > 0) >= 20
+         where c.job_id = job_queue.id and c.purpose in ('agent_turn', 'agent_turn_padrao') and c.output_tokens > 0) >= 7
     then interval '60 minutes'
   ${
     queda
@@ -325,6 +326,18 @@ function sqlProximaTentativa(queda: boolean): string {
   }
   else interval '30 minutes' end`;
 }
+
+/**
+ * A conversa que a resposta atendia, para o aviso de descarte levar a ela: é o cliente
+ * que ficou sem resposta. `null` nos outros jobs. O formato é conferido antes do cast
+ * porque um payload torto faria o statement inteiro falhar, e o reaper roda no boot.
+ */
+const SQL_CONVERSA_DA_RESPOSTA = `case
+  when kind = 'inbound_turn' and payload->>'conversation_id' ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+  then (payload->>'conversation_id')::uuid end`;
+const SQL_TITULO_DO_DESCARTE = `case when kind = 'inbound_turn'
+  then 'Um cliente ficou sem resposta: a IA parou de tentar'
+  else 'Job descartado após esgotar tentativas' end`;
 
 export const KIND_DO_AVISO_DE_INSISTENCIA = 'message_send_stuck';
 export const TITULO_DA_INSISTENCIA = 'Um cliente está esperando resposta: a IA falhou e segue tentando';
@@ -390,8 +403,7 @@ export async function failJob(
      ),
      alert as (
        insert into agent_inbox_items (organization_id, kind, severity, title, body, ref_kind, ref_id)
-       select organization_id, 'job_dead', 'critical',
-              'Job descartado após esgotar tentativas',
+       select organization_id, 'job_dead', 'critical', ${SQL_TITULO_DO_DESCARTE},
               -- O erro que matou o job vai JUNTO. Antes o corpo era só
               -- 'kind=...; attempts=5' e jogava fora a única informação que
               -- resolveria: o aviso existia, e não dizia nada. Caso real desta
@@ -399,9 +411,13 @@ export async function failJob(
               -- last_error dizia exatamente o que configurar.
               'kind=' || kind || '; attempts=' || attempts
                 || coalesce(chr(10) || 'Motivo: ' || left(last_error, 400), ''),
-              'job_queue', id
+              case when ${SQL_CONVERSA_DA_RESPOSTA} is null then 'job_queue' else 'conversation' end,
+              coalesce(${SQL_CONVERSA_DA_RESPOSTA}, id)
        from updated
        where status = 'dead'
+       -- um aberto por conversa (índice parcial da 0538): sem isto, o segundo
+       -- descarte derrubaria o statement e o job ficaria preso em 'running'.
+       on conflict do nothing
      ),
      insistindo as (
        ${sqlAvisoDaInsistencia('updated')}
@@ -509,8 +525,7 @@ export async function reapExpiredJobs(
      ),
      alert as (
        insert into agent_inbox_items (organization_id, kind, severity, title, body, ref_kind, ref_id)
-       select organization_id, 'job_dead', 'critical',
-              'Job descartado após esgotar tentativas',
+       select organization_id, 'job_dead', 'critical', ${SQL_TITULO_DO_DESCARTE},
               -- O erro que matou o job vai JUNTO. Antes o corpo era só
               -- 'kind=...; attempts=5' e jogava fora a única informação que
               -- resolveria: o aviso existia, e não dizia nada. Caso real desta
@@ -518,9 +533,11 @@ export async function reapExpiredJobs(
               -- last_error dizia exatamente o que configurar.
               'kind=' || kind || '; attempts=' || attempts
                 || coalesce(chr(10) || 'Motivo: ' || left(last_error, 400), ''),
-              'job_queue', id
+              case when ${SQL_CONVERSA_DA_RESPOSTA} is null then 'job_queue' else 'conversation' end,
+              coalesce(${SQL_CONVERSA_DA_RESPOSTA}, id)
        from expired
        where status = 'dead'
+       on conflict do nothing
      ),
      insistindo as (
        ${sqlAvisoDaInsistencia('expired')}

@@ -288,6 +288,14 @@ describe("a régua: outro turno já viu e respondeu a última mensagem do client
     expect(await m.regua.ultimaInboundJaRespondida(pool, alvo(crypto.randomUUID()))).toBe(false);
   });
 
+  it("bolha que saiu ANTES da mensagem não responde a ela, mesmo que o job tenha rodado de novo e a visto", async () => {
+    // A 1ª execução respondeu ao "Sim" e caiu; a 2ª anotou o 365 e não enviou nada.
+    await inbound("Sim", T("02:39"));
+    await inbound("365,00 2x na semana", T("04:04"));
+    await turnoTerminado({ vistoAte: T("04:04"), envio: { status: "accepted", em: T("03:10") } });
+    expect(await m.regua.ultimaInboundJaRespondida(pool, alvo(crypto.randomUUID()))).toBe(false);
+  });
+
   it("o próprio job não conta (retentativa depois de enviar é assunto do send_ledger)", async () => {
     await inbound("365,00 2x na semana", T("04:04"));
     const proprio = await turnoTerminado({

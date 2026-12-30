@@ -130,6 +130,7 @@ beforeAll(async () => {
 
 afterEach(async () => {
   await pool.query("delete from agent_inbox_items where organization_id = $1", [ORG]);
+  await pool.query("update conversations set last_handoff_at = null where id = $1", [CONVERSA]);
   await pool.query("delete from llm_calls where organization_id = $1", [ORG]);
   await pool.query("delete from messages where organization_id = $1", [ORG]);
   await pool.query("delete from job_queue where organization_id = $1", [ORG]);
@@ -177,11 +178,19 @@ describe("a resposta a um cliente segue tentando depois da 5ª falha", () => {
     expect(espera_s).toBeLessThanOrEqual(segundos);
   });
 
-  it("perto das 24 h do WhatsApp, a resposta livre já não chega: aí morre, com aviso", async () => {
-    const id = await respostaNaQuinta({ idade: "23 hours 5 minutes" });
-    await claimar(id);
-    expect((await failJob(pool, id, EU, ERRO))?.status).toBe("dead");
-    expect((await avisos()).map((a) => a.kind)).toEqual(["job_dead"]);
+  it("perto das 24 h do WhatsApp, a resposta livre já não chega: aí morre, e o aviso leva à conversa", async () => {
+    // Duas vezes: só um aviso destes fica aberto por conversa, e o segundo descarte não
+    // pode derrubar o statement (o job ficaria preso em 'running').
+    for (let i = 0; i < 2; i += 1) {
+      const id = await respostaNaQuinta({ idade: "23 hours 5 minutes" });
+      await claimar(id);
+      expect((await failJob(pool, id, EU, ERRO))?.status).toBe("dead");
+    }
+    const abertos = await avisos();
+    expect(abertos).toHaveLength(1);
+    expect(abertos[0]).toMatchObject({ kind: "job_dead", ref_kind: "conversation", ref_id: CONVERSA });
+    expect(abertos[0].title).toBe("Um cliente ficou sem resposta: a IA parou de tentar");
+    expect(abertos[0].body).toContain("o provedor caiu");
   });
 
   it("quando o que falhou foi o worker, insiste mais devagar: o job pode ser a causa da queda", async () => {
@@ -200,7 +209,7 @@ describe("a resposta a um cliente segue tentando depois da 5ª falha", () => {
     }
   });
 
-  it("modelo já pago 20 vezes sem a resposta sair: passa a tentar de hora em hora", async () => {
+  it("modelo já pago 7 vezes sem a resposta sair: passa a tentar de hora em hora", async () => {
     const id = await respostaNaQuinta();
     const pagar = (n: number, tokens: number) =>
       pool.query(
@@ -208,7 +217,7 @@ describe("a resposta a um cliente segue tentando depois da 5ª falha", () => {
          select $1, $2, 'agent_turn', 'teste', 'teste', $4 from generate_series(1, $3)`,
         [ORG, id, n, tokens],
       );
-    await pagar(19, 50);
+    await pagar(6, 50);
     await pagar(40, 0); // recusa do provedor não custa nada e não conta
     await claimar(id);
     await failJob(pool, id, EU, ERRO);
@@ -282,16 +291,26 @@ describe("só não responde quando alguém respondeu de verdade", () => {
     expect(await motivoParaNaoResponder(pool, pego)).toBeNull();
   });
 
-  it.each(["user", "crm", "external_device"])("pessoa respondeu (%s): encerra sem falar", async (sentVia) => {
+  it.each(["user", "crm"])("pessoa respondeu pelo CRM (%s): encerra sem falar", async (sentVia) => {
     await mensagem("inbound", "crm", "delivered", 60);
     const pego = await insistindo();
     await mensagem("outbound", sentVia, "sent");
     expect(await motivoParaNaoResponder(pool, pego)).toBe("uma_pessoa_respondeu");
   });
 
+  it("do celular, só conta quando a equipe assumiu: a saudação automática tem a mesma origem", async () => {
+    await mensagem("inbound", "crm", "delivered", 60);
+    const pego = await insistindo();
+    await mensagem("outbound", "external_device", "read");
+    expect(await motivoParaNaoResponder(pool, pego)).toBeNull();
+
+    await pool.query("update conversations set last_handoff_at = now() where id = $1", [CONVERSA]);
+    expect(await motivoParaNaoResponder(pool, pego)).toBe("uma_pessoa_respondeu");
+  });
+
   it("a pessoa respondeu, mas o cliente escreveu de novo: ainda há o que responder", async () => {
     const pego = await insistindo();
-    await mensagem("outbound", "external_device", "sent", 30);
+    await mensagem("outbound", "user", "sent", 30);
     await mensagem("inbound", "crm", "delivered", 5);
     expect(await motivoParaNaoResponder(pool, pego)).toBeNull();
   });
@@ -299,7 +318,7 @@ describe("só não responde quando alguém respondeu de verdade", () => {
   it("nas tentativas rápidas esta régua não entra: o turno roda como sempre", async () => {
     const id = await respostaNaQuinta();
     const quinta = await claimar(id);
-    await mensagem("outbound", "external_device", "sent");
+    await mensagem("outbound", "user", "sent");
     expect(await motivoParaNaoResponder(pool, quinta)).toBeNull();
   });
 });
@@ -327,6 +346,9 @@ describe("a mensagem nova do cliente não espera junto com quem insiste", () => 
       payload: { conversation_id: CONVERSA },
     });
     expect(await motivoParaNaoResponder(pool, antigo)).toBe("ha_resposta_para_mensagem_mais_nova");
+    // O antigo sai, e o cliente continua esperando: o aviso não pode sumir com ele.
+    await completeJob(pool, antigo.id, EU);
+    expect(await encerrarAvisosDaInsistencia(pool)).toBe(0);
 
     // Parado por número fora do ar, o novo pode nunca rodar: o antigo não cede o lugar.
     await pool.query("update job_queue set payload = payload || '{\"held_run_after\":\"x\"}' where id = $1", [nova.job.id]);

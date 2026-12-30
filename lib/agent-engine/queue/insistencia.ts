@@ -36,7 +36,8 @@
  * seguidas contariam como "cliente respondido" e o aviso se fecharia com zero mensagem
  * entregue (achado da revisão independente). Mensagem da IA ou de automação também não
  * encerra: pode ser a 1ª bolha deste mesmo turno, a fala de quem passou a conversa ou
- * o "estou ouvindo o seu áudio". Outro turno da IA que já respondeu é visto pelo
+ * o "estou ouvindo o seu áudio". E o que sai do CELULAR só conta quando a equipe de fato
+ * assumiu: a saudação automática do WhatsApp Business chega com a mesma origem. Outro turno da IA que já respondeu é visto pelo
  * próprio turno (`ultimaInboundJaRespondida`).
  *
  * As réguas de quando desistir e quando tentar são SQL e moram em `queue.ts`: o reaper
@@ -88,8 +89,14 @@ export async function motivoParaNaoResponder(
               select 1 from messages m, este, ultima
                where m.organization_id = $1 and m.conversation_id = $2
                  and m.direction = 'outbound' and m.status <> 'failed'
-                 and m.sent_via in ('user', 'crm', 'external_device')
                  and m.created_at > greatest(este.created_at, coalesce(ultima.em, este.created_at))
+                 and (m.sent_via in ('user', 'crm')
+                      -- equipeAssumiuRespondendo já separa a pessoa da saudação
+                      -- automática, e é ela quem carimba a passagem.
+                      or (m.sent_via = 'external_device' and exists (
+                            select 1 from conversations c
+                             where c.id = $2 and c.organization_id = $1
+                               and c.last_handoff_at > este.created_at)))
             ) as pessoa,
             exists (
               select 1 from job_queue j, este
@@ -110,8 +117,11 @@ export async function motivoParaNaoResponder(
 }
 
 /**
- * Fecha os avisos das conversas em que ninguém mais está insistindo. Uma varredura, e
- * não um "fechar o meu": o job sai de cena por vários caminhos (resposta enviada,
+ * Fecha os avisos das conversas que não têm mais resposta a caminho. Olha QUALQUER
+ * resposta na fila, e não só a que insiste: quando a mensagem nova assume o lugar da
+ * antiga, o cliente continua esperando.
+ *
+ * É uma varredura, e não um "fechar o meu": o job sai de cena por vários caminhos (resposta enviada,
  * pessoa que assumiu e o gatilho do banco interrompeu, opt-out, fim das 23 h), e um
  * aviso esquecido mandaria alguém responder quem já foi atendido e esconderia a
  * próxima falha daquele cliente, porque só um fica aberto por conversa.
@@ -124,7 +134,7 @@ export async function encerrarAvisosDaInsistencia(db: Queryable): Promise<number
         and not exists (
           select 1 from job_queue j
            where j.organization_id = a.organization_id and j.kind = 'inbound_turn'
-             and j.status in ('pending', 'running') and j.attempts >= j.max_attempts
+             and j.status in ('pending', 'running')
              and j.payload->>'conversation_id' = a.ref_id::text)`,
     [KIND_DO_AVISO_DE_INSISTENCIA, TITULO_DA_INSISTENCIA],
   );
