@@ -71,6 +71,8 @@ export interface PedidoDeReleitura {
   /** O voto mais antigo que falhou nesta passada. */
   falhaDesde: string | null;
   tentativas: number;
+  /** Voto anterior a esta hora nunca é lido, seja qual for o pedido (`votos_valem_desde`). */
+  valemDesde?: string | null;
 }
 
 export interface DesfechoDaRecuperacao {
@@ -104,7 +106,8 @@ export async function recuperarVotos(
     return { lidos: 0, chamados: 0, terminou: true };
   }
 
-  const avisos = await lerVotos(admin, org, inicioDaRecuperacao(p.agora, pedido.desde), TETO_DA_LEITURA);
+  const pedidoDesde = pedido.valemDesde ? maisNovo(pedido.valemDesde, pedido.desde) : pedido.desde;
+  const avisos = await lerVotos(admin, org, inicioDaRecuperacao(p.agora, pedidoDesde), TETO_DA_LEITURA);
   const votos = avisos.map((a) => lerVoto(a.payload));
 
   // O último voto de cada pessoa em cada enquete.
@@ -261,6 +264,10 @@ async function lerVotos(admin: SupabaseClient, org: string, desde: string, teto:
     .limit(teto);
   if (error) throw new Error(`votos do arquivo ilegíveis (${error.code ?? "sem_codigo"})`);
   return (data ?? []) as unknown as AvisoArquivado[];
+}
+
+function maisNovo(a: string, b: string): string {
+  return new Date(a).getTime() >= new Date(b).getTime() ? a : b;
 }
 
 function umPoucoAntes(quando: string): string {

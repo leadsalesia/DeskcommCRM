@@ -556,6 +556,7 @@ export async function rodadaDaAbordagem(admin: SupabaseClient, deps: DepsDoEnvio
           desde: linha.recuperar_votos_desde,
           falhaDesde: (linha.recuperar_votos_falha_desde as string | null) ?? null,
           tentativas: Number(linha.recuperar_votos_tentativas ?? 0),
+          valemDesde: (linha.votos_valem_desde as string | null) ?? null,
         };
         releituras.push((parar) => relerVotos(admin, org, config, pedido, agora, parar, deps, resumo));
       }

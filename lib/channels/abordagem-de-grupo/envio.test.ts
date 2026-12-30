@@ -516,7 +516,7 @@ describe("a releitura dos votos na rodada (PC-124)", () => {
     const recuperarVotos = vi.fn(async () => ({ lidos: 4, chamados: 2, terminou: true }));
     const audit = vi.fn(async () => {});
     const r = await rodar(pedido(), plataforma(), audit, recuperarVotos);
-    expect(recuperarVotos).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ org: ORG, pedido: { desde: DESDE, falhaDesde: null, tentativas: 0 } }));
+    expect(recuperarVotos).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ org: ORG, pedido: { desde: DESDE, falhaDesde: null, tentativas: 0, valemDesde: null } }));
     expect(r.recuperados).toBe(2);
     expect(audit).toHaveBeenCalledWith(
       expect.objectContaining({ action: "grupo.votos_recuperados", organizationId: ORG, metadata: { lidos: 4, chamados: 2 } }),

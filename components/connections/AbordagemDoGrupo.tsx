@@ -39,6 +39,7 @@ interface Config {
 }
 interface Estado {
   config: Config;
+  so_votos_novos: boolean;
   conexoes_oficiais: { id: string; nome: string | null }[];
   numeros_de_qr: { id: string; nome: string | null; status: string | null }[];
   grupos_vistos: { chat_id: string; nome: string | null; numero: string | null }[];
@@ -68,6 +69,7 @@ export function AbordagemDoGrupo() {
         if (!vivo) return;
         setEstado(data);
         setJaValia(data.config.ligada && data.config.chama_sem_cadastro);
+        setRelerVotos(!data.so_votos_novos);
         const d = [...data.config.dialogos];
         while (d.length < 3) d.push("");
         setDialogosTexto(d);

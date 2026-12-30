@@ -35,7 +35,9 @@ const RECURSO = "abordagem_grupo_config";
 
 /**
  * `reler_votos` é a pergunta de quem LIGA a leitura das enquetes sem cadastro:
- * chamar também quem votou nos últimos dias? `false` = só votos daqui para a frente.
+ * chamar também quem votou nos últimos dias? `false` = só votos daqui para a
+ * frente, e a hora fica gravada (`votos_valem_desde`). Campo ausente mantém o corte
+ * que já existe: desligar e religar não pode chamar quem a equipe já chamou.
  */
 const corpoSchema = configSchema.extend({ reler_votos: z.boolean().optional() });
 
@@ -106,6 +108,8 @@ export async function GET(): Promise<NextResponse> {
     return ok(
       {
         config: lerConfig(linha),
+        // A empresa já escolheu, um dia, valer só dali para a frente (a tela lembra ao religar).
+        so_votos_novos: !!(linha as { votos_valem_desde?: string | null } | null)?.votos_valem_desde,
         conexoes_oficiais: todas
           .filter((s) => s.provider === CHANNEL_PROVIDER_ATENDIMENTO_EXTERNO)
           .map((s) => ({ id: s.id, nome: s.display_name })),
@@ -244,7 +248,16 @@ export async function PUT(req: NextRequest): Promise<NextResponse> {
       rechama_apos_dias: rechamaAposDias,
       dialogos_rechamada: dialogosRechamada,
       mensagens_rechamada: mensagensRechamada,
-      ...(passouAValer ? { votos_valem_desde: soDaquiParaAFrente ? new Date().toISOString() : null } : {}),
+      ...(soDaquiParaAFrente
+        ? {
+            votos_valem_desde: new Date().toISOString(),
+            // Um pedido de releitura que sobrou de antes de desligar não vale mais.
+            recuperar_votos_desde: null,
+            recuperar_votos_falha_desde: null,
+            recuperar_votos_tentativas: 0,
+          }
+        : {}),
+      ...(passouAValer && c.reler_votos === true ? { votos_valem_desde: null } : {}),
     },
     { onConflict: "organization_id" },
   );

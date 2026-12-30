@@ -400,6 +400,7 @@ describe("quem votou antes", () => {
       desde: (linha.recuperar_votos_desde as string | null) ?? DESDE,
       falhaDesde: (linha.recuperar_votos_falha_desde as string | null) ?? null,
       tentativas: Number(linha.recuperar_votos_tentativas ?? 0),
+      valemDesde: (linha.votos_valem_desde as string | null) ?? null,
     };
     return recuperarVotos(b.admin, { org: ORG, config: lerConfig(linha), pedido, agora: AGORA, segredo: S, parar, ferramentas: async () => c });
   };
@@ -561,6 +562,11 @@ describe("quem votou antes", () => {
     });
     expect(await pedirRecuperacao(b.admin, ORG, AGORA)).toBe(true);
     expect(b.tabelas.abordagem_grupo_config![0]!.recuperar_votos_desde).toBe("2026-12-30T13:42:30+00:00");
+    expect(await rodar(b)).toEqual({ lidos: 1, chamados: 1, terminou: true });
+    // Nem um pedido antigo, que sobrou de antes do corte.
+    const c = b.tabelas.abordagem_grupo_config![0]!;
+    c.recuperar_votos_desde = DESDE;
+    b.tabelas.abordagens_de_grupo = [];
     expect(await rodar(b)).toEqual({ lidos: 1, chamados: 1, terminou: true });
   });
 
