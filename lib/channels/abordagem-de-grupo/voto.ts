@@ -304,7 +304,12 @@ async function aplicarVoto(
     telefone,
     hash,
     agora,
-    voto: { em: opcoes.votoEm ?? agora, aposDias: prazoParaRechamar(config), relido: opcoes.releitura === true },
+    voto: {
+      em: opcoes.votoEm ?? agora,
+      aposDias: prazoParaRechamar(config),
+      relido: opcoes.releitura === true,
+      voltaDoDesligado: config.chama_sem_cadastro,
+    },
     enqueteVistaId: decisao.enqueteVistaId,
   });
   if (novas === null) return null;
@@ -403,15 +408,15 @@ async function enqueteSemCadastro(
   const pergunta = jaVista?.pergunta ?? vale?.pergunta ?? null;
   const doVoto = [...(vale?.opcoes ?? []), ...voto.opcoes];
   const todas = [...(jaVista?.opcoes ?? []).map((o) => o.valor), ...doVoto.map(cortarOpcao)];
-  if (segueCadastro(enquetes, todas, pergunta)) return null;
-
-  return await guardarVista(admin, {
+  // A que segue o cadastro também ganha linha: a tela mostra por que ela não chama.
+  const vista = await guardarVista(admin, {
     org,
     sessaoId: sessao.id,
     enquete: { grupo: voto.grupo, mensagem, autor: voto.autorDaEnquete, pergunta, opcoes: doVoto },
     agora,
     lerAdministradores: opcoes.lerAdministradores,
   });
+  return segueCadastro(enquetes, todas, pergunta) ? null : vista;
 }
 
 async function votoSemCadastro(

@@ -119,12 +119,15 @@ describe("leitura pura", () => {
   it.each([
     NAO, "Não", "Agora não 😅", "Ainda não quero", "Ainda não", "Eu não quero", "Acho que não", "Não tenho interesse", "Não posso agora", "Não, obrigada",
     "Quero, mas não agora", "Prefiro particular 🙂", "Quero particular", "Vou esperar mais um pouco", "👎", "Nenhuma", "Nenhuma das opções", "Mais pra frente",
-    "Só olhando", "Depois", "Depois eu vejo", "Nunca quis", "Desisti", "Já sou cliente",
+    "Só olhando", "Depois", "Depois eu vejo", "Nunca quis", "Desisti", "Já sou cliente", "Obrigada, não", "Quero não", "Não, já fiz", "Não. Já tenho advogado",
+    "Não vou começar agora", "Não quero participar", "Não quero mais", "Não posso este ano", "Quero, mas não posso agora",
   ])("recusa: %s", (o) => expect(pareceRecusa(o)).toBe(true));
   it.each([
     SIM, "Quero fazer pelo convênio 🙂", "Tenho dúvidas antes de começar", "Não sei se tenho direito", "Ainda não sei", "Já entrei com o pedido", "Opção A", "Notícias",
     "Não vejo a hora 😍", "Não aguento mais esperar", "Não quero esperar mais", "Não vou desistir", "Não tenho advogado ainda", "Não recebo benefício", "Ainda não pedi",
     "Nunca pedi", "Depois do tratamento", "Não, mas quero saber mais", "Quero, mas não sei como", "Quero pagar parcelado",
+    "Não consigo trabalhar", "Não posso trabalhar", "Não quero pagar particular", "Não tenho condições de pagar particular", "Não quero ficar de fora",
+    "Não posso ficar sem tratamento", "Quero, mas não posso pagar particular", "Não preciso de laudo?",
   ])("não é recusa: %s", (o) => expect(pareceRecusa(o)).toBe(false));
 
   it("opção comprida é cortada sem partir emoji, e o voto nela continua casando", () => {
@@ -284,7 +287,8 @@ describe("o voto na enquete sem cadastro", () => {
     });
     const ativa = cenario({ enquetes_do_grupo: [cadastrada({})] });
     expect(await registrarVotoNaEnquete(ativa.admin, SESSAO, voto([SIM]), { ...base, ...canal() })).toEqual({ status: "fora_da_fila", encerradas: 0 });
-    expect(ativa.tabelas.enquetes_vistas).toHaveLength(0);
+    // Aparece na tela, para a empresa ver que ela segue o cadastro.
+    expect(ativa.tabelas.enquetes_vistas).toHaveLength(1);
 
     const desligada = cenario({ enquetes_do_grupo: [cadastrada({ ativa: false })] });
     await registrarEnquetePostada(desligada.admin, SESSAO, postagem(), { agora: AGORA, ...canal() });
@@ -498,6 +502,36 @@ describe("quem votou antes", () => {
     while (!(await rodar(nunca, mudo)).terminou) rodadas += 1;
     expect(rodadas).toBe(MAX_TENTATIVAS - 1);
     expect(nunca.tabelas.abordagem_grupo_config![0]!.recuperar_votos_desde).toBeNull();
+  });
+
+  it("⭐ número fora do ar: espera ele voltar sem perguntar nada ao canal nem gastar tentativa", async () => {
+    const b = cenario({ abordagem_grupo_config: [config({ recuperar_votos_desde: DESDE })], webhook_events_log: [arquivado(1, voto([SIM]), "2026-12-30T13:42:00+00:00")] });
+    const c = canal();
+    for (let k = 0; k < MAX_TENTATIVAS + 5; k += 1) expect((await rodar(b, { ...c, foraDoAr: true })).terminou).toBe(false);
+    expect(c.resolverLid).not.toHaveBeenCalled();
+    expect(b.tabelas.abordagem_grupo_config![0]!.recuperar_votos_tentativas).toBe(0);
+    expect(await rodar(b)).toEqual({ lidos: 1, chamados: 1, terminou: true });
+  });
+
+  it("⭐ a recusa numa enquete de participante comum não cala o 'sim' da campanha; na de administrador, cala", async () => {
+    const outra = "3EB0EEEE1111FFFF2222";
+    const montar = () =>
+      cenario({
+        webhook_events_log: [
+          arquivado(1, voto([SIM]), "2026-12-30T13:42:00+00:00"),
+          arquivado(2, voto([NAO], { msg: outra, autor: ADM }), "2026-12-30T13:43:00+00:00"),
+        ],
+      });
+    expect((await rodar(montar(), canal([DONO]))).chamados).toBe(1);
+    expect((await rodar(montar(), canal([DONO, ADM]))).chamados).toBe(0);
+  });
+
+  it("saiu da fila porque a empresa desligou a chave: o voto traz de volta, relido ou na hora", async () => {
+    const parada = { id: "l1", organization_id: ORG, telefone_hash: hashDoTelefone(TEL, S), telefone: null, group_chat_id: GRUPO, estado: "descartada", motivo: "sem_configuracao", toques: 0, ultimo_toque_em: null, updated_at: "2026-12-30T13:50:00+00:00" };
+    const relido = cenario({ abordagens_de_grupo: [parada], webhook_events_log: [arquivado(1, voto([SIM]), "2026-12-30T13:42:00+00:00")] });
+    expect((await rodar(relido)).chamados).toBe(1);
+    const naHora = cenario({ abordagens_de_grupo: [parada] });
+    expect(await registrarVotoNaEnquete(naHora.admin, SESSAO, voto([SIM]), { ...base, ...canal() })).toEqual({ status: "na_fila", novas: 1 });
   });
 
   it("acabou o tempo da rodada: para onde está, sem apagar o pedido", async () => {

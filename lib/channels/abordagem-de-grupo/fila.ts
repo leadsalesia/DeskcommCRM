@@ -17,6 +17,8 @@
  *   `DIAS_ENTRE_SEGUNDAS_CHAMADAS`; quem saiu da fila sem receber nada recebe a
  *   primeira. As travas do 1º toque valem de novo no envio. Bloqueado, ignorado
  *   e envio que falhou nunca voltam.
+ * - Saiu da fila porque a empresa DESLIGOU a chave: com a leitura de enquete sem
+ *   cadastro ligada, um voto traz de volta.
  * - VOTO RELIDO do arquivo não passa por cima do que veio depois dele: linha que
  *   mudou depois do voto (disse "não", saiu do grupo, já foi tratada) fica como está.
  *
@@ -38,9 +40,10 @@ export interface PedidoDeFila {
   agora: Date;
   /**
    * Só para voto: quando ele foi dado, depois de quantos dias chama de novo quem já
-   * passou pela sequência (`null` = nunca), e se é um voto antigo relido do arquivo.
+   * passou pela sequência (`null` = nunca), se é um voto antigo relido do arquivo, e
+   * se quem saiu da fila porque a empresa desligou a chave volta com ele.
    */
-  voto?: { em: Date; aposDias: number | null; relido: boolean };
+  voto?: { em: Date; aposDias: number | null; relido: boolean; voltaDoDesligado: boolean };
   /** A enquete sem cadastro que trouxe a pessoa (PC-124), para a tela contar. */
   enqueteVistaId?: string | null;
 }
@@ -48,11 +51,15 @@ export interface PedidoDeFila {
 /** De onde uma linha parada pode voltar com um voto novo. */
 function podeSerRechamada(estado: string, motivo: string | null): boolean {
   if (estado === "concluida" || estado === "respondeu") return true;
-  return estado === "descartada" && (motivo === "ja_e_contato" || motivo === "saiu_do_grupo" || motivo === "expirou");
+  return estado === "descartada" && (motivo === "ja_e_contato" || motivo === "saiu_do_grupo" || motivo === "expirou" || motivo === "sem_configuracao");
 }
 
-/** A linha mudou depois do voto que está sendo relido? Então o voto já foi superado. */
-function superado(p: PedidoDeFila, mudouEm: string | null | undefined): boolean {
+/**
+ * A linha mudou depois do voto que está sendo relido? Então o voto já foi superado.
+ * Menos quando quem mexeu foi a empresa, ao desligar a chave: a pessoa não fez nada.
+ */
+function superado(p: PedidoDeFila, motivo: string | null, mudouEm: string | null | undefined): boolean {
+  if (motivo === "sem_configuracao") return false;
   return p.voto?.relido === true && !!mudouEm && new Date(mudouEm).getTime() > p.voto.em.getTime();
 }
 
@@ -89,8 +96,12 @@ export async function enfileirarNaAbordagem(admin: SupabaseClient, p: PedidoDeFi
       .eq("estado", "descartada")
       .eq("toques", 0);
     for (const parada of (paradas ?? []) as Array<{ id: string; motivo: string | null; updated_at?: string | null }>) {
-      if (superado(p, parada.updated_at)) continue;
-      if (parada.motivo !== null && parada.motivo !== "saiu_do_grupo") continue;
+      if (superado(p, parada.motivo, parada.updated_at)) continue;
+      const volta =
+        parada.motivo === null ||
+        parada.motivo === "saiu_do_grupo" ||
+        (parada.motivo === "sem_configuracao" && p.voto?.voltaDoDesligado === true);
+      if (!volta) continue;
       const { error: erroVolta } = await admin
         .from("abordagens_de_grupo")
         .update({
@@ -129,7 +140,7 @@ async function rechamar(admin: SupabaseClient, p: PedidoDeFila, aposDias: number
     ultimo_toque_em: string | null;
     updated_at?: string | null;
   } | null;
-  if (!linha || !podeSerRechamada(linha.estado, linha.motivo) || superado(p, linha.updated_at)) return 0;
+  if (!linha || !podeSerRechamada(linha.estado, linha.motivo) || superado(p, linha.motivo, linha.updated_at)) return 0;
   const jaRecebeuASegunda = linha.rechamada === true && linha.toques > 0;
   const dias = jaRecebeuASegunda ? Math.max(aposDias, DIAS_ENTRE_SEGUNDAS_CHAMADAS) : aposDias;
   const limite = votoEm.getTime() - dias * 86_400_000;

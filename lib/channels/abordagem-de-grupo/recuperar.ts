@@ -14,7 +14,9 @@
  *   (a fila compara com a hora em que a linha mudou).
  * - Voto que não deu para tratar agora (o canal não traduziu o número, quem
  *   postou não foi confirmado, o banco falhou) é tentado de novo, até
- *   `MAX_TENTATIVAS` passadas. Só depois disso fica para trás, com aviso no log.
+ *   `MAX_TENTATIVAS` rodadas com falha. Só depois disso fica para trás, com aviso
+ *   no log. Com o número fora do ar, ninguém pergunta nada ao canal e nenhuma
+ *   tentativa é gasta: o voto espera ele voltar, enquanto o arquivo o guardar.
  * - Passa pela mesma porta do voto na hora (`registrarVotoNaEnquete`), com as
  *   mesmas travas. Reler duas vezes não chama ninguém duas vezes: a fila tem uma
  *   linha por pessoa.
@@ -24,15 +26,15 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { logger } from "@/lib/logger";
 import { getWahaClient } from "@/lib/waha/client";
 
-import { pareceRecusa, type LeitorDeAdministradores } from "./enquete-vista";
+import { autorVale, idCurtoDaMensagem, papeisDasVistas, pareceRecusa, type LeitorDeAdministradores } from "./enquete-vista";
 import { inicioDaRecuperacao } from "./pedido-de-releitura";
 import type { ConfigDaAbordagem } from "./regras";
-import { lerVoto, registrarVotoNaEnquete, type DesfechoDoVoto, type OpcoesDoVoto } from "./voto";
+import { lerVoto, registrarVotoNaEnquete, type DesfechoDoVoto, type VotoNoGrupo } from "./voto";
 
 /** Votos por rodada: cada um pode custar uma ida ao canal para traduzir o número. */
 export const VOTOS_POR_RODADA = 25;
-/** Passadas sobre os votos que falharam, uma por minuto (o passo do cron). */
-export const MAX_TENTATIVAS = 15;
+/** Rodadas com falha antes de desistir, uma por minuto (o passo do cron). */
+export const MAX_TENTATIVAS = 30;
 const TETO_DA_LEITURA = 1000;
 const ARQUIVO = "webhook_events_log";
 const COLUNAS = "id, received_at, channel_session_id, payload:payload_parsed->payload";
@@ -40,6 +42,8 @@ const COLUNAS = "id, received_at, channel_session_id, payload:payload_parsed->pa
 export interface FerramentasDoCanal {
   resolverLid?: (lid: string) => Promise<string | null>;
   lerAdministradores?: LeitorDeAdministradores;
+  /** O número está desconectado: não há a quem perguntar agora. */
+  foraDoAr?: boolean;
 }
 
 /** O que dá para perguntar ao WhatsApp pelo número que viu o voto. */
@@ -101,31 +105,32 @@ export async function recuperarVotos(
   const avisos = await lerVotos(admin, org, inicioDaRecuperacao(p.agora, pedido.desde), TETO_DA_LEITURA);
   const votos = avisos.map((a) => lerVoto(a.payload));
 
-  // O último voto de cada pessoa em cada enquete, e a última recusa dela em qualquer uma.
+  // O último voto de cada pessoa em cada enquete.
   const ultimo = new Map<string, number>();
-  const recusa = new Map<string, number>();
   votos.forEach((voto, i) => {
-    if (!voto) return;
-    ultimo.set(`${voto.mensagem ?? voto.grupo}|${voto.quem}`, i);
-    if (voto.opcoes.length > 0 && voto.opcoes.every(pareceRecusa)) recusa.set(voto.quem, i);
+    if (voto) ultimo.set(`${voto.mensagem ?? voto.grupo}|${voto.quem}`, i);
   });
   const daVez = [...ultimo.values()].sort((a, b) => a - b).slice(0, VOTOS_POR_RODADA);
 
   const ferramentasDe = memorizar(p.ferramentas ?? ((id) => ferramentasDaSessao(admin, org, id)));
-  const opcoesPara = async (aviso: AvisoArquivado): Promise<OpcoesDoVoto> => ({
-    ...(aviso.channel_session_id ? await ferramentasDe(aviso.channel_session_id) : {}),
-    agora: p.agora,
-    votoEm: new Date(aviso.received_at),
-    ...(p.segredo ? { segredo: p.segredo } : {}),
-  });
-  const registrar = async (aviso: AvisoArquivado, releitura: boolean) =>
-    registrarVotoNaEnquete(admin, { id: aviso.channel_session_id!, organization_id: org }, aviso.payload, {
-      ...(await opcoesPara(aviso)),
+  const registrar = async (aviso: AvisoArquivado, releitura: boolean) => {
+    const { resolverLid, lerAdministradores } = await ferramentasDe(aviso.channel_session_id!);
+    return registrarVotoNaEnquete(admin, { id: aviso.channel_session_id!, organization_id: org }, aviso.payload, {
+      ...(resolverLid ? { resolverLid } : {}),
+      ...(lerAdministradores ? { lerAdministradores } : {}),
+      agora: p.agora,
+      votoEm: new Date(aviso.received_at),
       releitura,
+      ...(p.segredo ? { segredo: p.segredo } : {}),
     });
+  };
+  const recusa = await ultimasRecusas(admin, org, p.config.grupos, votos, (i) =>
+    avisos[i]!.channel_session_id ? registrar(avisos[i]!, true) : Promise.resolve(null),
+  );
 
   const chamadas = new Set<string>();
-  let falhaDesde = pedido.falhaDesde;
+  let { falhaDesde, tentativas } = pedido;
+  let gastou = false;
   let lidos = 0;
   for (const i of daVez) {
     if (p.parar !== undefined && Date.now() >= p.parar) break;
@@ -134,10 +139,18 @@ export async function recuperarVotos(
     const voto = votos[i]!;
     if (!aviso.channel_session_id || !p.config.grupos.includes(voto.grupo)) continue;
     if ((recusa.get(voto.quem) ?? -1) > i) continue;
+    if ((await ferramentasDe(aviso.channel_session_id)).foraDoAr) {
+      falhaDesde = maisAntigo(falhaDesde, aviso.received_at);
+      continue;
+    }
     const d = await registrar(aviso, true);
     if (d?.status === "na_fila" && d.novas > 0) chamadas.add(voto.quem);
-    if (ficouParaDepois(d)) falhaDesde = maisAntigo(falhaDesde, aviso.received_at);
+    if (ficouParaDepois(d)) {
+      falhaDesde = maisAntigo(falhaDesde, aviso.received_at);
+      gastou = true;
+    }
   }
+  if (gastou) tentativas += 1;
 
   // Quem foi posto na fila agora e votou de novo ENQUANTO esta rodada lia: o voto
   // na hora não achou linha nenhuma para tirar. Passa outra vez, como voto da hora.
@@ -150,17 +163,51 @@ export async function recuperarVotos(
   const desfecho = { lidos, chamados: chamadas.size };
   if (ultimo.size > lidos || avisos.length === TETO_DA_LEITURA) {
     const fim = lidos > 0 ? avisos[daVez[lidos - 1]!]!.received_at : avisos.length === TETO_DA_LEITURA && daVez.length === 0 ? avisos[avisos.length - 1]!.received_at : null;
-    if (fim) await andar(admin, org, pedido.desde, { desde: fim, falhaDesde, tentativas: pedido.tentativas });
+    if (fim) await andar(admin, org, pedido.desde, { desde: fim, falhaDesde, tentativas });
     return { ...desfecho, terminou: false };
   }
-  if (falhaDesde && pedido.tentativas + 1 < MAX_TENTATIVAS) {
+  if (falhaDesde && tentativas < MAX_TENTATIVAS) {
     const recomeco = new Date(new Date(falhaDesde).getTime() - 1).toISOString();
-    await andar(admin, org, pedido.desde, { desde: recomeco, falhaDesde: null, tentativas: pedido.tentativas + 1 });
+    await andar(admin, org, pedido.desde, { desde: recomeco, falhaDesde: null, tentativas });
     return { ...desfecho, terminou: false };
   }
   if (falhaDesde) logger.warn("abordagem-de-grupo: votos antigos ficaram sem chamada depois de todas as tentativas", { organization_id: org });
   await andar(admin, org, pedido.desde, null);
   return { ...desfecho, terminou: true };
+}
+
+/**
+ * A última recusa de cada pessoa, em grupo da lista e em enquete que vale: a de
+ * participante comum não chama ninguém e também não cala ninguém. A enquete de
+ * outra pessoa que o CRM ainda não conhece é apresentada antes (sem efeito na
+ * fila), para se saber quem a postou. A que segue o cadastro vale sempre.
+ */
+async function ultimasRecusas(
+  admin: SupabaseClient,
+  org: string,
+  grupos: readonly string[],
+  votos: ReadonlyArray<VotoNoGrupo | null>,
+  apresentar: (i: number) => Promise<unknown>,
+): Promise<Map<string, number>> {
+  const recusas = votos.flatMap((voto, i) =>
+    voto && voto.opcoes.length > 0 && grupos.includes(voto.grupo) && voto.opcoes.every(pareceRecusa) ? [{ voto, i }] : [],
+  );
+  const deOutros = new Map<string, number>();
+  for (const { voto, i } of recusas) {
+    const mensagem = voto.autorDaEnquete === null ? null : idCurtoDaMensagem(voto.mensagem);
+    if (mensagem) deOutros.set(mensagem, i);
+  }
+  let papeis = await papeisDasVistas(admin, org, [...deOutros.keys()]);
+  const desconhecidas = [...deOutros].filter(([mensagem]) => !papeis.has(mensagem));
+  for (const [, i] of desconhecidas) await apresentar(i);
+  if (desconhecidas.length > 0) papeis = await papeisDasVistas(admin, org, [...deOutros.keys()]);
+
+  const ultima = new Map<string, number>();
+  for (const { voto, i } of recusas) {
+    const papel = voto.autorDaEnquete === null ? undefined : papeis.get(idCurtoDaMensagem(voto.mensagem) ?? "");
+    if (papel === undefined || autorVale(papel)) ultima.set(voto.quem, i);
+  }
+  return ultima;
 }
 
 async function lerVotos(admin: SupabaseClient, org: string, desde: string, teto: number): Promise<AvisoArquivado[]> {
@@ -197,11 +244,14 @@ async function andar(admin: SupabaseClient, org: string, de: string, para: Pedid
 async function ferramentasDaSessao(admin: SupabaseClient, org: string, sessaoId: string): Promise<FerramentasDoCanal> {
   const { data } = await admin
     .from("channel_sessions")
-    .select("waha_session_name")
+    .select("waha_session_name, status, archived_at")
     .eq("organization_id", org)
     .eq("id", sessaoId)
     .maybeSingle();
-  return ferramentasDoCanal((data as { waha_session_name: string | null } | null)?.waha_session_name ?? null);
+  const sessao = data as { waha_session_name: string | null; status: string | null; archived_at: string | null } | null;
+  // Número tirado do CRM não volta: tenta como os outros e desiste no teto.
+  if (sessao && !sessao.archived_at && sessao.status !== "WORKING") return { foraDoAr: true };
+  return ferramentasDoCanal(sessao?.waha_session_name ?? null);
 }
 
 function memorizar<T>(f: (id: string) => Promise<T>): (id: string) => Promise<T> {

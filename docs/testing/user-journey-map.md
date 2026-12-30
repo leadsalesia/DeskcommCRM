@@ -3671,4 +3671,6 @@ modelo dublado). O desenho das telas, com dados fictícios, está em
 | J52.5 | as colunas e a tabela novas pela sessão do usuário | sem leitura nem escrita | **DB** — `tests/invariants/enquete-sem-cadastro.test.ts` |
 
 Não provado: a enquete postada num grupo de verdade com a chave ligada (o CI não tem número
-conectado), e o quadro "Enquetes lidas nos grupos" num navegador contra banco fresco.
+conectado), e o quadro "Enquetes lidas nos grupos" num navegador contra banco fresco. Limites
+conhecidos: desmarcar uma opção não tira da fila quem já entrou por ela, e o voto antigo de quem
+saiu do grupo sem nunca ter entrado na fila ainda chama.
